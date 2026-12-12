@@ -6,15 +6,18 @@ from __future__ import annotations
 
 import json
 import sys
+import tomllib
 import zipfile
 from pathlib import Path
 
 from typer.testing import CliRunner
 
 from poe2brain.cli import app
+from poe2brain.mcp import _MCP_TOOL_REGISTRY
 from poe2brain.setup.skill_installer import setup_skill_hosts
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
@@ -96,7 +99,19 @@ def test_setup_skill_cli_dry_run_json() -> None:
     assert "claude" in data["hosts"]
 
 
+def test_release_workflow_builds_mcpb_before_publishing() -> None:
+    workflow = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    release = workflow.split("  release:\n", 1)[1].split("  publish-pypi:\n", 1)[0]
+    build, publish = release.split("gh release view", 1)
+    assert 'uv run python scripts/build_mcpb.py --out "release-assets/${bundle}.mcpb"' in build
+    assert 'sha256sum "${bundle}.mcpb" > "${bundle}.sha256"' in build
+    for action in ("upload", "create"):
+        assert f'gh release {action} "${{RELEASE_TAG}}" dist/* release-assets/*' in publish
+
+
 def test_build_mcpb_bundle_deterministic_and_valid(tmp_path: Path) -> None:
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    version = project["version"]
     out1 = tmp_path / "poe2brain-1.mcpb"
     out2 = tmp_path / "poe2brain-2.mcpb"
     p1, manifest = build_mcpb_bundle(out1)
@@ -108,9 +123,17 @@ def test_build_mcpb_bundle_deterministic_and_valid(tmp_path: Path) -> None:
 
     assert manifest["manifest_version"] == MCPB_MANIFEST_VERSION
     assert manifest["name"] == "poe2brain"
+    assert manifest["version"] == version
     assert manifest["license"] == "GPL-3.0-only"
-    assert manifest["server"]["mcp_config"]["command"] == "uvx"
-    assert "poe2brain-mcp" in manifest["server"]["mcp_config"]["args"]
+    server = manifest["server"]
+    assert server["type"] == "binary"
+    assert server["entry_point"] == "uvx"
+    assert server["mcp_config"]["command"] == "uvx"
+    assert server["mcp_config"]["args"] == ["--from", f"poe2brain=={version}", "poe2brain-mcp"]
+    if "tools" in manifest:
+        assert sorted(tool["name"] for tool in manifest["tools"]) == sorted(
+            fn.__name__ for fn in _MCP_TOOL_REGISTRY
+        )
 
     with zipfile.ZipFile(p1, "r") as zf:
         names = set(zf.namelist())

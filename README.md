@@ -181,6 +181,8 @@ flowchart TB
 
 **Requirements:** Python `3.12+` and [`uv`](https://docs.astral.sh/uv/getting-started/installation/).
 
+For **Claude Desktop**, download `poe2brain-<ver>.mcpb` from [Releases](https://github.com/lifan-builds/poe2brain/releases) and double-click it to install.
+
 ```bash
 git clone https://github.com/lifan-builds/poe2brain.git
 cd poe2brain
