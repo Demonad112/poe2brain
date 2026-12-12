@@ -1561,20 +1561,21 @@ def test_unpacked_rules_and_exact_topics_in_both_search_paths(tmp_path: Path) ->
         patch.object(_fast_wiki, "_fast_preferred_lang", return_value="en"),
     ):
         for topic, slug in expected.items():
-            assert explain_mechanic(db, topic, limit=1).facts[0].slug == slug
+            full_result = explain_mechanic(db, topic, limit=1)
+            assert full_result.facts[0].slug == slug
             out = tmp_path / f"{topic}.json"
-            assert (
-                _fast_wiki._fast_wiki_mechanic(
-                    [topic, "--limit", "1", "--json"],
-                    compact=False,
-                    full=False,
-                    fields_raw=[],
-                    json_out=str(out),
-                    max_bytes=None,
-                )
-                == 0
+            rc = _fast_wiki._fast_wiki_mechanic(
+                [topic, "--limit", "1", "--json"],
+                compact=False,
+                full=False,
+                fields_raw=[],
+                json_out=str(out),
+                max_bytes=None,
             )
-            assert json.loads(out.read_text(encoding="utf-8"))["facts"][0]["slug"] == slug
+            # Exact keystone/gem/unique names defer to the entity-aware full path.
+            assert rc == (None if full_result.entity is not None else 0)
+            if rc == 0:
+                assert json.loads(out.read_text(encoding="utf-8"))["facts"][0]["slug"] == slug
         report = verify_mechanics(db)
         assert report.conflict_count == 0
         assert report.checked_cards == len(facts) + 1

@@ -557,7 +557,8 @@ def _resolve_mechanic_entity(db: GamedataDB, low_topic: str) -> MechanicEntity |
     else:
         node = db.query_one(
             "SELECT name, node_type, stats_json FROM passive_nodes WHERE lower(name) = ? "
-            "ORDER BY is_keystone DESC, is_notable DESC, is_ascendancy DESC LIMIT 1",
+            "AND (is_keystone = 1 OR is_notable = 1) "
+            "ORDER BY is_keystone DESC, is_notable DESC LIMIT 1",
             (low_topic,),
         )
         if node is not None:

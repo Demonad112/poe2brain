@@ -214,7 +214,7 @@ def test_patch_only_unique_separates_patch_notes_from_item_mods(service: Knowled
     renamed = service.inspect_unique("Pledge of Absolution")
     assert renamed.patch_1_0_delta is not None
     assert renamed.base_type == "Burnished Gauntlets"
-    assert renamed.explicits == []
+    assert any("Decimating Strike" in mod for mod in renamed.explicits)
     assert renamed.patch_1_0_delta.renamed_from == "Aerisvane's Wings"
     assert "Decimating Strike" in renamed.patch_1_0_delta.summary
 

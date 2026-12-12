@@ -206,6 +206,16 @@ def _fast_wiki_mechanic(
         return None
 
     try:
+        # Exact gem, passive, unique or granted-skill topics need the full entity ranking.
+        entity_sql = (
+            "SELECT 1 FROM gems WHERE lower(name) = ?1 UNION ALL "
+            "SELECT 1 FROM passive_nodes WHERE lower(name) = ?1 "
+            "AND (is_keystone = 1 OR is_notable = 1) UNION ALL "
+            "SELECT 1 FROM uniques WHERE lower(name) = ?1 UNION ALL "
+            "SELECT 1 FROM granted_skills WHERE lower(name) = ?1 LIMIT 1"
+        )
+        if conn.execute(entity_sql, (low_raw,)).fetchone():
+            return None
         all_facts = conn.execute("SELECT * FROM mechanics_facts").fetchall()
         tokens = [
             t.lower()
@@ -373,6 +383,7 @@ def _fast_wiki_mechanic(
     payload: dict[str, Any] = {
         "topic": q_raw,
         "patch": _fast_patch(),
+        "entity": None,
         "facts": facts,
         "keywords": keywords,
         "trap_warnings": trap_warnings,
