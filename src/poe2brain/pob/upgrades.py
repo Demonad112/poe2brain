@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import Field
 
 from poe2brain.config import DEFAULT_LEAGUE
+from poe2brain.knowledge.db import GamedataDB
 from poe2brain.models.builds import (
     BuildSlotComparison,
     BuildStats,
@@ -25,6 +26,7 @@ from poe2brain.models.common import Poe2Model
 from poe2brain.models.trade import TradeListing
 from poe2brain.pob.bridge import Pob2BridgeError
 from poe2brain.pob.cn import normalize_item_text_for_pob2
+from poe2brain.pob.slots import EQUIPMENT_SLOTS, normalize_slot_name
 
 if TYPE_CHECKING:
     from poe2brain.models.items import ParsedItem
@@ -1046,6 +1048,135 @@ def eval_item(
 
 
 diff_item = eval_item
+
+
+_RESISTS = ("FireResist", "ColdResist", "LightningResist", "ChaosResist")
+_RANK_METRICS = ("CombinedDPS", "TotalEHP", *_RESISTS)
+_ATTRIBUTES = ("Str", "Dex", "Int")
+
+
+def _unique_categories(slot: str) -> tuple[str, ...]:
+    if slot not in EQUIPMENT_SLOTS or slot == "Chakra":
+        raise ValueError(f"Unsupported unique equipment slot {slot!r}")
+    if slot.startswith("Weapon 1"):
+        return (
+            "axe",
+            "bow",
+            "claw",
+            "crossbow",
+            "dagger",
+            "flail",
+            "mace",
+            "sceptre",
+            "spear",
+            "staff",
+            "sword",
+            "talisman",
+            "wand",
+            "warstaff",
+        )
+    if slot.startswith("Weapon 2"):
+        return ("shield", "quiver", "focii", "sceptre", "wand", "sword", "mace", "axe", "dagger")
+    if slot == "Body Armour":
+        return ("body armour", "body")
+    return (slot.split()[0].lower(),)
+
+
+def _resist_caps(stats: Mapping[str, Any]) -> dict[str, float | None]:
+    # PoB reports effective resistance and the gap to this build's current maximum.
+    return {
+        key: stats[key] + stats["Missing" + key]
+        if stats[key] is not None and stats["Missing" + key] is not None
+        else None
+        for key in _RESISTS
+    }
+
+
+def execute_rank_uniques(
+    service: BuildService,
+    *,
+    slot: str,
+    rank_uniques_slot: str,
+    metric: str = "CombinedDPS",
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Rank SQLite live uniques using PoB's own templates and item swap calculator."""
+    equipment = normalize_slot_name(rank_uniques_slot)
+    categories = _unique_categories(equipment)
+    if metric not in _RANK_METRICS:
+        raise ValueError(f"Choose a metric from {', '.join(_RANK_METRICS)}")
+    if limit < 1:
+        raise ValueError("limit must be positive")
+    placeholders = ",".join("?" for _ in categories)
+    with GamedataDB(auto_sync=False) as db:
+        candidates = db.query_all(
+            "SELECT name, base_type FROM uniques WHERE is_live_poe2 = 1 "
+            f"AND slot_category IN ({placeholders}) "
+            "ORDER BY slot_category IN ('shield','quiver','focii') DESC, name LIMIT 60",
+            categories,
+        )
+    fields = [
+        *_RANK_METRICS,
+        *("Missing" + key for key in _RESISTS),
+        *_ATTRIBUTES,
+        *("Req" + key for key in _ATTRIBUTES),
+    ]
+    batch = service.bridge.call(
+        "eval_uniques",
+        {
+            "slot": slot,
+            "targetSlot": equipment,
+            "fields": fields,
+            "names": [row["name"] for row in candidates],
+        },
+    )
+    before = batch["before"]
+    before_caps = _resist_caps(before)
+    ranked, unmodeled = [], []
+    for candidate in candidates:
+        row = dict(candidate)
+        result = batch["results"][row["name"]]
+        if "error" in result:
+            unmodeled.append({**row, "delta": None, "reason": result["error"]})
+            continue
+        after = result["after"]
+        caps = _resist_caps(after)
+        delta = {
+            key: after[key] - before[key]
+            if before[key] is not None and after[key] is not None
+            else None
+            for key in _RANK_METRICS
+        }
+        for key, cap in caps.items():
+            base_cap = before_caps[key]
+            delta[key + "Max"] = (
+                cap - base_cap if cap is not None and base_cap is not None else None
+            )
+        row.update(
+            delta=delta,
+            resist_caps=caps,
+            attribute_violations={
+                attr: after["Req" + attr] - after[attr]
+                for attr in _ATTRIBUTES
+                if after["Req" + attr] is not None
+                and after[attr] is not None
+                and after["Req" + attr] > after[attr]
+            },
+        )
+        if delta[metric] is None:
+            unmodeled.append({**row, "reason": "missing_metric"})
+        else:
+            ranked.append(row)
+    ranked.sort(key=lambda row: row["delta"][metric], reverse=True)
+    return {
+        "slot": slot,
+        "equipment_slot": equipment,
+        "metric": metric,
+        "candidate_count": len(candidates),
+        "before_stats": before,
+        "ranked": ranked[:limit],
+        "unmodeled": unmodeled,
+    }
 
 
 def diff_items_batch(

@@ -670,6 +670,41 @@ return function(ctx)
 		return result
 	end
 
+	methods.eval_uniques = function(params)
+		ctx.ensureSlot(params.slot, false)
+		local target = params.targetSlot
+		local weaponSet = ctx.slotWeaponSetNumber(target)
+		local function stats(out)
+			local result = {}
+			for _, key in ipairs(params.fields) do
+				result[key] = safeNum(out[key], dkjson.null)
+			end
+			return result
+		end
+		-- Each replacement gets a fresh CALCULATOR environment from PoB. Never
+		-- select an item or change the active weapon set on the source build.
+		local calc, base = ctx.build.calcsTab:GetMiscCalculator()
+		if weaponSet then base = calc({ weaponSet = weaponSet }, false) end
+		local results = {}
+		local function evaluate(name)
+			local raw = ctx.uniqueText[name]
+			if not raw then return { error = "missing_template" } end
+			local item = new("Item"):Item(raw, "UNIQUE", true)
+			if not item.base then return { error = "unknown_base" } end
+			if not ctx.build.itemsTab:IsItemValidForSlot(item, target) then
+				return { error = "incompatible_slot" }
+			end
+			local out = calc({ repSlotName = target, repItem = item, weaponSet = weaponSet }, false)
+			return { after = stats(out) }
+		end
+		for _, name in ipairs(params.names) do
+			checkParentAlive()
+			local ok, row = pcall(evaluate, name)
+			results[name] = ok and row or { error = "calculation_failed" }
+		end
+		return { before = stats(base), results = results }
+	end
+
 	local function itemMentionsAllocates(item)
 		local raw = item and item.raw
 		return type(raw) == "string" and raw:find("Allocates ", 1, true) ~= nil

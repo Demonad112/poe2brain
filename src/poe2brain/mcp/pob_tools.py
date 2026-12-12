@@ -103,16 +103,29 @@ def _normalize_pob2_item_text(item_text: str) -> str:
 
 @common._mcp_tool
 def poe2_pob_eval_item(
-    equip_slot: str,
-    item_text: str,
+    equip_slot: str | None = None,
+    item_text: str | None = None,
     slot: str = "main",
     price_exalted: float | None = None,
+    rank_uniques_slot: str | None = None,
+    metric: str = "CombinedDPS",
+    limit: int = 10,
 ) -> dict[str, Any]:
-    """Evaluate a candidate item non-destructively via PoB2 GetMiscCalculator()."""
+    """Preview an item swap or rank_uniques_slot by CombinedDPS, TotalEHP or FireResist delta."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
         common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+        if rank_uniques_slot is not None:
+            from poe2brain.pob.upgrades import execute_rank_uniques
+
+            if equip_slot or item_text or price_exalted is not None:
+                raise ValueError("Use rank_uniques_slot separately from a single item swap")
+            return execute_rank_uniques(
+                svc, slot=slot, rank_uniques_slot=rank_uniques_slot, metric=metric, limit=limit
+            )
+        if not equip_slot or not item_text:
+            raise ValueError("Provide equip_slot and item_text or rank_uniques_slot")
         diff = svc.diff_item(
             item_text,
             target_slot=equip_slot,
@@ -485,9 +498,32 @@ def execute_pob_what_if(
     borrow_main_skill: bool = False,
     include_scenario_matrix: bool = False,
     apply: bool = False,
+    solve_for: str | None = None,
+    target: str | None = None,
 ) -> dict[str, Any]:
     svc = common.get_build_service()
     common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+    if solve_for is not None or target is not None:
+        from poe2brain.pob.what_if import execute_solve_for
+
+        if (
+            equip_items
+            or edit_slot
+            or add_mod_lines
+            or remove_mod_substrings
+            or set_quality is not None
+            or alloc_node_ids
+            or dealloc_node_ids
+            or set_config
+            or level is not None
+            or borrow_from_slot
+            or borrow_slots
+            or borrow_main_skill
+            or include_scenario_matrix
+            or apply
+        ):
+            raise ValueError("Use solve_for and target separately from build edits or scenarios")
+        return execute_solve_for(svc, slot=slot, solve_for=solve_for, target=target)
     if borrow_from_slot:
         common.ensure_pob_slot_loaded(svc, slot=borrow_from_slot, require_existing=True)
 
@@ -621,8 +657,10 @@ def poe2_pob_what_if(
     borrow_main_skill: bool = False,
     include_scenario_matrix: bool = False,
     apply: bool = False,
+    solve_for: str | None = None,
+    target: str | None = None,
 ) -> dict[str, Any]:
-    """Run compound PoB2 what-if simulations (multi-slot, mod edits, nodes, level, ref borrow)."""
+    """Simulate edits or solve_for '+# to maximum Life', target 'Life=2000'. Use #*2 for 1:2."""
     return common._safe_tool_call(
         lambda: execute_pob_what_if(
             slot=slot,
@@ -640,6 +678,8 @@ def poe2_pob_what_if(
             borrow_main_skill=borrow_main_skill,
             include_scenario_matrix=include_scenario_matrix,
             apply=apply,
+            solve_for=solve_for,
+            target=target,
         )
     )
 

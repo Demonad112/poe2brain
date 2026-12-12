@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping, Sequence
@@ -27,6 +28,41 @@ if TYPE_CHECKING:
 CompareDomainKey = Literal["items", "passive_tree", "main_skill", "support_gems", "config"]
 VerifyDirection = Literal["up", "down", "flat"]
 VerifyMetric = Literal["dps", "ehp"]
+
+
+def execute_solve_for(
+    service: BuildService, *, slot: str, solve_for: str | None, target: str | None
+) -> dict[str, Any]:
+    """Solve a monotone PoB custom modifier, optionally scaling the second roll."""
+    match = re.fullmatch(r"\s*(\w+)\s*>?=\s*(.+)", target or "")
+    if not match:
+        raise ValueError("Expected target Stat=threshold, e.g. Life=2000")
+    stat, raw_threshold = match.groups()
+    threshold = float(raw_threshold)
+    if not math.isfinite(threshold):
+        raise ValueError("Target threshold must be finite")
+    template = re.fullmatch(
+        r"([^#\r\n]*)#(?:([^#\r\n]+)#(?:\*(\d+(?:\.\d+)?))?)?([^#\r\n]*)", solve_for or ""
+    )
+    if not template:
+        raise ValueError("Expected one or two # placeholders in a single modifier")
+    prefix, middle, scale, suffix = template.groups()
+    ratio = float(scale or 1)
+    if not math.isfinite(ratio) or ratio < 1 or "*" in suffix:
+        raise ValueError("Use #*N for the second roll with a finite ratio N >= 1")
+    result = service.bridge.call(
+        "solve_for",
+        {
+            "slot": slot,
+            "stat": stat,
+            "threshold": threshold,
+            "prefix": prefix,
+            "middle": middle,
+            "suffix": suffix,
+            "ratio": ratio,
+        },
+    )
+    return {"slot": slot, "stat": stat, "threshold": threshold, **result}
 
 
 class WhatIfSimulationReport(WhatIfReport):
