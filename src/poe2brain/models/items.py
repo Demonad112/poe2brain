@@ -49,6 +49,7 @@ class ParsedMod(Poe2Model):
     roll_min: float | None = None
     roll_max: float | None = None
     roll_percentile: float | None = None
+    max_roll: str | None = None
     tags: list[str] = Field(default_factory=list)
     unscalable: bool = False
     bonded: bool = False

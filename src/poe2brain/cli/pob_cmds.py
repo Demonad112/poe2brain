@@ -1036,6 +1036,8 @@ def pob_calc_breakdown_cmd(
 def _render_optimization(data: dict[str, Any]) -> None:
     stat = data["objective"]
     console.print(f"{stat} | {data['evaluations']}/{data['max_evals']} PoB evaluations")
+    if data["baseline_deficits"]:
+        console.print(f"Baseline deficits {data['baseline_deficits']}", markup=False)
     if "reason" in data:
         console.print(data["reason"])
         return

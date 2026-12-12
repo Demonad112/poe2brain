@@ -990,6 +990,7 @@ def _mod_fit(mod: ParsedMod) -> dict[str, Any]:
         "roll_min": mod.roll_min if matches else None,
         "roll_max": mod.roll_max if matches else None,
         "roll_percentile": mod.roll_percentile if matches else None,
+        "max_roll": mod.max_roll if matches else None,
     }
 
 

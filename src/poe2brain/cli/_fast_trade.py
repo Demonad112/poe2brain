@@ -1091,10 +1091,11 @@ def _load_mod_tier_index_for_slug(
         conn = _connect_sqlite_ro(db_path)
         rows = conn.execute(
             "SELECT source_pool, affix_side, affix_name, display_tier, required_level, "
-            "mod_tags_json, stat_text "
+            "mod_tags_json, stat_text, mod_type "
             "FROM mod_tiers "
             "WHERE base_group_slug = ? AND affix_side IN ('prefix', 'suffix') "
-            "AND source_pool IN ('normal', 'desecrated', 'veiled', 'essence', 'perfect_essence')",
+            "AND source_pool IN ('normal', 'desecrated', 'veiled', 'essence', 'perfect_essence') "
+            "ORDER BY display_tier",
             (base_group_slug,),
         ).fetchall()
     except (sqlite3.Error, OSError):
@@ -1103,46 +1104,38 @@ def _load_mod_tier_index_for_slug(
         if conn is not None:
             conn.close()
 
-    for source_pool, affix_side, affix_name, display_tier, req_lvl, tags_raw, stat_text in rows:
-        if not stat_text:
-            continue
+    # Keep the top roll with the matched family. Affix names alone are ambiguous
+    # across pools, and the best available tier need not be numbered 1.
+    best_lines = {}
+    ranges = _get_tier_regexes()["range_paren"]
+    for pool, side, name, tier, level, tags_raw, text, mod_type in rows:
         try:
-            tags_list = [str(t) for t in json.loads(tags_raw or "[]") if t]
+            tags = [str(t) for t in json.loads(tags_raw or "[]") if t]
         except (ValueError, TypeError):
-            tags_list = []
-        lines = [ln.strip() for ln in re.split(r"[\r\n]+|\s*;\s*", str(stat_text)) if ln.strip()]
-        if not lines:
-            continue
-        if len(lines) == 1:
-            tmpl, bounds = _normalize_mod_template_and_bounds(lines[0])
-            single_map.setdefault(tmpl, []).append(
-                {
-                    "source_pool": str(source_pool),
-                    "affix_side": str(affix_side),
-                    "affix_name": str(affix_name) if affix_name else None,
-                    "display_tier": int(display_tier) if display_tier is not None else None,
-                    "required_level": int(req_lvl) if req_lvl is not None else None,
-                    "tags": tags_list,
-                    "bounds": bounds,
-                }
+            tags = []
+        parts = {}
+        for line in re.split(r"[\r\n;]+", text):
+            if not line.strip():
+                continue
+            template, bounds = _normalize_mod_template_and_bounds(line)
+            key = (pool, side, mod_type, template)
+            if key not in best_lines:
+                best_lines[key] = ranges.sub(r"\g<hi>", line.strip())
+            parts[template] = dict(
+                source_pool=pool,
+                affix_side=side,
+                affix_name=name or None,
+                display_tier=tier,
+                required_level=level,
+                tags=tags,
+                bounds=bounds,
+                max_roll=best_lines[key] if bounds else None,
             )
-        elif len(lines) == 2:
-            t1, b1 = _normalize_mod_template_and_bounds(lines[0])
-            t2, b2 = _normalize_mod_template_and_bounds(lines[1])
-            hybrid_rows.append(
-                {
-                    "source_pool": str(source_pool),
-                    "affix_side": str(affix_side),
-                    "affix_name": str(affix_name) if affix_name else None,
-                    "display_tier": int(display_tier) if display_tier is not None else None,
-                    "required_level": int(req_lvl) if req_lvl is not None else None,
-                    "tags": tags_list,
-                    "t1": t1,
-                    "b1": b1,
-                    "t2": t2,
-                    "b2": b2,
-                }
-            )
+        if len(parts) == 1:
+            template, row = next(iter(parts.items()))
+            single_map.setdefault(template, []).append(row)
+        elif len(parts) in (2, 3):
+            hybrid_rows.append(parts)
 
     _MOD_TIER_CACHE[ck] = (single_map, hybrid_rows)
     return single_map, hybrid_rows
@@ -1304,6 +1297,8 @@ def _apply_tier_row_to_mod(
         mod["tags"] = list(row["tags"])
     if not mod.get("roll_ranges") and bounds:
         mod["roll_ranges"] = [{"min": lo, "max": hi} for lo, hi in bounds]
+    if row.get("max_roll") and _bounds_fit_score(mod["values"], bounds)[0]:
+        mod["max_roll"] = row["max_roll"]
     if mod.get("tier_code") is None and mod.get("display_tier") is not None:
         side = mod.get("affix_side")
         if side == "prefix":
@@ -1317,6 +1312,107 @@ def _apply_tier_row_to_mod(
     mod["roll_min"] = r_min
     mod["roll_max"] = r_max
     mod["roll_percentile"] = r_pct
+
+
+def _match_hybrids(
+    mods: list[dict[str, Any]],
+    templates: dict[int, str],
+    singles: dict[str, list[dict[str, Any]]],
+    hybrids: list[dict[str, Any]],
+    item_level: int | None,
+    capacity: int,
+) -> tuple[dict[int, int], set[int]]:
+    from itertools import product
+
+    indices: dict[str, list[int]] = {}
+    hits = {}
+    for i, template in templates.items():
+        indices.setdefault(template, []).append(i)
+        hits[i] = [
+            row
+            for row in singles.get(template, ())
+            if _bounds_fit_score(mods[i]["values"], row["bounds"])[0]
+        ]
+
+    matches = []
+    merged = {}
+    for parts in hybrids:
+        if not parts.keys() <= indices.keys():
+            continue
+        for ids in product(*(indices[t] for t in parts)):
+            if len({mods[i]["domain"] for i in ids}) > 1:
+                continue
+            rows = [parts[templates[i]] for i in ids]
+            first = rows[0]
+            fits = [
+                _bounds_fit_score(mods[i]["values"], r["bounds"])
+                for i, r in zip(ids, rows, strict=True)
+            ]
+            outside = [n for n, (ok, _) in enumerate(fits) if not ok]
+            level_ok = item_level is None or first["required_level"] <= item_level
+            if not outside:
+                tier = first["display_tier"]
+                best_single = max(
+                    min((r["display_tier"] for r in hits[i]), default=99) for i in ids
+                )
+                if len(ids) == 2 and len(templates) <= capacity and tier + 2 > best_single:
+                    continue
+                rank = (
+                    -len(ids),
+                    not level_ok,
+                    _pool_priority(first["source_pool"], mods[ids[0]]["domain"]),
+                    sum(dist for _, dist in fits),
+                    tier,
+                )
+                matches.append((rank, ids, rows))
+            elif len(ids) == 2 and len(outside) == 1 and level_ok:
+                # PoB merges equal stats, e.g. pure physical damage plus the
+                # damage half of a physical/accuracy prefix. Require the other
+                # line to identify the hybrid and a unique legal decomposition.
+                n = outside[0]
+                i = ids[n]
+                mod = mods[i]
+                if hits[i] or len(mod["values"]) != 1 or mod.get("affix_name"):
+                    continue
+                value = mod["values"][0]
+                lo, hi = rows[n]["bounds"][0]
+                for single in singles.get(templates[i], ()):
+                    if (
+                        single["source_pool"] != first["source_pool"]
+                        or single["affix_side"] != first["affix_side"]
+                        or (item_level is not None and single["required_level"] > item_level)
+                    ):
+                        continue
+                    a, b = single["bounds"][0]
+                    if a + lo <= value <= b + hi:
+                        merged.setdefault(ids, []).append((n, rows, single, (a + lo, b + hi)))
+
+    groups, matched = {}, set()
+    for _, ids, rows in sorted(matches, key=lambda match: match[0]):
+        if matched.intersection(ids):
+            continue
+        for i, row in zip(ids, rows, strict=True):
+            _apply_tier_row_to_mod(mods[i], row, row["bounds"])
+            groups[i] = ids[0]
+        matched.update(ids)
+
+    for ids, options in merged.items():
+        if len(options) != 1 or matched.intersection(ids):
+            continue
+        n, rows, single, bounds = options[0]
+        # The summed line carries the standalone tier and combined roll range.
+        # Its companion carries the hybrid tier. Count both affixes.
+        maximum = sum(
+            _normalize_mod_template_and_bounds(r["max_roll"])[1][0][1] for r in (rows[n], single)
+        )
+        text = mods[ids[n]]["raw_text"]
+        amount = f"{maximum:+g}" if text.startswith("+") else f"{maximum:g}"
+        line = _get_tier_regexes()["plain_num"].sub(amount, text)
+        _apply_tier_row_to_mod(mods[ids[n]], dict(single, max_roll=line), [bounds])
+        other = rows[1 - n]
+        _apply_tier_row_to_mod(mods[ids[1 - n]], other, other["bounds"])
+        matched.update(ids)
+    return groups, matched
 
 
 def enrich_parsed_item_dict_with_mod_tiers(item_dict: dict[str, Any]) -> None:
@@ -1374,9 +1470,7 @@ def enrich_parsed_item_dict_with_mod_tiers(item_dict: dict[str, Any]) -> None:
         max_suffixes = 0
 
     explicit_indices = [
-        idx
-        for idx, m in enumerate(mods)
-        if str(m.get("domain") or "") in _EXPLICIT_AFFIX_DOMAINS
+        idx for idx, m in enumerate(mods) if str(m.get("domain") or "") in _EXPLICIT_AFFIX_DOMAINS
     ]
 
     hybrid_group_of: dict[int, int] = {}
@@ -1389,95 +1483,11 @@ def enrich_parsed_item_dict_with_mod_tiers(item_dict: dict[str, Any]) -> None:
             tmpl, _ = _normalize_mod_template_and_bounds(str(mods[idx].get("raw_text") or ""))
             mod_templates[idx] = tmpl
 
-        # Pass A: detect 2-line hybrid affixes (e.g. Hybrid Phys+Acc or Hybrid Evasion+ES)
-        if hybrid_rows and len(explicit_indices) >= 2:
-            hybrid_by_pair: dict[tuple[str, str], list[dict[str, Any]]] = {}
-            for hrow in hybrid_rows:
-                hybrid_by_pair.setdefault((hrow["t1"], hrow["t2"]), []).append(hrow)
-
-            next_hgroup = 1
-            for pos_a, idx_a in enumerate(explicit_indices):
-                if idx_a in matched_indices:
-                    continue
-                t_a = mod_templates[idx_a]
-                for idx_b in explicit_indices[pos_a + 1 :]:
-                    if idx_b in matched_indices:
-                        continue
-                    t_b = mod_templates[idx_b]
-                    h_cands = hybrid_by_pair.get((t_a, t_b))
-                    swapped = False
-                    if not h_cands:
-                        h_cands = hybrid_by_pair.get((t_b, t_a))
-                        swapped = bool(h_cands)
-                    if not h_cands:
-                        continue
-
-                    m1, m2 = (mods[idx_b], mods[idx_a]) if swapped else (mods[idx_a], mods[idx_b])
-                    v1 = m1.get("values") or []
-                    v2 = m2.get("values") or []
-
-                    # Check single-line in-range matches and their best display_tier
-                    s1_cands = single_map.get(mod_templates[idx_a], [])
-                    s2_cands = single_map.get(mod_templates[idx_b], [])
-                    vals_a = mods[idx_a].get("values") or []
-                    vals_b = mods[idx_b].get("values") or []
-                    s1_hits = [
-                        r for r in s1_cands if _bounds_fit_score(vals_a, r["bounds"])[0]
-                    ]
-                    s2_hits = [
-                        r for r in s2_cands if _bounds_fit_score(vals_b, r["bounds"])[0]
-                    ]
-                    s1_exact = bool(s1_hits)
-                    s2_exact = bool(s2_hits)
-                    best_single_tier = max(
-                        min((r["display_tier"] or 99 for r in s1_hits), default=99),
-                        min((r["display_tier"] or 99 for r in s2_hits), default=99),
-                    )
-
-                    best_h: dict[str, Any] | None = None
-                    best_h_key: tuple[Any, ...] | None = None
-                    for hr in h_cands:
-                        in1, d1 = _bounds_fit_score(v1, hr["b1"])
-                        in2, d2 = _bounds_fit_score(v2, hr["b2"])
-                        if not (in1 and in2) and (s1_exact and s2_exact):
-                            continue
-                        ilvl_ok = (
-                            item_level is None
-                            or hr["required_level"] is None
-                            or hr["required_level"] <= item_level
-                        )
-                        hk = (
-                            0 if (in1 and in2) else 1,
-                            0 if ilvl_ok else 1,
-                            _pool_priority(hr["source_pool"], str(m1.get("domain") or "explicit")),
-                            round(d1 + d2, 6),
-                            hr["display_tier"] if hr["display_tier"] is not None else 99,
-                        )
-                        if best_h_key is None or hk < best_h_key:
-                            best_h_key = hk
-                            best_h = hr
-
-                    if best_h is not None:
-                        in1, _ = _bounds_fit_score(v1, best_h["b1"])
-                        in2, _ = _bounds_fit_score(v2, best_h["b2"])
-                        h_tier = (
-                            best_h["display_tier"] if best_h["display_tier"] is not None else 99
-                        )
-                        better_than_single = (in1 and in2) and (h_tier + 2 <= best_single_tier)
-                        need_hybrid = (
-                            (not s1_exact or not s2_exact)
-                            or better_than_single
-                            or (len(explicit_indices) > max_prefixes + max_suffixes and in1 and in2)
-                        )
-                        if need_hybrid:
-                            _apply_tier_row_to_mod(m1, best_h, best_h["b1"])
-                            _apply_tier_row_to_mod(m2, best_h, best_h["b2"])
-                            hybrid_group_of[idx_a] = next_hgroup
-                            hybrid_group_of[idx_b] = next_hgroup
-                            next_hgroup += 1
-                            matched_indices.add(idx_a)
-                            matched_indices.add(idx_b)
-                            break
+        # Match complete hybrids before individual lines. A merged stat can
+        # represent two prefixes even though it occupies only one line.
+        hybrid_group_of, matched_indices = _match_hybrids(
+            mods, mod_templates, single_map, hybrid_rows, item_level, max_prefixes + max_suffixes
+        )
 
         # Pass B: single-line mod_tiers matching for all remaining explicit-like mods
         # Count already-assigned sides to guide ambiguous prefix/suffix ties (e.g. Rarity on Rings)
@@ -1548,7 +1558,7 @@ def enrich_parsed_item_dict_with_mod_tiers(item_dict: dict[str, Any]) -> None:
                 elif m.get("affix_side") == "suffix":
                     cur_s += 1
 
-    # Count prefixes & suffixes (counting each 2-line hybrid group once + unrevealed desecrated)
+    # Count prefixes & suffixes (counting each hybrid group once + unrevealed desecrated)
     raw_text = str(item_dict.get("raw_text") or "")
     desec_p = 0
     desec_s = 0
@@ -2091,6 +2101,7 @@ def fast_parse_clipboard_item_dict(
                 "roll_min": None,
                 "roll_max": None,
                 "roll_percentile": None,
+                "max_roll": None,
                 "tags": tags or [],
                 "unscalable": unscalable,
                 "bonded": is_bonded,
