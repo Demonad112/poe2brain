@@ -33,7 +33,11 @@ from poe2brain.ninja.store import (
     normalize_league_slug,
     utc_now_iso,
 )
-from poe2brain.ninja.xml_inspector import decode_pob2_code_to_xml, inspect_pob2_xml_or_code
+from poe2brain.ninja.xml_inspector import (
+    decode_pob2_code_to_xml,
+    inspect_pob2_xml_or_code,
+    is_non_primary_skill,
+)
 from poe2brain.pob.cn import (
     cn_export_name,
     cn_export_url,
@@ -1156,6 +1160,21 @@ def fetch_character(
     assert pob_code is not None
     xml_text = decode_pob2_code_to_xml(pob_code)
     insp = inspect_pob2_xml_or_code(xml_text)
+    if (
+        source_kind in _LIVE_CAMPAIGN_SOURCES
+        and (insp.level or 0) >= _CAMPAIGN_DONE_LEVEL
+        and insp.active_skills
+        and all(is_non_primary_skill(sk) for sk in insp.active_skills)
+    ):
+        notes.insert(
+            0,
+            "export_missing_main_skill: The poe.ninja PoB export for this level "
+            f"{insp.level} character only contains utility skills "
+            f"({', '.join(insp.active_skills[:6])}); the damage skills shown on the poe.ninja "
+            "page are absent from the export, so PoB2 DPS does not describe the build. "
+            "Ask the owner for a PoB code or import your own character via "
+            "poe2_pob_import_character.",
+        )
 
     pob_stats = None
     dewatered_audit = None
@@ -1168,6 +1187,9 @@ def fetch_character(
         pob_stats = b_svc.load_build(xml_text, slot=slot, name=build_label)
         if source_kind in _LIVE_CAMPAIGN_SOURCES and (insp.level or 0) >= _CAMPAIGN_DONE_LEVEL:
             pob_stats = _claim_fixed_campaign_quests(b_svc, slot, notes) or pob_stats
+        insp.select_main_skill(pob_stats.main_skill, pob_stats.calculated_skill_group)
+        if not insp.main_skill:
+            notes.append("No exported attack or spell group had positive skill DPS in PoB2.")
         loaded = True
         used_slot = slot
         if audit:

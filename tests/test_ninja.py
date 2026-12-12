@@ -1103,3 +1103,113 @@ def test_claim_fixed_campaign_quests_for_live_ninja_import() -> None:
     assert _claim_fixed_campaign_quests(_Svc(), "main", notes) == "stats"
     assert calls == [{"a1": True, "i3": True}]
     assert "+40 to Spirit" in notes[0] and "Choice rewards" in notes[0]
+
+
+@pytest.mark.parametrize(
+    "selected, expected",
+    [(1, "Concussive Trap"), (2, "Freezing Trap"), (3, "Concussive Trap")],
+)
+def test_inspector_ranks_damage_groups_and_tracks_their_supports(
+    selected: int, expected: str
+) -> None:
+    inspected = inspect_pob2_xml_or_code(f"""<PathOfBuilding2>
+        <Build mainSocketGroup="{selected}">
+            <FullDPSSkill stat="Wind Dancer" value="10000"/>
+            <FullDPSSkill stat="Freezing Trap" value="80"/>
+            <FullDPSSkill stat="2x Concussive Trap" value="900"/>
+        </Build>
+        <Skills activeSkillSet="2">
+            <SkillSet id="1"><Skill><Gem nameSpec="Spark"/></Skill></SkillSet>
+            <SkillSet id="2">
+                <Skill><Gem nameSpec="Wind Dancer"/><Gem nameSpec="Knockback"/></Skill>
+                <Skill><Gem nameSpec="Freezing Trap"/><Gem nameSpec="Pierce I"/></Skill>
+                <Skill><Gem nameSpec="Concussive Trap"/></Skill>
+            </SkillSet>
+        </Skills></PathOfBuilding2>""")
+    assert inspected.main_skill == expected
+    assert [g.active_skill for g in inspected.skill_groups if g.is_main_group] == [expected]
+    assert inspected.main_skill_supports == (["Pierce I"] if selected == 2 else [])
+
+
+def test_inspector_rejects_zero_damage_and_utility_only_exports() -> None:
+    xml = """<PathOfBuilding2>
+        <Build mainSocketGroup="2">
+            <PlayerStat stat="TotalDPS" value="0"/>
+            <PlayerStat stat="FullDPS" value="4000"/>
+        </Build>
+        <Skills>
+            <Skill><Gem nameSpec="War Banner"/><Gem nameSpec="Clarity I"/></Skill>
+            <Skill><Gem nameSpec="Ice Shot"/></Skill>
+            <Skill><Gem nameSpec="Herald of Ice"/></Skill>
+            <Skill><Gem nameSpec="Wind Dancer"/></Skill>
+            <Skill><Gem nameSpec="Despair"/></Skill>
+            <Skill><Gem nameSpec="Charged Slash" enabled="false"/></Skill>
+        </Skills></PathOfBuilding2>"""
+    inspected = inspect_pob2_xml_or_code(xml)
+    assert inspected.main_skill is None
+    assert not any(g.is_main_group for g in inspected.skill_groups)
+    assert inspected.main_skill_supports == []
+    enabled = inspect_pob2_xml_or_code(xml.replace('enabled="false"', 'enabled="true"'))
+    assert enabled.main_skill == "Charged Slash"
+
+
+def test_character_import_uses_calculated_skill_in_summary_and_audit(tmp_path: Path) -> None:
+    from poe2brain.pob import BuildService, Pob2Bridge
+
+    xml = """<PathOfBuilding2><Build level="50" targetVersion="0_1" mainSocketGroup="1"/>
+        <Skills><SkillSet id="1">
+            <Skill enabled="true">
+                <Gem nameSpec="War Banner" level="10" quality="0" enabled="true"/>
+            </Skill>
+            <Skill enabled="true" includeInFullDPS="true">
+                <Gem nameSpec="Spark" level="1" quality="0" enabled="true"/>
+            </Skill>
+            <Skill enabled="true" includeInFullDPS="true">
+                <Gem nameSpec="Arc" level="20" quality="0" enabled="true"/>
+            </Skill>
+        </SkillSet></Skills></PathOfBuilding2>"""
+    code = base64.urlsafe_b64encode(zlib.compress(xml.encode())).decode()
+    handler, _ = _mock_ninja_handler_factory(code)
+    with (
+        BuildService(bridge=Pob2Bridge(use_daemon=False), owns_bridge=True) as pob,
+        NinjaBuildsService(
+            http_client=_make_mock_http_client(handler),
+            build_service=pob,
+            corpus_path=SAMPLE_FIXTURE_PATH,
+            cache_dir=tmp_path,
+        ) as ninja,
+    ):
+        result = ninja.fetch_character(
+            "https://poe.ninja/poe2/builds/forbiddenrites/character/acct-1234/TestChar",
+            load_into_pob=True,
+            audit=True,
+        )
+    assert result.main_skill == "Arc"
+    assert [g.index for g in result.skill_groups if g.is_main_group] == [3]
+    assert result.pob_stats.source_main_skill == "War Banner"
+    for stats in (result.pob_stats, result.dewatered_audit.sustainable_pinnacle_stats):
+        assert (stats.main_skill, stats.calculated_skill_group) == ("Arc", 3)
+        assert stats.player_skill_dps > 0
+
+
+def test_character_export_without_damage_skills_is_flagged(tmp_path: Path) -> None:
+    xml = (
+        '<PathOfBuilding2><Build className="Duelist" ascendClassName="Knight" level="87" '
+        'mainSocketGroup="1"/><Skills activeSkillSet="1"><SkillSet id="1">'
+        '<Skill enabled="true" mainActiveSkill="1"><Gem nameSpec="Herald of Ice" '
+        'gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" skillId="HeraldOfIcePlayer" '
+        'level="13" enabled="true"/></Skill><Skill enabled="true"><Gem nameSpec="War Banner" '
+        'gemId="Metadata/Items/Gem/SkillGemWarBanner" skillId="WarBannerReservationPlayer" '
+        'level="17" enabled="true"/></Skill></SkillSet></Skills></PathOfBuilding2>'
+    )
+    code = base64.urlsafe_b64encode(zlib.compress(xml.encode("utf-8"))).decode("ascii")
+    handler, _seen = _mock_ninja_handler_factory(code)
+    with NinjaBuildsService(
+        http_client=_make_mock_http_client(handler),
+        corpus_path=SAMPLE_FIXTURE_PATH,
+        cache_dir=tmp_path / "cache",
+        min_uncached_char_interval_seconds=0.0,
+    ) as svc:
+        imp = svc.fetch_character("acct-1234", "UtilityOnly")
+    assert imp.notes and imp.notes[0].startswith("export_missing_main_skill:")
+    assert "Herald of Ice" in imp.notes[0]
