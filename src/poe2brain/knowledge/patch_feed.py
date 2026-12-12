@@ -1,126 +1,93 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
-"""Official PoE2 patch threads, indexed separately from engine version checks."""
+"""Official PoE2 community patch notes, indexed separately from engine version checks."""
 
 from __future__ import annotations
 
 import re
 import sqlite3
-import time
+from collections.abc import Iterator
 from contextlib import closing
-from datetime import date
-from html import unescape
-from html.parser import HTMLParser
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 from poe2brain.config import get_cache_dir
-from poe2brain.http import Poe2HttpClient
+from poe2brain.http import Poe2HttpClient, get_cached_json
 from poe2brain.knowledge.patch_deltas import lookup_1_0_delta
 
-_FORUM = "https://www.pathofexile.com/forum"
-_LISTING = f"{_FORUM}/view-forum/2212"
-_THREAD = re.compile(
-    r"""<a\b[^>]*\bhref=["'](?:https://www\.pathofexile\.com)?/forum/view-thread/(\d+)/?["'][^>]*>"""
-    r"(.*?)</a>",
-    re.I | re.S,
-)
+_SITE = "https://pathofexile2.com"
+_POSTS = f"{_SITE}/internal-api/community/posts"
+_LISTING = _POSTS + "?limit=40&offset={offset}&sort=&tags[]=patch-notes"
 _VERSION = re.compile(r"\b\d+\.\d+\.\d+(?:\.\d+)*[a-z]?\b", re.I)
-_DATE = re.compile(
-    r"\b(\d{4}-\d\d-\d\d)|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"
-    r"[a-z]*\s+(\d{1,2}),?\s+(\d{4})\b",
-    re.I,
-)
-_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+_HOTFIX = re.compile(r"\bhotfix\b(?:\s+(\d+))?", re.I)
 
 
-def _post_date(text: str) -> str | None:
-    match = _DATE.search(text)
-    if not match:
-        return None
-    iso, month, day, year = match.groups()
-    if iso:
-        return date.fromisoformat(iso).isoformat()
-    return date(int(year), _MONTHS.index(month.lower()) + 1, int(day)).isoformat()
+def _posts(client: Poe2HttpClient, cache: Path) -> Iterator[dict[str, Any]]:
+    offset = 0
+    while True:
+        page = get_cached_json(
+            _LISTING.format(offset=offset), client=client, cache_dir=cache, ttl_seconds=900
+        )
+        posts = page["data"]
+        yield from posts
+        offset += len(posts)
+        if not posts or offset >= page["meta"]["pagination"]["total"]:
+            break
 
 
-def _threads(html: str) -> list[dict[str, Any]]:
-    threads = {}
-    for row in re.split(r"</tr\s*>", html, flags=re.I):
-        links = list(_THREAD.finditer(row))
-        for i, link in enumerate(links):
-            thread_id, label = link.groups()
-            title = " ".join(unescape(re.sub(r"<[^>]+>", "", label)).split())
-            version = _VERSION.search(title)
-            hotfix = "hotfix" in title.lower()
-            if thread_id in threads or not (version or hotfix):
+def _lines(doc: dict[str, Any], title: str) -> Iterator[str]:
+    """Keep section headings and parent bullets with each searchable paragraph."""
+    headings: dict[int, str] = {}
+
+    def walk(node: dict[str, Any], parents: tuple[str, ...]) -> Iterator[str]:
+        nested = parents
+        for child in node.get("content", []):
+            kind = child["type"]
+            if kind not in {"heading", "paragraph"}:
+                yield from walk(child, nested)
                 continue
-            # The first date in a thread row is its creation date, before the latest reply.
-            end = links[i + 1].start() if i + 1 < len(links) else len(row)
-            threads[thread_id] = {
-                "patch": version.group() if version else None,
-                "kind": "hotfix" if hotfix else "patch",
-                "title": title,
-                "url": f"{_FORUM}/view-thread/{thread_id}",
-                "date": _post_date(row[link.end() : end]),
-            }
-    return list(threads.values())
+            text = "".join(
+                "\n" if part["type"] == "hardBreak" else part.get("text", "")
+                for part in child.get("content", [])
+            ).strip()
+            if kind == "heading":
+                level = child["attrs"]["level"]
+                for previous in list(headings):
+                    if previous >= level:
+                        del headings[previous]
+                if text and text != title:
+                    headings[level] = text
+                continue
+            for line in text.splitlines():
+                line = " ".join(line.split())
+                if line:
+                    yield " > ".join((*headings.values(), *parents, line))
+            if node["type"] == "listItem" and text:
+                nested = (*parents, " ".join(text.split()))
+
+    yield from walk(doc, ())
 
 
-class _FirstPost(HTMLParser):
-    """Keep only the original post's change lines, excluding replies and signatures."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.depth = 0
-        self.done = False
-        self.text: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if self.done:
-            return
-        if tag == "div":
-            classes = (dict(attrs).get("class") or "").split()
-            if self.depth or "content" in classes:
-                self.depth += 1
-        if self.depth and tag in {"br", "p", "li", "div", "h2", "h3"}:
-            self.text.append("\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if self.depth and tag == "div":
-            self.depth -= 1
-            self.done = self.depth == 0
-
-    def handle_data(self, data: str) -> None:
-        if self.depth:
-            self.text.append(data)
-
-
-def _index_post(db: sqlite3.Connection, client: Poe2HttpClient, thread: dict[str, Any]) -> None:
-    url = thread["url"]
-    cached = db.execute("SELECT published, fetched FROM posts WHERE url = ?", (url,)).fetchone()
-    if cached and time.time() - cached[1] < 86400:
-        thread["date"] = thread["date"] or cached[0]
+def _index_post(
+    db: sqlite3.Connection,
+    client: Poe2HttpClient,
+    post: dict[str, Any],
+    url: str,
+    patch: str | None,
+) -> None:
+    updated = post.get("updateTime")
+    cached = db.execute("SELECT updated FROM post_revisions WHERE url = ?", (url,)).fetchone()
+    if cached == (updated,):
         return
-    html = client.get_text(url, headers={"Accept": "text/html"})
-    post = _FirstPost()
-    post.feed(html)
-    lines = [" ".join(line.split()) for line in "".join(post.text).splitlines() if line.strip()]
-    if not lines:
-        raise ValueError(f"Cannot read the original patch post at {url}")
-    if not thread["date"]:
-        stamp = re.search(
-            r"""<(?:time\b|span[^>]*class=["']post_date["'])[^>]*>[^<]*""", html, re.I
-        )
-        thread["date"] = _post_date(stamp.group()) if stamp else None
+    doc = post.get("content") or client.get_json(f"{_POSTS}/{post['id']}")["data"]["content"]
     with db:
-        db.execute(
-            "INSERT OR REPLACE INTO posts VALUES (?, ?, ?)", (url, thread["date"], time.time())
-        )
+        db.execute("INSERT OR REPLACE INTO post_revisions VALUES (?, ?)", (url, updated))
         if cached:
             db.execute("DELETE FROM changes WHERE url = ?", (url,))
         db.executemany(
             "INSERT INTO changes (url, patch, body) VALUES (?, ?, ?)",
-            ((url, thread["patch"], line) for line in lines),
+            ((url, patch, line) for line in _lines(doc, post["title"])),
         )
 
 
@@ -141,62 +108,59 @@ def execute_patch_feed(
     phrases = " OR ".join('"' + term.replace('"', '""') + '"' for term in terms)
     cache = get_cache_dir() / "patch_feed"
     cache.mkdir(parents=True, exist_ok=True)
-    matches = []
-    seen = set()
-    page = 1
+    entries: dict[str, dict[str, Any]] = {}
+    order = {}
     with (
         closing(Poe2HttpClient()) as client,
         closing(sqlite3.connect(cache / "notes.sqlite")) as db,
     ):
-        db.execute(
-            "CREATE TABLE IF NOT EXISTS posts (url TEXT PRIMARY KEY, published TEXT, fetched REAL)"
-        )
+        db.execute("CREATE TABLE IF NOT EXISTS post_revisions (url TEXT PRIMARY KEY, updated TEXT)")
         db.execute(
             "CREATE VIRTUAL TABLE IF NOT EXISTS changes USING fts5(url UNINDEXED, patch, body)"
         )
-        while len(matches) < limit:
-            url = _LISTING if page == 1 else f"{_LISTING}/page/{page}"
-            html = client.get_text(
-                url, headers={"Accept": "text/html"}, ttl_seconds=900, cache_dir=cache
-            )
-            threads = _threads(html)
-            if not threads:
-                raise ValueError(f"No patch threads found at {url}")
-            for thread in threads:
-                link = thread["url"]
-                if link in seen or (since and thread["date"] and thread["date"] < since):
-                    continue
-                seen.add(link)
-                title_match = query.casefold() in thread["title"].casefold()
-                if by_patch and thread["patch"] != query:
-                    continue
-                if query or not thread["date"]:
-                    _index_post(db, client, thread)
-                if since and (not thread["date"] or thread["date"] < since):
-                    continue
-                changes = []
-                if query:
-                    changes = [
-                        row[0]
-                        for row in db.execute(
-                            "SELECT body FROM changes WHERE url = ? AND changes MATCH ? "
-                            "ORDER BY rowid",
-                            (link, phrases),
-                        )
-                    ]
-                if changes or title_match:
-                    matches.append({**thread, "changes": changes})
-            page += 1
-            if not re.search(rf"/view-forum/2212/page/{page}\b", html):
-                break
-            if since and all(t["date"] and t["date"] < since for t in threads):
-                break
-    matches.sort(key=lambda row: row["date"] or "", reverse=True)
+        for post in _posts(client, cache):
+            created = datetime.fromisoformat(post["createTime"]).astimezone(UTC)
+            published = created.date().isoformat()
+            url = f"{_SITE}/community/post/{post['id']}"
+            if url in entries or (since and published < since):
+                continue
+            title = post["title"]
+            version = _VERSION.search(title)
+            patch = version.group() if version else None
+            if by_patch and patch != query:
+                continue
+            if query:
+                _index_post(db, client, post, url, patch)
+            hotfix = _HOTFIX.search(title)
+            number = int(hotfix[1]) if hotfix and hotfix[1] else None
+            order[url] = (created, number or 0)
+            entries[url] = {
+                "patch": patch,
+                "kind": "hotfix" if hotfix else "patch",
+                "title": title,
+                "url": url,
+                "date": published,
+                "changes": [],
+            }
+        if query:
+            for url, body in db.execute(
+                "SELECT url, body FROM changes WHERE changes MATCH ? ORDER BY rowid", (phrases,)
+            ):
+                if url in entries:
+                    entries[url]["changes"].append(body)
+
+    # The community listing can put the oldest posts first, even within a single day.
+    matches = [
+        entry
+        for entry in entries.values()
+        if entry["changes"] or query.casefold() in entry["title"].casefold()
+    ]
+    matches.sort(key=lambda entry: order[entry["url"]], reverse=True)
     results = matches[:limit]
     return {
         "query": query,
         "since": since,
-        "source": _LISTING,
+        "source": _LISTING.format(offset=0),
         "count": len(results),
         "results": results,
     }

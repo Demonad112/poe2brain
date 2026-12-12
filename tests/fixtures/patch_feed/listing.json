@@ -1,0 +1,207 @@
+{
+  "data": [
+    {
+      "id": 683,
+      "title": "Content Update 1.0.0 — Path of Exile 2: Full Release",
+      "createTime": "2026-12-08T01:14:23+00:00"
+    },
+    {
+      "id": 1956,
+      "title": "1.0.0 Hotfix",
+      "createTime": "2026-12-11T21:08:58+00:00",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "id": null,
+              "level": 3,
+              "textAlign": null
+            },
+            "content": [
+              {
+                "text": "1.0.0 Hotfix",
+                "type": "text"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Fixed 2 client crashes.",
+                        "type": "text"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2301,
+      "title": "1.0.0 Hotfix 2",
+      "createTime": "2026-12-12T00:33:27+00:00",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "id": null,
+              "level": 2,
+              "textAlign": null
+            },
+            "content": [
+              {
+                "text": "1.0.0 Hotfix 2",
+                "type": "text"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Fixed a bug where New Recruit notifications for Conquerors League could also appear in Standard and Early Access Leagues.",
+                        "type": "text"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2591,
+      "title": "1.0.0 Hotfix 3",
+      "createTime": "2026-12-12T04:37:07+00:00",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "id": null,
+              "level": 2,
+              "textAlign": null
+            },
+            "content": [
+              {
+                "text": "1.0.0 Hotfix 3",
+                "type": "text"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Fixed a bug where Aftershocks from Earthquake were not dealing damage.",
+                        "type": "text"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2895,
+      "title": "1.0.0 Hotfix 4",
+      "createTime": "2026-12-12T08:01:19+00:00"
+    },
+    {
+      "id": 2941,
+      "title": "1.0.0 Hotfix 5",
+      "createTime": "2026-12-12T08:31:08+00:00",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "id": null,
+              "level": 2,
+              "textAlign": null
+            },
+            "content": [
+              {
+                "text": "1.0.0 Hotfix 5",
+                "type": "text"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Fixed a bug where some skills in the Lumerius and end of Act 6 boss fight could not be Dodge Rolled.",
+                        "type": "text"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "meta": {
+    "pagination": {
+      "count": 6,
+      "total": 6,
+      "currentPage": 1,
+      "perPage": 40,
+      "totalPages": 1
+    }
+  }
+}

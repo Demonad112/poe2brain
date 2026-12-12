@@ -1,0 +1,71 @@
+{
+  "data": {
+    "id": 2895,
+    "title": "1.0.0 Hotfix 4",
+    "createTime": "2026-12-12T08:01:19+00:00",
+    "content": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "heading",
+          "attrs": {
+            "id": null,
+            "level": 2,
+            "textAlign": null
+          },
+          "content": [
+            {
+              "text": "1.0.0 Hotfix 4",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "type": "bulletList",
+          "content": [
+            {
+              "type": "listItem",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null
+                  },
+                  "content": [
+                    {
+                      "text": "Reduced the damage Lumerius deals with a number of his abilities in phase 2.",
+                      "type": "text"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "attrs": {
+                    "textAlign": null
+                  },
+                  "content": [
+                    {
+                      "text": "Shroud is temporarily not able to kill enemies with Hits, and cannot inflict damaging ailments.",
+                      "type": "text"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "attrs": {
+            "textAlign": null
+          }
+        }
+      ]
+    }
+  }
+}
