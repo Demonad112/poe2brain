@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **96 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **100 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (96 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (100 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -265,7 +265,7 @@ uv run poe2brain-mcp
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **96 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **100 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
 
 For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-within 3 --json`. Pass a returned node ID to `--path-to` for its allocation order and point cost. The equivalent MCP parameters are `class_region`, `reachable_within` and `path_to`.
 
@@ -286,6 +286,10 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **Knowledge** | `poe2_meta_ladder` | `poe2 wiki meta [--league "<league>"] --json` | Live SC/HC/SSF/HCSSF ladder shares, Ascendancy tier rankings, and liquid chase item demand signals. |
 | **Knowledge** | `poe2_regex` | `poe2 wiki regex [--domain item\|vendor\|waystone\|tablet\|relic\|jewel\|flask\|charm\|gem\|stash] [--preset <p>] [--must <csv>] [--any <csv>] [--exclude <csv>] [--item-class <c>] [--min-ilvl <n>] [--test-item "<ctrl_c>"] --json` | General-purpose verified PoE2 search regex compiler (`<=250c`, compact `<=50c`) across all 10 domains (gear, vendors, Waystones, Tablets, Relics, Jewels, Flasks, Charms, Gems, Stash) with SQLite tier/roll bounds. |
 | **Knowledge** | `poe2_tablet_plan` | `poe2 wiki tablet [--mode plan\|inspect\|regex] [--goal <g>] [--slots 1..3] [--tablet <name>] [--preset <p>] [--item-text "<ctrl_c>"] --json` | Plan 1–3 Map Device Precursor Tablet loadouts, inspect SQLite tablet mod pools/weights or pasted tablets, and compile `<=50`-char tablet regexes. |
+| **Atlas** | `poe2_tablet_plan` | `poe2 wiki atlas [--subtree Breach] [--mechanic Breach] [--target "Breeding Program"] [--points 6] --json` | Browse 281 nodes in 7 trees. Repeat `--mechanic` for mechanics or biomes and `--target` for exact names or IDs. `poe2_tablet_plan(mode="atlas", mechanics=["Swamp","bosses"], points=8)` ranks stat matches. Each `targets` path starts at its free root. Shared steps count once toward the total budget. |
+| **Campaign** | `poe2_search_knowledge` | `poe2 campaign route [--act 1] --json` | `poe2_search_knowledge(campaign=True, act=1)` lists levels, waypoints, bosses and permanent rewards in progression order. Omit the act for all 113 areas. |
+| **Campaign** | `poe2_search_knowledge` | `poe2 campaign status --client-log PATH [--class Ranger] --json` | MCP takes pasted text via `campaign=True, client_log=text, class_name="Ranger"`. Zone entries show progress and possible missed rewards. Quest completion stays unknown. Supplying a class saves first-entry splits from the latest run in `POE2BRAIN_CACHE_DIR/campaign_splits.sqlite`. |
+| **Desktop** | CLI only | `poe2 overlay --client-log PATH [--slot main]` | The always-on-top Tk window polls Client.txt read-only for the zone, objectives and rewards. A loaded slot adds milestones from `poe2_pob_export(fmt="ggg_build_pack")`. |
 | **Knowledge** | `poe2_relic_plan` | `poe2 wiki relic [--mode plan\|pack\|inspect] [--goal <g>] [--grid 6x3] [--target-honour-res 75] [--relics-json <json>] --json` | Exact non-rotating 2D Trial of the Sekhemas Relic grid packer (`Urn`/`Seal`/`Amphora`/`Tapestry`/`Vase`/`Coffer`/`Incense`) enforcing the 75% Honour Resistance cap + `<=50`-char stash regex. |
 | **PoB2** | `poe2_pob_load` | `poe2 pob load <code_url_or_file> [--slot main] --json` | Load `eN...` share code (including legacy `0_5` migration), `poe.ninja` / `poe2db.tw` / `maxroll.gg` / `pobb.in` / `pastebin.com` / offline GGG & PoE2DB `passive-skill-tree` URL, PoB XML, or GGG `.build` JSON into a persistent named slot. |
 | **PoB2** | `poe2_pob_export` | `poe2 pob export --slot main --format learning_html --out guide.html` | `poe2_pob_export(fmt="learning_html")` returns a self-contained interactive guide to skills, gear, defenses and leveling. Other formats include `code`, `xml`, `ggg_json` and the five-milestone `ggg_build_pack`. |
@@ -313,7 +317,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **Economy** | `poe2_currency_price` | `poe2 econ price "<query>" [--league "<league>"] --json` | Live `CurrencyQuote` normalized to `{exalted, chaos, divine}` (`Exalted = 1.0`) with 7d trend, volume, and freshness (`fetched_at` & `data_age_seconds`). |
 | **Economy** | `poe2_market_scan` | `poe2 econ scan [--category <cat>] [--min-volume-divine 5.0] [--league "<league>"] --json` | High-liquidity exchange movers, numeraire-normalized cross-source spreads, chanceable Uniques, and snapshot `fetched_at` / `data_age_seconds`. |
 | **Economy** | `poe2_boss_ev` | `poe2 econ bosses [--encounter <id>] [--league "<league>"] --json` | Live Pinnacle Boss & Trial entry costs vs chase unique drops (Arbiter, Xesht, Simulacrum, King in the Mists, Olroth, Sekhema, Trialmaster) with jackpot ratios & variable-roll notes. |
-| **Economy** | `poe2_farming_strategy` | `poe2 econ farming [--stage day1\|early\|mid\|endgame] [--budget 100\|5d] [--focus balanced\|steady\|jackpot\|speed] [--slot main] --json` | Rank PoE2 league-start & Atlas farming loops (Fortress Rush, Expedition, Ritual+Wildwood, Breach, Sekhema, Chaos, Delirium, Boss Rush, Negative-IIR) with live prices, Atlas Masters (`Jado`/`Hilda`/`Doryani`), Tablets, IIR guidance, and optional PoB2 build-fit scoring. |
+| **Economy** | `poe2_farming_strategy` | `poe2 econ farming [--stage day1\|early\|mid\|endgame] [--budget 100\|5d] [--focus balanced\|steady\|jackpot\|speed] [--slot main] [--atlas-points 8] --json` | Use `poe2_farming_strategy(atlas_points=8)` for a connected passive plan per Atlas strategy. Rank PoE2 league-start & Atlas farming loops (Fortress Rush, Expedition, Ritual+Wildwood, Breach, Sekhema, Chaos, Delirium, Boss Rush, Negative-IIR) with live prices, Atlas Masters (`Jado`/`Hilda`/`Doryani`), Tablets, IIR guidance, and optional PoB2 build-fit scoring. |
 | **Economy** | `poe2_scan_arbitrage` | `poe2 econ arbitrage [--budget 500\|5d] [--gold <g>] [--ladder-target-divine <d>] [--min-volume-divine 2.0] [--live-books/--no-live-books] --json` | Executable PoE2 conversions, Alva spreads, order books, `profit_ex_per_10k_gold`, trap warnings, or multi-rung capital & Gold compounding ladder. |
 | **Trade** | `poe2_parse_item` | `poe2 trade parse [--file <path> \| --text "<ctrl_c>"] --json` | Parse PoE2 `Ctrl+C` / `Ctrl+Alt+C` text into `ParsedItem` and PoB2 `Item.lua` text. |
 | **Trade** | `poe2_price_check` | `poe2 trade check [--file <path> \| --text "<ctrl_c>"] [--include-whisper] [--league "<league>"] --json` | 3-tier price check using buyout listings by default and exchange quotes with price-fixer outlier warnings. |

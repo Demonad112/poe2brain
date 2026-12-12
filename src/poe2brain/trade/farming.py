@@ -50,6 +50,7 @@ class _FarmingLoopSpec:
     creator_archetype: str
     execution_steps: tuple[str, ...]
     recommended_commands: tuple[str, ...]
+    atlas_keywords: tuple[str, ...] = ()
     requires_non_negative_iir: bool = False
     requires_negative_iir: bool = False
     penalizes_es_bypass: bool = False
@@ -59,6 +60,7 @@ class _FarmingLoopSpec:
 _FARMING_LOOPS: tuple[_FarmingLoopSpec, ...] = (
     _FarmingLoopSpec(
         id="fortress_atlas_rush",
+        atlas_keywords=("tablet", "waystone"),
         name="Origins of Divinity Fortress Rush (Atlas Unlocks + Tablet Flipping)",
         zh_name="起源要塞速推（开异界天赋 + 卖多余碑牌/换界石）",
         category="progression",
@@ -107,6 +109,7 @@ _FARMING_LOOPS: tuple[_FarmingLoopSpec, ...] = (
     ),
     _FarmingLoopSpec(
         id="expedition_olroth",
+        atlas_keywords=("expedition",),
         name="Expedition & Olroth's Saga Logbooks (Day 1–3 Consistency King)",
         zh_name="探险炸坟 + 奥洛斯日志（赛季初最稳现金流 + 自制装）",
         category="mapping",
@@ -161,6 +164,7 @@ _FARMING_LOOPS: tuple[_FarmingLoopSpec, ...] = (
     ),
     _FarmingLoopSpec(
         id="ritual_wildwood",
+        atlas_keywords=("ritual", "azmeri spirit"),
         name="Ritual + Sacred Blooms & Viridian Wildwood",
         zh_name="祭坛 + 圣花/翠绿荒林妖精（预兆大奖流）",
         category="mapping",
@@ -216,6 +220,7 @@ _FARMING_LOOPS: tuple[_FarmingLoopSpec, ...] = (
     ),
     _FarmingLoopSpec(
         id="breach_speed",
+        atlas_keywords=("breach",),
         name="Breach Speed-Mapping (Catalysts, Breach Rings & Xesht)",
         zh_name="裂隙极速清图（催化剂 + 裂隙戒指 + 裂隙石）",
         category="mapping",
@@ -350,6 +355,7 @@ _FARMING_LOOPS: tuple[_FarmingLoopSpec, ...] = (
     ),
     _FarmingLoopSpec(
         id="delirium_simulacrum",
+        atlas_keywords=("delirium", "simulacrum"),
         name="Delirium Fog & Liquid Emotions (Waystone Instilling + Simulacrum)",
         zh_name="惊悸迷雾 + 浓缩情绪（地图附魔 + 梦魇拟像）",
         category="mapping",
@@ -398,6 +404,7 @@ _FARMING_LOOPS: tuple[_FarmingLoopSpec, ...] = (
     ),
     _FarmingLoopSpec(
         id="boss_rush_vaaltemple",
+        atlas_keywords=("map boss", "citadel boss"),
         name="Boss-Rushing, Citadel Fragments & Vaal Temple (Atziri Temple)",
         zh_name="极速冲王 + 堡垒碎片 + 瓦尔神庙（高单伤速刷门票）",
         category="bossing",
@@ -450,6 +457,7 @@ _FARMING_LOOPS: tuple[_FarmingLoopSpec, ...] = (
     ),
     _FarmingLoopSpec(
         id="negative_rarity_bases",
+        atlas_keywords=("exceptional",),
         name="Negative-Rarity Exceptional & ilvl 82 Crafting-Base Farming",
         zh_name="负稀有度白装底材流（82物等 + 超凡21%品质/3孔工艺底材）",
         category="base_farming",
@@ -495,6 +503,7 @@ _FARMING_LOOPS: tuple[_FarmingLoopSpec, ...] = (
     ),
     _FarmingLoopSpec(
         id="conquerors_stronghold",
+        atlas_keywords=("invaded cities", "invading citadel boss"),
         name="Conquerors Stronghold, Atlas Commanders & Faction Castle Sieges",
         zh_name="瓦尔克拉斯征服者要塞（异界指挥官托管 + 阵营攻城宝库锁词材料）",
         category="mapping",
@@ -561,8 +570,18 @@ def recommend_farming_strategies(
     build_stats: BuildStats | None = None,
     slot_name: str | None = None,
     force_refresh: bool = False,
+    atlas_points: int | None = None,
 ) -> dict[str, Any]:
     """Rank PoE2 league-start & Atlas farming loops dynamically from live economy & PoB2."""
+    if atlas_points is not None:
+        from poe2brain.knowledge.atlas import execute_atlas, load_atlas_nodes
+        from poe2brain.knowledge.db import GamedataDB
+
+        if atlas_points < 0:
+            raise ValueError("Atlas points must be non-negative.")
+        with GamedataDB() as db:
+            atlas = load_atlas_nodes(db)
+
     rates = econ.get_reference_rates(league, force_refresh=force_refresh)
     div_ex = max(1.0, float(rates.divine_exalted or 450.0))
 
@@ -838,6 +857,12 @@ def recommend_farming_strategies(
                 "recommended_commands": list(spec.recommended_commands),
             }
         )
+
+        if atlas_points is not None:
+            ranked[-1]["atlas_plan"] = (
+                execute_atlas(atlas, mechanics=spec.atlas_keywords, points=atlas_points)
+                if spec.atlas_keywords else None
+            )
 
     ranked.sort(
         key=lambda r: (r["score"], r["market_score"], r["top_payout_divine"] or 0.0),

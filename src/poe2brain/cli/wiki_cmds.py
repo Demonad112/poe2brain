@@ -1456,3 +1456,44 @@ def wiki_relic_cmd(
             )
 
     _run_cli(json_output, _compute, _render)
+
+
+@wiki_app.command("atlas")
+def atlas_cmd(
+    subtree: Annotated[str | None, typer.Option(help="Restrict to one Atlas subtree.")] = None,
+    mechanic: Annotated[
+        list[str] | None, typer.Option("--mechanic", help="Mechanic or biome keyword. Repeatable.")
+    ] = None,
+    target: Annotated[
+        list[str] | None, typer.Option("--target", help="Node ID or exact name. Repeatable.")
+    ] = None,
+    points: Annotated[int | None, typer.Option(min=0, help="Total points across subtrees.")] = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """Browse Atlas passives, route to targets or budget for mechanics and biomes."""
+    from poe2brain.knowledge.atlas import execute_atlas, load_atlas_nodes
+
+    def render(data: dict[str, Any]) -> None:
+        console.print(" · ".join(f"{s['name']} ({s['node_count']})" for s in data["subtrees"]))
+        for path in data.get("paths", []):
+            route = " → ".join(map(str, path["path_node_ids"]))
+            console.print(f"{route} ({path['point_cost']} points)")
+        if "point_cost" in data:
+            console.print(f"Total: {data['point_cost']} points (starts free)")
+        table = Table("Tree", "ID", "Type", "Name", "Stats")
+        for n in data["nodes"]:
+            kind = "Keystone" if n["is_keystone"] else "Notable" if n["is_notable"] else ""
+            table.add_row(n["subtree"], str(n["node_id"]), kind, n["name"], "\n".join(n["stats"]))
+        console.print(table)
+
+    _run_cli(
+        json_output,
+        lambda: execute_atlas(
+            load_atlas_nodes(get_knowledge_service().db),
+            subtree=subtree,
+            mechanics=mechanic or (),
+            targets=target or (),
+            points=points,
+        ),
+        render,
+    )

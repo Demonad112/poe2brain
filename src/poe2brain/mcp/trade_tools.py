@@ -257,6 +257,7 @@ def execute_farming_strategy(
     slot: str | None = None,
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
+    atlas_points: int | None = None,
 ) -> dict[str, Any]:
     from poe2brain.trade.farming import recommend_farming_strategies
 
@@ -296,6 +297,7 @@ def execute_farming_strategy(
         build_stats=b_stats,
         slot_name=slot,
         force_refresh=force_refresh,
+        atlas_points=atlas_points,
     )
 
 
@@ -307,9 +309,10 @@ def poe2_farming_strategy(
     slot: str | None = None,
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
+    atlas_points: int | None = None,
 ) -> dict[str, Any]:
-    """Rank PoE2 league-start & endgame Atlas farming loops with live prices,
-    Atlas Masters, Tablet/Waystone setups, and optional PoB2 build-fit scoring.
+    """Rank farming loops with live prices, Tablets, PoB2 fit and optional atlas_points
+    for connected Atlas passive plans.
     """
     return common._safe_tool_call(
         lambda: execute_farming_strategy(
@@ -319,6 +322,7 @@ def poe2_farming_strategy(
             slot=slot,
             league=league,
             force_refresh=force_refresh,
+            atlas_points=atlas_points,
         )
     )
 

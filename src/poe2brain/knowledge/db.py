@@ -38,6 +38,8 @@ GAMEDATA_TABLES: tuple[str, ...] = (
 OPTIONAL_GAMEDATA_TABLES: tuple[str, ...] = (
     "patch_1_0_deltas",
     "passive_nodes",
+    "atlas_nodes",
+    "campaign_areas",
     "passive_tree_classes",
     "anoints",
 )

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -101,13 +101,23 @@ def poe2_search_knowledge(
     category: str | None = None,
     limit: int = 12,
     queries: list[str] | None = None,
+    campaign: bool = False,
+    act: int | None = None,
+    client_log: str | None = None,
+    class_name: str | None = None,
 ) -> dict[str, Any]:
-    """FTS5 + exact search across PoE2 mechanics, keywords, gems, uniques, bases & beasts.
-
-    Batch up to 12 searches with `queries=[...]`.
+    """Search PoE2 (up to 12 queries). Set campaign=true for routes by act or status with
+    pasted Client.txt text and optional class_name for splits.
     """
 
     def _run() -> dict[str, Any]:
+        if campaign:
+            from poe2brain.knowledge.campaign import execute_campaign_route, execute_campaign_status
+
+            db = common.get_knowledge_service().db
+            if client_log is not None:
+                return execute_campaign_status(db, client_log.splitlines(), class_name)
+            return execute_campaign_route(db, act)
         if queries is not None:
             cleaned = [str(q).strip() for q in queries if str(q).strip()]
             if not cleaned:
@@ -657,7 +667,7 @@ def execute_tablet_plan(
 
 @common._mcp_tool
 def poe2_tablet_plan(
-    mode: TabletToolMode = "plan",
+    mode: TabletToolMode | Literal["atlas"] = "plan",
     goal: str = "currency",
     slots: int = 3,
     budget: TabletBudget = "mid",
@@ -669,8 +679,27 @@ def poe2_tablet_plan(
     avoid: list[str] | str | None = None,
     preset: str | None = None,
     max_chars: int = 50,
+    subtree: str | None = None,
+    mechanics: list[str] | None = None,
+    targets: list[str | int] | None = None,
+    points: int | None = None,
 ) -> dict[str, Any]:
-    """Plan, inspect, or compile stash regexes for PoE2 Precursor Tablets."""
+    """Plan, inspect or regex Tablets. mode=atlas lists nodes, searches mechanics and biomes,
+    routes to targets or plans within points.
+    """
+    if mode == "atlas":
+        from poe2brain.knowledge.atlas import execute_atlas, load_atlas_nodes
+
+        return common._safe_tool_call(
+            lambda: execute_atlas(
+                load_atlas_nodes(common.get_knowledge_service().db),
+                subtree=subtree,
+                mechanics=mechanics or (),
+                targets=targets or (),
+                points=points,
+            )
+        )
+
     return common._safe_tool_call(
         lambda: execute_tablet_plan(
             mode=mode,
