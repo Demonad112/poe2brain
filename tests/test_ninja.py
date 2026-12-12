@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from poe2brain.config import POE2_PATCH
-from poe2brain.http import Poe2HttpClient
+from poe2brain.http import BrowserVerificationRequired, Poe2HttpClient
 from poe2brain.ninja import (
     BuildStore,
     NinjaBuildsService,
@@ -537,6 +537,44 @@ def test_character_url_routing_pacing_and_fallbacks(tmp_path: Path) -> None:
 
         dict_vals = svc.fetch_dictionary("4b3dfeccb2f4aa52ccc458925cd87f4575a4c25b")
         assert dict_vals == ["Abyssal Lich", "Gemling Legionnaire", "Oracle"]
+
+
+def test_pastebin_share_urls(tmp_path: Path) -> None:
+    url = "https://pastebin.com/Ab12Cd34?x=1"
+    raw_url = "https://pastebin.com/raw/Ab12Cd34"
+    with gzip.open(SAMPLE_FIXTURE_PATH, "rt", encoding="utf-8") as handle:
+        code = json.load(handle)["builds"][0]["pob_code"]
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        return httpx.Response(200, text=f"  {code}\r\n")
+
+    with NinjaBuildsService(http_client=_make_mock_http_client(handler), cache_dir=tmp_path) as svc:
+        result = svc.fetch_character(url)
+        assert result.requested_source == url
+        assert result.resolved_url == raw_url
+        assert result.source_kind == "pastebin_pob"
+        assert result.pob_code == code
+        assert svc.fetch_character(raw_url).pob_code == code
+        assert requests == [raw_url]
+
+
+def test_pastebin_share_empty_code(tmp_path: Path) -> None:
+    client = _make_mock_http_client(lambda request: httpx.Response(200, text="  \n"))
+    with NinjaBuildsService(http_client=client, cache_dir=tmp_path) as svc:
+        with pytest.raises(ValueError, match="Empty PoB2 code"):
+            svc.fetch_character("https://pastebin.com/Ab12Cd34")
+
+
+def test_pastebin_share_challenge(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"cf-mitigated": "challenge"}, text="<html/>")
+
+    with NinjaBuildsService(http_client=_make_mock_http_client(handler), cache_dir=tmp_path) as svc:
+        with pytest.raises(BrowserVerificationRequired) as exc:
+            svc.fetch_character("https://pastebin.com/raw/Ab12Cd34")
+        assert exc.value.browser_url == "https://pastebin.com/Ab12Cd34"
 
 
 @pytest.mark.skipif(not LIVE_ENABLED, reason="Set POE2_LIVE_TESTS=1 for live poe.ninja tests")

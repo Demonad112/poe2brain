@@ -85,6 +85,10 @@ _POBBIN_POB_RE = re.compile(
     r"^https?://(?:www\.)?pobb\.in/(?:u/[^/]+/)?(?:pob/)?([A-Za-z0-9_-]+)(?:/raw)?/?$",
     re.IGNORECASE,
 )
+_PASTEBIN_POB_RE = re.compile(
+    r"^https?://(?:www\.)?pastebin\.com/(?:raw/)?([A-Za-z0-9]+)/?$",
+    re.IGNORECASE,
+)
 _TM_LABEL_RE = re.compile(r"^(hour|day|week|month)-(\d+)$", re.IGNORECASE)
 
 ShareSourceKind = Literal[
@@ -95,6 +99,7 @@ ShareSourceKind = Literal[
     "maxroll_planner",
     "mobalytics_guide",
     "pobbin_pob",
+    "pastebin_pob",
     "poeninja_archived_corpus",
     "wegame_share",
 ]
@@ -845,7 +850,7 @@ def resolve_multi_site_pob_url(
     force_refresh: bool = False,
     notes: list[str],
 ) -> tuple[ShareSourceKind, str, str, str | None, str | None] | None:
-    """Resolve share URLs (`wegame`, `poe.ninja/pob`, CN export, `poe2db`, `maxroll`, `pobb.in`).
+    """Resolve WeGame, poe.ninja/pob, CN export, PoE2DB, Maxroll, pobb.in, and Pastebin URLs.
 
     Returns `(source_kind, resolved_url, pob_code, resolved_acct, resolved_char)` or `None`
     if `raw_input` is not a recognized share URL.
@@ -926,6 +931,18 @@ def resolve_multi_site_pob_url(
         )
         return ("pobbin_pob", resolved_url, pob_code, None, None)
 
+    m_pastebin = _PASTEBIN_POB_RE.match(clean_url_no_qs)
+    if m_pastebin:
+        paste_id = m_pastebin.group(1)
+        resolved_url = f"https://pastebin.com/raw/{paste_id}"
+        pob_code = svc._cached_get_text(
+            resolved_url,
+            pace_on_miss=False,
+            browser_url=f"https://pastebin.com/{paste_id}",
+            force_refresh=force_refresh,
+        )
+        return ("pastebin_pob", resolved_url, pob_code, None, None)
+
     from poe2brain.pob.guide_importers import import_guide_url, is_supported_guide_url
 
     if is_supported_guide_url(raw_input):
@@ -985,8 +1002,9 @@ def fetch_character(
     audit: bool = False,
     force_refresh: bool = False,
 ) -> NinjaCharacterImport:
-    """Fetch a PoE2 character or shared build (`poe.ninja`, `poe2db`, `maxroll`, `pobb.in`),
-    inspect its `<PathOfBuilding2>` XML, and optionally load + audit it inside `Pob2Bridge`.
+    """Fetch a PoE2 character or build from poe.ninja, PoE2DB, Maxroll, pobb.in, or Pastebin.
+
+    Inspect its `<PathOfBuilding2>` XML and optionally load and audit it inside `Pob2Bridge`.
     """
     raw_input = account_or_url.strip()
     if not raw_input:
@@ -1153,7 +1171,7 @@ def fetch_character(
                 f"Unsupported PoE2 character or PoB URL {raw_input!r}. Supported: "
                 "poe.ninja character URLs, (account, character) pairs, poe.ninja/poe2/pob/<id>, "
                 "poe2db.tw/pob/<id>, maxroll.gg/poe2/pob/<id>, maxroll.gg/poe2/planner/<id>, "
-                "mobalytics.gg/poe-2/builds/<slug>, and pobb.in/<id>."
+                "mobalytics.gg/poe-2/builds/<slug>, pobb.in/<id>, and pastebin.com/<id>."
             )
         source_kind, resolved_url, pob_code, resolved_acct, resolved_char = resolved_share
 

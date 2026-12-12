@@ -839,8 +839,10 @@ class NinjaBuildsService:
         audit: bool = False,
         force_refresh: bool = False,
     ) -> NinjaCharacterImport:
-        """Fetch a PoE2 character or shared build (`poe.ninja`, `poe2db`, `maxroll`, `pobb.in`),
-        inspect its `<PathOfBuilding2>` XML, and optionally load + audit it inside `Pob2Bridge`.
+        """Fetch a PoE2 character or shared build and inspect its `<PathOfBuilding2>` XML.
+
+        Supports poe.ninja, PoE2DB, Maxroll, pobb.in, and Pastebin, with optional
+        loading and auditing inside `Pob2Bridge`.
         """
         return _fetch_character(
             self,
