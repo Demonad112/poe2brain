@@ -26,6 +26,9 @@ _CN_PYPI_INDEX_URL = "https://mirrors.aliyun.com/pypi/simple/"
 
 _LANGUAGE_ALIASES: dict[str, str] = {
     "en": "en",
+    "ru": "ru",
+    "ko": "ko",
+    "ja": "ja",
     "en-us": "en",
     "us": "en",
     "zh": "zh-CN",

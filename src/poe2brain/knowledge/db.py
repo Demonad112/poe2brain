@@ -30,6 +30,7 @@ GAMEDATA_TABLES: tuple[str, ...] = (
     "quest_rewards",
     "zh_build_names",
     "entity_names",
+    "entity_names_i18n",
     "zh_item_modifiers",
     "knowledge_fts",
     "knowledge_cjk_fts",

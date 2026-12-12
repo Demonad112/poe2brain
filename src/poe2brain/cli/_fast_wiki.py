@@ -183,7 +183,7 @@ def _fast_wiki_mechanic(
     if not json_output or not topic or not topic.strip():
         return None
     q_raw = topic.strip()
-    if _fast_has_cjk(q_raw):
+    if not q_raw.isascii():
         return None
 
     db_path = _fast_gamedata_db_path()

@@ -9,6 +9,7 @@ import re
 import sqlite3
 
 from poe2brain.config import POE2_PATCH
+from poe2brain.i18n.resolver import translate_query
 from poe2brain.knowledge.db import GamedataDB
 from poe2brain.knowledge.inspectors.models import BaseItemInspection, TopAffixSummary
 from poe2brain.knowledge.mechanics import (
@@ -17,7 +18,6 @@ from poe2brain.knowledge.mechanics import (
     STALE_BASE_PREFIX_RE,
 )
 from poe2brain.knowledge.patch_deltas import lookup_1_0_base_class_delta, lookup_1_0_delta
-from poe2brain.knowledge.zh_aliases import translate_zh_query
 
 
 def top_affixes_for_slug(
@@ -145,7 +145,7 @@ def row_to_base_inspection(
 
 
 def inspect_base_item(db: GamedataDB, name_or_slug: str, ilvl: int = 82) -> BaseItemInspection:
-    q = translate_zh_query(name_or_slug.strip())
+    q = translate_query(db, name_or_slug.strip(), "base_item")
     if not q:
         raise LookupError("Base item name or poe2db_slug cannot be empty.")
 

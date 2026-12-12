@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 
 from poe2brain.config import POE2_PATCH
+from poe2brain.i18n.resolver import translate_query
 from poe2brain.knowledge.db import GamedataDB
 from poe2brain.knowledge.inspectors.models import UniqueInspection
 from poe2brain.knowledge.mechanics import (
@@ -16,7 +17,6 @@ from poe2brain.knowledge.mechanics import (
     sanitize_fts5_query,
 )
 from poe2brain.knowledge.patch_deltas import Patch10Delta, lookup_1_0_delta
-from poe2brain.knowledge.zh_aliases import translate_zh_query
 
 _UNIQUE_DROP_SOURCE_OVERRIDES: dict[str, tuple[str, bool, str | None]] = {
     "temporalis": (
@@ -111,7 +111,7 @@ def _resolve_unique_drop_meta(
 
 
 def inspect_unique(db: GamedataDB, name: str) -> UniqueInspection:
-    q = translate_zh_query(name.strip())
+    q = translate_query(db, name.strip(), "unique")
     if not q:
         raise LookupError("Unique item name cannot be empty.")
 

@@ -8,7 +8,7 @@ import re
 from itertools import combinations, product
 from typing import Any
 
-from poe2brain.i18n.catalog import get_locale_catalog
+from poe2brain.i18n.catalog import get_locale_catalog, lookup_entity_name
 from poe2brain.i18n.slang import ZH_ITEM_CLASS_MAP, ZH_RARITY_MAP, ZH_TO_EN_ALIASES
 
 _CJK_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
@@ -301,6 +301,20 @@ def normalize_multiline_modifiers(text: str) -> str:
     if not text or not contains_cjk(text):
         return text
     return "\n".join(canonical_item_modifier(mod) for mod in text.split("\n"))
+
+
+def canonical_item_names(first: str, base: str | None, rarity: str) -> tuple[str, str | None]:
+    """Resolve the item nameplate without translating rare names or modifier text."""
+    from poe2brain.knowledge.db import GamedataDB
+
+    with GamedataDB() as db:
+        if base:
+            base = lookup_entity_name(db, base, "base_item") or base
+        if rarity in ("unique", "gem"):
+            first = lookup_entity_name(db, first, rarity) or first
+        elif not base:
+            first = lookup_entity_name(db, first, "base_item") or first
+    return first, base
 
 
 def normalize_zh_item_clipboard(raw_text: str) -> str:

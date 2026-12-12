@@ -8,6 +8,7 @@ from typing import Annotated, Any
 import typer
 
 from poe2brain.cli.common import JsonOpt, _run_cli, console
+from poe2brain.config import NAME_LANGUAGES
 
 
 def register_translate_command(app: typer.Typer) -> None:
@@ -27,13 +28,13 @@ def register_translate_command(app: typer.Typer) -> None:
         ] = None,
         source_locale: Annotated[
             str,
-            typer.Option("--from", help="Source locale: en, zh-CN, or zh-TW."),
+            typer.Option("--from", help="Source locale for prose (en, zh-CN, zh-TW)."),
         ] = "zh-CN",
         target_locales: Annotated[
             str,
             typer.Option(
                 "--to",
-                help="Target locale(s), comma-separated (e.g. 'en', 'zh-TW', 'en,zh-TW').",
+                help="Comma-separated locales (en, zh-CN, zh-TW, ru, ko, ja).",
             ),
         ] = "en",
         category: Annotated[
@@ -53,7 +54,7 @@ def register_translate_command(app: typer.Typer) -> None:
         ] = False,
         json_output: JsonOpt = False,
     ) -> None:
-        """Translate PoE2 entities, modifiers, prose, or .srt captions across en / zh-CN / zh-TW."""
+        """Translate PoE2 names in six languages or prose and subtitles in EN/ZH."""
         from poe2brain.i18n import resolve_community_alias, resolve_entity, translate_text
 
         if not text and file is None:
@@ -63,7 +64,7 @@ def register_translate_command(app: typer.Typer) -> None:
 
         targets = [t.strip() for t in target_locales.split(",") if t.strip()]
         if not targets:
-            raise typer.BadParameter("--to must specify at least one locale (en, zh-CN, zh-TW).")
+            raise typer.BadParameter("--to must specify at least one locale.")
 
         def _exec() -> dict[str, Any]:
             if file is not None:
@@ -88,7 +89,9 @@ def register_translate_command(app: typer.Typer) -> None:
                     loc: resolve_entity(text, category=category, target_locale=loc)
                     for loc in targets
                 }
-                if any(v is not None for v in entity_hits.values()):
+                if any(v is not None for v in entity_hits.values()) or any(
+                    loc.lower() in NAME_LANGUAGES for loc in targets
+                ):
                     alias = resolve_community_alias(text, category)
                     return {
                         "mode": "community_alias" if alias else "entity",

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from poe2brain.i18n.slang import JEWEL_BASE_ZH_TO_EN, MAINLAND_UNIQUE_NAMES
+from poe2brain.knowledge.db import GamedataDB
 
 _CATEGORY_PRIORITY: tuple[str, ...] = (
     "ascendancy",
@@ -118,8 +119,6 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
     quests: list[dict[str, Any]] = []
 
     entity_variants: dict[tuple[str, str, str], list[str]] = {}
-
-    from poe2brain.knowledge.db import GamedataDB
 
     with GamedataDB(db_path=db_path) as db:
         for row in db.query_all("SELECT category, en_name, zh_name FROM zh_build_names"):
@@ -395,3 +394,44 @@ def build_names_zh() -> dict[str, dict[str, str]]:
 def canonical_chinese_names() -> dict[str, str]:
     """Return unambiguous `zh_name -> en_name` mappings from the cached `LocaleCatalog`."""
     return get_locale_catalog().canonical_zh_to_en
+
+
+# PoB groups support gems with skills and keystones with passives. GGG splits them.
+_ENTITY_TYPES = {
+    "skill": ("skill", "gem"),
+    "granted_skill": ("skill",),
+    "passive": ("passive", "keystone"),
+    "passive_node": ("passive", "keystone"),
+    "notable": ("passive",),
+    "mechanic_fact": ("keystone", "keyword", "gem", "unique", "passive"),
+    "spectre": ("monster",),
+    "augment": ("base_item",),
+    "currency": ("base_item",),
+}
+
+
+def lookup_entity_name(
+    db: GamedataDB, text: str, category: str | None = None, *, lang: str = "en"
+) -> str | None:
+    """Look up an exact official name in either direction, respecting entity type."""
+    if lang == "en":
+        rows = db.query_all("SELECT entity_type, en FROM entity_names_i18n WHERE name = ?", (text,))
+    else:
+        rows = db.query_all(
+            "SELECT entity_type, name FROM entity_names_i18n WHERE en = ? COLLATE NOCASE "
+            "AND lang = ?",
+            (text, lang),
+        )
+    matches: dict[str, set[str]] = {}
+    for kind, name in rows:
+        matches.setdefault(kind, set()).add(name)
+    kinds = (
+        _ENTITY_TYPES.get(category, (category,))
+        if category
+        else ("gem", "unique", "keystone", *_CATEGORY_PRIORITY, *matches)
+    )
+    for kind in kinds:
+        if kind in matches:
+            names = matches[kind]
+            return next(iter(names)) if len(names) == 1 else None
+    return None

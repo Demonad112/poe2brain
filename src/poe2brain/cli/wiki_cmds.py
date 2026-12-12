@@ -260,7 +260,9 @@ def wiki_mechanic_cmd(
                 console.print(f"\n[bold]{f['title']}[/bold] ({f['slug']})")
                 console.print(f"  [green]PoE2 Rule     :[/green] {f['poe2_live_rule']}")
             return
-        console.print(f"[bold cyan]PoE2 Mechanic:[/bold cyan] {topic}")
+        entity = data.get("entity")
+        label = entity["name"] if "names_locale" in data and entity else topic
+        console.print(f"[bold cyan]PoE2 Mechanic:[/bold cyan] {label}")
         for f in data.get("facts", []):
             console.print(f"\n[bold]{f['title']}[/bold] ({f['slug']})")
             console.print(f"  [red]PoE1/0.1 Trap :[/red] {f['poe1_trap']}")

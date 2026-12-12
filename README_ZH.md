@@ -123,7 +123,7 @@ flowchart TB
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
 
-    CORE --> P1["1. PoE2 1.0 真值知识库<br/>中英文检索 · 10 职业 / 27 升华<br/>10 域通用搜索正则 · 批量查证"]
+    CORE --> P1["1. PoE2 1.0 真值知识库<br/>六种语言的名称检索 · 10 职业 / 27 升华<br/>10 域通用搜索正则 · 批量查证"]
     CORE --> P2["2. 无头 PoB2 引擎<br/>真实面板体检 · 词缀溯源<br/>辅助扫榜 · 范围珠宝 · 假设沙盒"]
     CORE --> P3["3. 实时经济 & 市集捡漏<br/>崇高本位 · PoB2 算真提升<br/>金币复利套利 · 四倍仓分拣"]
     CORE --> P4["4. 精确做装求解器<br/>条件词池 · 蒙特卡洛成本<br/>防砸词保护 · 赚钱做装榜"]
@@ -266,6 +266,12 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ---
 
+## 实体名称与语言
+
+用 `poe2 lang ru`、`poe2 lang ko` 或 `poe2 lang ja` 保存 CLI 与 MCP 共用的俄语、韩语或日语偏好。`POE2BRAIN_LANG` 可覆盖已保存的设置。也可调用 `poe2_init(realm="international", lang="ja")`，或用 `poe2_pob_stats(lang="ko")` 单次指定语言。这三种语言只显示 GGG 官方实体名称，说明文字和机制卡片仍为英文。
+
+中日文同名异义时，选择 `ja` 可按日文名称查找。查询时可直接输入其他语言的完整名称，例如 `poe2 wiki gem Искра --json`、`poe2_inspect_unique(name="별의 보석")` 或 `poe2_explain_mechanic(topic="カオスイノキュレイション")`。JSON 保留英文名称，并返回 `names_locale`、按类型分组的 `names_i18n` 和 `language_notice`。中文输出继续使用 `names_zh`。用 `poe2 translate Spark --to ru,ko,ja --json` 可同时查三种名称，词缀、正文和字幕翻译仍限于中英文。
+
 ## 完整工具与命令速查
 
 61 个 MCP 工具与 96 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
@@ -285,12 +291,12 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 | 模块 | 代表 MCP 工具 | 对应 CLI 命令 | 核心用途 |
 | :--- | :--- | :--- | :--- |
-| **选择区服与语言** | `poe2_init` | `poe2 init cn\|international`、`poe2 lang en\|zh-CN\|zh-TW` | 首次交互选择区服并持久化 `en`/`zh-CN`/`zh-TW` 输出语言，CLI 与 MCP 共用 |
+| **选择区服与语言** | `poe2_init` | `poe2 init cn\|international [--lang <locale>]`、`poe2 lang en\|zh-CN\|zh-TW\|ru\|ko\|ja` | 保存 CLI 与 MCP 共用的区服与语言偏好 |
 | **状态** | `poe2_status` | `poe2 version --json` | 检查已同步游戏补丁、数据库、无头 PoB2 就绪度与版本更新提醒（升级执行 `uv run poe2 update --cn`，完成后在客户端重开一次 MCP 开关） |
-| **知识库 (11)** | `poe2_search_knowledge`, `poe2_explain_mechanic`, `poe2_inspect_gem/base/unique/augment/ascendancy`, `poe2_meta_ladder`, `poe2_regex`, `poe2_tablet_plan`, `poe2_relic_plan` | `poe2 wiki search/mechanic/companion/gem/base/unique/augment/ascendancy/meta/regex/tablet/relic` | 中英文 1.0 真值与批量检索（`queries`/`topics`）、10 职业 / 27 升华、全服 Meta、通用 10 域搜索正则（≤250 字符）、丝克玛圣物 2D 精确拼盘 |
+| **知识库 (11)** | `poe2_search_knowledge`, `poe2_explain_mechanic`, `poe2_inspect_gem/base/unique/augment/ascendancy`, `poe2_meta_ladder`, `poe2_regex`, `poe2_tablet_plan`, `poe2_relic_plan` | `poe2 wiki search/mechanic/companion/gem/base/unique/augment/ascendancy/meta/regex/tablet/relic` | 六种语言的实体名称与批量检索（`queries`/`topics`）、10 职业 / 27 升华、全服 Meta、通用 10 域搜索正则（≤250 字符）、丝克玛圣物 2D 精确拼盘 |
 | **无头 PoB2 (23)** | `poe2_pob_load/export/stats/audit/ablate/compare/hc_audit/eval_item/stat_weights/suggest_nodes/optimize_runes/calc_breakdown/supports/radius_jewels/what_if/verify/import_local/import_character/fix_gaps/spirit/tree/undo/redo` | `poe2 pob load/export/stats/audit/ablate/compare/hc-audit/eval-item/weights/nodes/runes/calc-breakdown/supports/radius-jewels/what-if/verify/import-local/import-character/fix-gaps/spirit/tree/undo/redo/daemon` | 原生 `1_0` 天赋树、离线 GGG/PoE2DB 天赋链接与旧 `0_5` 存档迁移、真实攻坚体检（抗性反转/无视抗性反协同、神谕必爆 50%）、`--target-checklist` 攻略对照 ROI、`--format ggg_build_pack` 剧情到终局 5 阶段开荒包、全量消融/验证与零成本配平 |
 | **经济搬砖 (5)** | `poe2_currency_price`, `poe2_market_scan`, `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_scan_arbitrage` | `poe2 econ price/scan/bosses/farming/arbitrage` | 崇高本位实时物价（含 `fetched_at` / `data_age_seconds` 时效戳）、赛季初/终局异界搬砖与大师策略、门票收益比、精确金币税感知套利与复利阶梯 |
-| **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/check/triage/link/upgrades/plan` | 中英文 `Ctrl+C` 解析、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。[自选报价文件示例](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
+| **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/check/triage/link/upgrades/plan` | 中英文 `Ctrl+C` 解析（支持俄、韩、日文物品名和基底名）、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。[自选报价文件示例](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
 | **做装求解 (6)** | `poe2_craft_odds`, `poe2_craft_plan`, `poe2_craft_omens`, `poe2_scan_craft_profit`, `poe2_craft_next`, `poe2_craft_sweetspot` | `poe2 craft odds/plan/plan-v2/omens/profit/next/sweetspot` | 精确 MDP / Hypergraph SSP v2 做装求解（支持 `--auto-target-slot`、`--flex`、`--jackpot`）、预兆覆盖表、半成品下一步与止损、最佳物等甜点、高利润榜 |
 | **poe.ninja (3)** | `poe2_ninja_snapshots`, `poe2_ninja_search`, `poe2_ninja_character` | `poe2 ninja snapshots/search/character` | 全服快照、`--preset` 黑马/开荒/速刷检索、`!反向过滤`、时光机低预算过渡点探测 |
 | **过滤器工坊 (5)** | `poe2_filter_presets`, `poe2_filter_generate`, `poe2_filter_restyle`, `poe2_filter_validate`, `poe2_filter_heal` | `poe2 filter presets/restyle/generate/validate/heal` | 实时物价分层、PoB2/82物等/超凡底材、中英文语音播报、NeverSink 自动修复、7 类报错校验（含可选色盲/夜间模式） |

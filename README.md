@@ -43,7 +43,7 @@ General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto *
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
-| **PoE1 vs PoE2 Mechanics** | Hallucinates 75% Block, Scouring/Alt, Bench, PoE1 bases | **SQLite + FTS5 truth (PoE2 1.0.0 / Conquerors of Wraeclast)**: 918 GGG popups, 116 mechanics cards for 1.0.0.2, 10 classes / 27 Ascendancies, batch grounding (`queries`/`topics`), EN + `zh-CN`/`zh-TW` |
+| **PoE1 vs PoE2 Mechanics** | Hallucinates 75% Block, Scouring/Alt, Bench, PoE1 bases | **SQLite + FTS5 truth (PoE2 1.0.0 / Conquerors of Wraeclast)**: 918 GGG popups, 116 mechanics cards for 1.0.0.2, 10 classes / 27 Ascendancies, batch grounding (`queries`/`topics`), EN + `zh-CN`/`zh-TW`, plus RU, KO and JA entity names |
 | **Fake PoB-Warrior Numbers** | Trusts inflated 100% Shock / flask-up tooltip DPS | **Headless LuaJIT PoB2** (native `1_0` tree, Duelist/Shadow/Abyssal Lich) with **Pinnacle DPS audits**, resist-inversion & ignore-res anti-synergy checks, Oracle `Forced Outcome` 50% Inevitable Crits, and top-5 `bottlenecks` |
 | **Finding Hidden Builds** | Scrapes stale guides or top-1 meta mirror builds | **Daily-synced PoB2-audited build index** (GitHub Actions rolling release + SQLite cache): `--preset sleeper` ranks real DPS × move speed × rarity in `<1s` |
 | **Guessing Trade Upgrades by Eye** | Hard to tell which unfinished weapon actually adds more real DPS | Queries live Trade2 using your **PoB2 stat weights**, simulates `+20%` Quality + Runes, and ranks by true DPS/EHP gain |
@@ -155,7 +155,7 @@ flowchart TB
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
 
-    CORE --> P1["1. Knowledge & Meta<br/>SQLite + FTS5 · 27 Ascendancies<br/>EN/ZH · 10-Domain Search Regex"]
+    CORE --> P1["1. Knowledge & Meta<br/>SQLite + FTS5 · 27 Ascendancies<br/>Six name locales · 10-Domain Search Regex"]
     CORE --> P2["2. Headless PoB2<br/>LuaJIT RPC · Pinnacle Audit<br/>Supports · Radius Jewels · What-If"]
     CORE --> P3["3. Economy & Trade2<br/>Exalted=1.0 · PoB2 Upgrades<br/>Arbitrage · Quad-Tab Triage"]
     CORE --> P4["4. Crafting Solver<br/>Conditional Pool · MDP + MC<br/>Collateral Rescue · Profit Scan"]
@@ -263,6 +263,12 @@ uv run poe2brain-mcp
 
 ---
 
+## Entity names and language
+
+Use `poe2 lang ru`, `poe2 lang ko` or `poe2 lang ja` to save Russian, Korean or Japanese for CLI and MCP. You can also set `poe2_init(realm="international", lang="ja")` or override a single call with `poe2_pob_stats(lang="ko")`. These three locales use official GGG names only. Prose and mechanic cards stay in English.
+
+Queries accept exact names in all six languages. When Japanese and Chinese share a label for different entities, select `ja` for the Japanese meaning. Try `poe2 wiki gem Искра --json`, `poe2_inspect_unique(name="별의 보석")` or `poe2_explain_mechanic(topic="カオスイノキュレイション")`. JSON preserves English names and adds `names_locale`, `names_i18n` grouped by entity type, and `language_notice`. For example, in Russian `names_i18n.gem.Spark` is `Искра`. Chinese output continues to use `names_zh`.
+
 ## MCP Tool & CLI Command Reference
 
 The **61 MCP tools** and **96 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
@@ -274,9 +280,9 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 
 | Pillar | MCP Tool (`poe2brain`) | CLI Command (`uv run ...`) | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Setup** | `poe2_init` | `poe2 init <realm> --json` | Save the player’s realm for the CLI and MCP. |
+| **Setup** | `poe2_init` | `poe2 init <realm> [--lang <locale>] --json` | Save the realm and optional `lang` for CLI and MCP. |
 | **Health** | `poe2_status` | `poe2 version --json` | Verify synced PoE2 `1.0.0` gamedata patch, default league, SQLite DB, native `1_0` tree version, and headless PoB2 readiness. |
-| **Knowledge** | `poe2_search_knowledge` | `poe2 wiki search "<query>" [--category <cat>] [--limit 12] --json` | FTS5 + exact search (or MCP batch `queries=[...]` up to 12/call) across 918 GGG `KeywordPopups`, 116 mechanics cards for 1.0.0.2, 1,352 gems (1,107 live), 528 uniques (528 live), 4,071 live bases, 318 augments, 318 levers, and 882 runeforge recipes. |
+| **Knowledge** | `poe2_search_knowledge` | `poe2 wiki search "<query>" [--category <cat>] [--limit 12] --json` | FTS5 + exact localized name search (or MCP batch `queries=[...]` up to 12/call) across 918 GGG `KeywordPopups`, 116 mechanics cards for 1.0.0.2, 1,352 gems (1,107 live), 528 uniques (528 live), 4,071 live bases, 318 augments, 318 levers, and 882 runeforge recipes. |
 | **Knowledge** | `poe2_explain_mechanic` | `poe2 wiki mechanic "<topic>" --json` | Authoritative `MechanicFact` (`poe1_trap`, `poe2_live_rule`, `formula_expr`) + official GGG keyword popups (supports MCP batch `topics=[...]`). |
 | **Knowledge** | `poe2_inspect_gem` | `poe2 wiki gem "<name>" --json` | Active, Spirit, Meta, Tiered Support (`I`/`II`/`III`), and `lineage_support` (`max_copies_per_char=1`) gem inspection. |
 | **Knowledge** | `poe2_inspect_base` | `poe2 wiki base "<name>" [--ilvl 82] --json` | Base properties, implicits, `display_tier=1` affixes at `ilvl`, and PoE1 / stale `Expert ` trap warnings. |
@@ -315,7 +321,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **Economy** | `poe2_boss_ev` | `poe2 econ bosses [--encounter <id>] [--league "<league>"] --json` | Live Pinnacle Boss & Trial entry costs vs chase unique drops (Arbiter, Xesht, Simulacrum, King in the Mists, Olroth, Sekhema, Trialmaster) with jackpot ratios & variable-roll notes. |
 | **Economy** | `poe2_farming_strategy` | `poe2 econ farming [--stage day1\|early\|mid\|endgame] [--budget 100\|5d] [--focus balanced\|steady\|jackpot\|speed] [--slot main] --json` | Rank PoE2 league-start & Atlas farming loops (Fortress Rush, Expedition, Ritual+Wildwood, Breach, Sekhema, Chaos, Delirium, Boss Rush, Negative-IIR) with live prices, Atlas Masters (`Jado`/`Hilda`/`Doryani`), Tablets, IIR guidance, and optional PoB2 build-fit scoring. |
 | **Economy** | `poe2_scan_arbitrage` | `poe2 econ arbitrage [--budget 500\|5d] [--gold <g>] [--ladder-target-divine <d>] [--min-volume-divine 2.0] [--live-books/--no-live-books] --json` | Executable PoE2 conversions, Alva spreads, order books, `profit_ex_per_10k_gold`, trap warnings, or multi-rung capital & Gold compounding ladder. |
-| **Trade** | `poe2_parse_item` | `poe2 trade parse [--file <path> \| --text "<ctrl_c>"] --json` | Parse PoE2 `Ctrl+C` / `Ctrl+Alt+C` text into `ParsedItem` and PoB2 `Item.lua` text. |
+| **Trade** | `poe2_parse_item` | `poe2 trade parse [--file <path> \| --text "<ctrl_c>"] --json` | Parse EN/ZH clipboards into `ParsedItem` and PoB2 text. RU, KO and JA item and base names resolve to English. |
 | **Trade** | `poe2_price_check` | `poe2 trade check [--file <path> \| --text "<ctrl_c>"] [--include-whisper] [--league "<league>"] --json` | 3-tier price check using buyout listings by default and exchange quotes with price-fixer outlier warnings. |
 | **Trade** | `poe2_triage_dump` | `poe2 trade triage [--file <path> \| --text "<multi_item_dump>"] [--min-exalted 5.0] [--include-whisper] [--live-trade/--no-live-trade] --json` | Batch price-check & classify multi-item `Ctrl+C` dumps into `sell_instant`, `craft_finish_ev`, `high_variance_id_or_unveil`, and `salvage_or_vendor`. |
 | **Trade** | `poe2_trade_link` | `poe2 trade link [--preset triple_flat_ring] [--category ring] [--stat ...] [--any-stat ... --min-any 3] [--weight ...] [--exclude ...] [--max-price 5d] [--want/--have ...] [--live/--offline] --json` | Auto-generate verified Trade2 search or bulk exchange URLs for any item/stat/tier/crafting/endgame scenario with composable AND/COUNT/WEIGHT/NOT groups, stat lookup, and presets. |
@@ -341,10 +347,10 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 <details>
 <summary><strong>Additional CLI Utility Subcommands & Developer Commands</strong></summary>
 
-- `poe2 lang [en|zh-CN|zh-TW] --json` — Read or persist the preferred trilingual output locale (`en`, `zh-CN`, `zh-TW`) shared across CLI and MCP (overridable via `POE2BRAIN_LANG`).
+- `poe2 lang [en|zh-CN|zh-TW|ru|ko|ja] --json` — Read or save the language shared by CLI and MCP. `POE2BRAIN_LANG` overrides the saved preference.
 - `poe2 doctor [--network] --json` / `poe2 setup-mcp [--client <c>] [--profile full|core]` / `poe2 setup-skill [--host claude|codex|antigravity|opencode|cursor|all] [--global|--project] [--dry-run]` / `poe2 update [--cn]` / `poe2 uninstall` — Installation health check, zero-JSON MCP setup, multi-host agent skill installer, 1-command self-update, and clean removal.
 - `uv run python scripts/build_mcpb.py [--out <path.mcpb>]` — Build a deterministic Claude Desktop `.mcpb` (MCP Bundle) archive synced with `pyproject.toml` and `server.json`.
-- `poe2 translate <text_or_file> --to en|zh-CN|zh-TW` — Translate PoE2 entities, modifiers, prose, or `.srt` captions across `en` / `zh-CN` / `zh-TW`.
+- `poe2 translate Spark --to ru,ko,ja --json` — Look up entity names in all six languages. Modifier, prose and subtitle translation supports `en`, `zh-CN` and `zh-TW`.
 - `poe2 craft plan-v2 --base "<base>" --ilvl 82 --want "<mod>"... [--flex ...] [--jackpot ...] --json` — Hypergraph SSP v2 crafting planner comparing `optimal_ev`, `safe_steady`, and `low_click` risk profiles with exact net EV and jackpot credits.
 - `poe2 wiki companion [query] [--tameable] [--max-spirit N] [--max-spirit-pct P] --json` — Search Bind Spectre & Tame Beast companions with Spirit costs and filters.
 - `poe2 wiki runeforge "<query>" [--limit 12] --json` — Search Verisium Anvil base transforms and Kalguuran Remnant rune recipes directly.

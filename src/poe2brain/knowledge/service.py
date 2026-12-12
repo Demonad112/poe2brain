@@ -11,6 +11,7 @@ from typing import Any
 
 from poe2brain.config import DEFAULT_LEAGUE
 from poe2brain.i18n import resolve_community_alias
+from poe2brain.i18n.resolver import translate_query
 from poe2brain.knowledge.db import GamedataDB, GamedataHealth
 from poe2brain.knowledge.inspectors import (
     AnointLookupResult as AnointLookupResult,
@@ -192,8 +193,6 @@ from poe2brain.knowledge.patch_deltas import (
 from poe2brain.knowledge.zh_aliases import (
     contains_cjk,
     require_text_for_socket_query,
-    resolve_entity,
-    translate_zh_query,
 )
 from poe2brain.models.knowledge import KnowledgeRecord
 
@@ -304,12 +303,7 @@ class KnowledgeService:
                 if len(matches) == limit:
                     break
             return matches
-        localized = (
-            resolve_entity(orig_query, category=doc_type_filter)
-            if doc_type_filter and contains_cjk(orig_query)
-            else None
-        )
-        query = localized or translate_zh_query(orig_query)
+        query = translate_query(self.db, orig_query, doc_type_filter)
         q_raw = query.strip()
         if not q_raw:
             return []

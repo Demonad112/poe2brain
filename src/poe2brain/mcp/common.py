@@ -209,6 +209,7 @@ def get_mcp_server(profile: str = "full") -> Any:
             "国服/国际服 and call poe2_init; patch_outdated -> warn before quoting stats). "
             "For Chinese replies use `names_zh` and verify game terms via "
             "poe2_search_knowledge (`metadata.locales`). "
+            "For ru, ko and ja use `names_i18n` for entity names. Prose stays English. "
             "On Lv60+ build audits/upgrades, verify 75% elemental resists, Spirit, and life/ES "
             "before recommending pure damage."
         ),
@@ -762,15 +763,11 @@ def _safe_tool_call(
     open_browser: bool | None = None,
     include_runtime_notices: bool = True,
 ) -> dict[str, Any]:
-    from poe2brain.i18n.resolver import _normalize_locale, is_zh_language
+    from poe2brain.i18n.resolver import localize_report
 
     eff_lang: BuildLanguage = lang if lang is not None else get_preferred_language()
     try:
-        result = fn()
-        if is_zh_language(eff_lang) and isinstance(result, dict):
-            from poe2brain.knowledge.zh_aliases import chinese_build_report
-
-            result = chinese_build_report(result, locale=_normalize_locale(eff_lang))
+        result = localize_report(fn(), eff_lang)
         if include_runtime_notices and isinstance(result, dict):
             result = attach_runtime_notices(result)
         return result
