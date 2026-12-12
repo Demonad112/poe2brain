@@ -180,6 +180,7 @@ class NinjaCharacterImport(Poe2Model):
         "maxroll_planner",
         "mobalytics_guide",
         "pobbin_pob",
+        "pastebin_pob",
         "poeninja_archived_corpus",
         "wegame_share",
     ]

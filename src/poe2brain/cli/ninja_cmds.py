@@ -277,7 +277,7 @@ def ninja_character_cmd(
         typer.Argument(
             help=(
                 "poe.ninja character URL, PoB/guide URL "
-                "(ninja/poe2db/maxroll/mobalytics/pobb.in), or acct."
+                "(ninja, poe2db, maxroll, mobalytics, pobb.in, pastebin.com), or account."
             )
         ),
     ],

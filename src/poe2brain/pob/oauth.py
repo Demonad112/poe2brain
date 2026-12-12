@@ -59,7 +59,8 @@ ZERO_AUTH_IMPORT_ALTERNATIVES: str = (
     "Use a zero-auth import instead: "
     "`poe2 pob import-local` (desktop PoB2 Builds folder), "
     "`poe2 ninja character <url_or_name> --load-pob`, "
-    "`poe2 pob load <PoB2_code_or_pobb.in>`, or a direct WeGame share URL "
+    "`poe2 pob load <PoB2_code_or_share_url>` (pobb.in or pastebin.com), "
+    "or a direct WeGame share URL "
     "(`poe2 pob import-character <wegame_url>`)."
 )
 OAUTH_CLIENT_UNAPPROVED_MESSAGE: str = (

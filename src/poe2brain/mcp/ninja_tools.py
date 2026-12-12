@@ -205,7 +205,9 @@ def poe2_ninja_character(
     lang: BuildLanguage | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Import a live poe.ninja character, probe time-machine timeline, or load/audit in PoB2."""
+    """Import a poe.ninja character or build URL (pobb.in or pastebin.com).
+    Probe the character timeline or load/audit in PoB2.
+    """
     return common._safe_tool_call(
         lambda: execute_ninja_character(
             account_or_url=account_or_url,

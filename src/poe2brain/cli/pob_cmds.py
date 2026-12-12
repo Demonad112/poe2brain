@@ -90,7 +90,10 @@ def pob_load_cmd(
     source: Annotated[
         str,
         typer.Argument(
-            help="PoB2 eN... share code, pobb.in URL, XML file, or GGG .build JSON file."
+            help=(
+                "PoB2 eN... code, share URL (pobb.in or pastebin.com), "
+                "XML file, or GGG .build JSON file."
+            )
         ),
     ],
     slot: Annotated[str, typer.Option("--slot", help="Named PoB2 build slot.")] = "main",
@@ -104,7 +107,7 @@ def pob_load_cmd(
     json_output: JsonOpt = False,
     lang: BuildLangOpt = None,
 ) -> None:
-    """Load a PoB2 share code, pobb.in URL, XML, or GGG .build JSON into a persistent named slot."""
+    """Load a PoB2 share code, URL, XML, or GGG .build JSON into a persistent named slot."""
 
     def _compute() -> dict[str, Any]:
         svc = get_build_service()

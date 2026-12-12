@@ -183,7 +183,7 @@ uv run poe2 version --json
   uv run poe2 pob import-local --slot main
   ```
 - **国服角色：** 在 WeGame 一键分享角色后，直接运行 `uv run poe2 pob import-character "https://www.wegame.com.cn/helper/poe2/#/share/…" --slot main` 免中转导入（也兼容 PoE2DB 角色页或 PoB 码）。[国服导入步骤](docs/zh/CN_REALM.md)
-- **方式 B：直接导入 `poe.ninja` / `poe2db` / `maxroll` / `pobb.in` 链接或 `eN...` 分享码**
+- **方式 B：直接导入 `poe.ninja` / `poe2db` / `maxroll` / `pobb.in` / `pastebin.com` 链接或 `eN...` 分享码**
   ```bash
   uv run poe2 ninja character "https://poe.ninja/poe2/builds/..." --load-pob --slot main
   uv run poe2 pob load "eN..." --slot main

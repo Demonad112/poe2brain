@@ -1817,8 +1817,8 @@ def _fast_pob_load_guard(
             error_type="ValueError",
             message="Build source cannot be empty",
             hint=(
-                "Pass a PoB2 eN... share code, pobb.in URL, <PathOfBuilding2> XML file, "
-                "or GGG .build JSON."
+                "Pass a PoB2 eN... code, share URL (pobb.in or pastebin.com), "
+                "<PathOfBuilding2> XML file, or GGG .build JSON."
             ),
             **err_kw,
         )
@@ -1882,8 +1882,8 @@ def _fast_pob_load_guard(
             error_type="ValueError",
             message="Invalid PoB2 share code (base64url/zlib decode failed).",
             hint=(
-                "Pass a valid PoB2 eN... share code, pobb.in URL, <PathOfBuilding2> XML file, "
-                "or GGG .build JSON."
+                "Pass a valid PoB2 eN... code, share URL (pobb.in or pastebin.com), "
+                "<PathOfBuilding2> XML file, or GGG .build JSON."
             ),
             **err_kw,
         )

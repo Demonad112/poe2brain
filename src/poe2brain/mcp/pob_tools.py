@@ -22,9 +22,8 @@ def poe2_pob_load(
     skill_group: int | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Load a PoB code, converted 国服 page, share URL, XML or .build.
-
-    Use skill_group from skill_groups when the player identifies their main skill.
+    """Load PoB code, converted 国服 page, XML, .build or URL (pobb.in or pastebin.com).
+    Pick the main skill_group from skill_groups.
     """
 
     def _run() -> dict[str, Any]:
