@@ -226,6 +226,8 @@ def _run_cli(
     include_runtime_notices: bool = True,
     full_output: bool = False,
 ) -> None:
+    from poe2brain.pob.slot_state import slot_events
+
     global _CLI_OPEN_BROWSER
     eff_lang: BuildLanguage = lang if lang is not None else get_preferred_language()
     bg_update_thread: Any = None
@@ -246,11 +248,23 @@ def _run_cli(
                 target=_background_check_and_auto_update, daemon=True
             )
             bg_update_thread.start()
+    events: list[dict[str, str]] = []
+    token = slot_events.set(events)
     try:
         try:
             if not json_output:
                 _choose_first_realm()
             result = compute_fn()
+            if events:
+                if json_output:
+                    if isinstance(result, Poe2Model):
+                        result = result.model_dump(mode="json")
+                    result["local_sync"] = events
+                else:
+                    for event in events:
+                        typer.echo(
+                            f"Reloaded {event['slot']} from {event['source_path']}", err=True
+                        )
             if is_zh_language(eff_lang) and isinstance(result, dict):
                 from poe2brain.i18n.resolver import chinese_build_report
 
@@ -282,6 +296,8 @@ def _run_cli(
                     f"[bold red]Error ({err_payload['error_type']}):[/bold red] "
                     f"{err_payload['error']}"
                 )
+                if "diff" in err_payload:
+                    err_console.print(err_payload["diff"])
                 if "browser_url" in err_payload:
                     suffix = " (opened in browser)" if err_payload.get("browser_opened") else ""
                     typer.echo(f"{err_payload['browser_url']}{suffix}", err=True)
@@ -303,6 +319,7 @@ def _run_cli(
                     bg_update_thread.join(timeout=0.05)
                 _maybe_print_tty_update_notice()
     finally:
+        slot_events.reset(token)
         _CLI_OPEN_BROWSER = False
         _close_loaded_pob_services()
 

@@ -127,7 +127,7 @@ def execute_ninja_character(
     out = imp.model_dump(mode="json")
     if imp.loaded_into_pob and imp.pob_slot:
         b_svc = ninja_svc._ensure_build_service()
-        snap = common.save_pob_slot_snapshot(b_svc, imp.pob_slot)
+        snap = common.save_pob_slot_snapshot(b_svc, imp.pob_slot, new_build=True)
         out["snapshot_path"] = str(snap)
     return project_ninja_character(out, full=full)
 

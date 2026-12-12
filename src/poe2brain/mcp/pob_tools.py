@@ -2,8 +2,6 @@
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
 from __future__ import annotations
 
-import base64
-import zlib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
@@ -12,6 +10,12 @@ from poe2brain.config import CN_IMPORT_HELP, DEFAULT_LEAGUE, GameRealm, get_game
 from poe2brain.knowledge.zh_aliases import BuildLanguage
 from poe2brain.mcp import common
 from poe2brain.models.builds import GemEdit
+from poe2brain.pob.build_state import (
+    execute_pob_checkpoint,
+    execute_pob_export,
+    execute_pob_variant,
+)
+from poe2brain.pob.slot_state import sync_local_save
 
 
 @common._mcp_tool
@@ -30,7 +34,7 @@ def poe2_pob_load(
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
         stats = svc.load_build(source, slot=slot, level=level, skill_group=skill_group)
-        common.save_pob_slot_snapshot(svc, slot)
+        common.save_pob_slot_snapshot(svc, slot, new_build=True)
         out = stats.model_dump(mode="json")
         out["slot"] = slot
         return out
@@ -43,13 +47,22 @@ def poe2_pob_stats(
     slot: str = "main",
     lang: BuildLanguage | None = None,
     full: bool = False,
+    spec: Literal["list", "select", "copy"] | None = None,
+    itemset: Literal["list", "select", "copy"] | None = None,
+    target: str | None = None,
+    name: str | None = None,
 ) -> dict[str, Any]:
-    """Extract FullDPS, TotalEHP, Life/ES/Mana, Spirit, resists, Block, Deflection, and Armour."""
+    """Read DPS, EHP, life and resists, or list/select/copy a spec or itemset.
+    Target by ID or title. Copy to name from target or active."""
 
     def _run() -> dict[str, Any]:
         from poe2brain.pob.slim import project_pob_stats
 
         svc = common.get_build_service()
+        if spec is not None or itemset is not None:
+            return execute_pob_variant(
+                svc, slot, spec=spec, itemset=itemset, target=target, name=name
+            )
         common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
         out = svc.get_stats(slot=slot).model_dump(mode="json")
         out["slot"] = slot
@@ -77,7 +90,7 @@ def poe2_pob_audit(
         svc = common.get_build_service()
         if source:
             svc.load_build(source, slot=slot, skill_group=skill_group)
-            common.save_pob_slot_snapshot(svc, slot)
+            common.save_pob_slot_snapshot(svc, slot, new_build=True)
         else:
             common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
         audit = svc.audit_build(
@@ -353,7 +366,7 @@ def execute_pob_hc_audit(
     svc = common.get_build_service()
     if source and source.strip():
         svc.load_build(source.strip(), slot=slot)
-        common.save_pob_slot_snapshot(svc, slot)
+        common.save_pob_slot_snapshot(svc, slot, new_build=True)
     else:
         common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
     report = audit_hc_readiness(
@@ -705,6 +718,7 @@ def execute_pob_import_local(
     name_or_path: str | None = None,
     builds_dir: str | None = None,
     slot: str = "main",
+    reload: str | None = None,
     list_only: bool = False,
 ) -> dict[str, Any]:
     from poe2brain.pob.local_sync import discover_local_pob2_builds, resolve_local_pob2_build
@@ -713,15 +727,16 @@ def execute_pob_import_local(
     if list_only:
         return discover_local_pob2_builds(builds_dir=dir_path).model_dump(mode="json")
 
-    target_xml = resolve_local_pob2_build(name_or_path, builds_dir=dir_path)
     svc = common.get_build_service()
-    stats = svc.load_build(target_xml, slot=slot, name=target_xml.stem)
-    common.save_pob_slot_snapshot(svc, slot=slot)
+    target_xml = None
+    if name_or_path or builds_dir or reload is None:
+        target_xml = resolve_local_pob2_build(name_or_path, builds_dir=dir_path)
+    target_xml = sync_local_save(svc, slot, target_xml, reload)
     return {
         "slot": slot,
         "source_path": str(target_xml),
         "build_name": target_xml.stem,
-        "stats": stats.model_dump(mode="json"),
+        "stats": svc.get_stats(slot=slot).model_dump(mode="json"),
     }
 
 
@@ -772,7 +787,7 @@ def execute_pob_import_character(
                 raise ValueError(CN_IMPORT_HELP) from None
         svc = common.get_build_service()
         stats = svc.load_build(source, slot=slot)
-        common.save_pob_slot_snapshot(svc, slot)
+        common.save_pob_slot_snapshot(svc, slot, new_build=True)
         return {"realm": "cn", "slot": slot, "stats": stats.model_dump(mode="json")}
 
     oauth = GggOAuthClient()
@@ -787,7 +802,7 @@ def execute_pob_import_character(
     raw_json = oauth.fetch_character_json(character_name, realm=realm)
     svc = common.get_build_service()
     stats = svc.import_ggg_character_json(raw_json, slot=slot, name=character_name)
-    common.save_pob_slot_snapshot(svc, slot=slot)
+    common.save_pob_slot_snapshot(svc, slot=slot, new_build=True)
     return {
         "slot": slot,
         "character_name": character_name,
@@ -803,13 +818,16 @@ def poe2_pob_import_local(
     slot: str = "main",
     list_only: bool = False,
     lang: BuildLanguage | None = None,
+    reload: Literal["source", "keep"] | None = None,
 ) -> dict[str, Any]:
-    """Discover or load saved local Path of Building (PoE2) .xml builds without OAuth."""
+    """Track local PoB2 XML. File changes reload on access.
+    Resolve conflicts with reload=source (replace slot) or keep (retain edits)."""
     return common._safe_tool_call(
         lambda: execute_pob_import_local(
             name_or_path=name_or_path,
             builds_dir=builds_dir,
             slot=slot,
+            reload=reload,
             list_only=list_only,
         ),
         lang=lang,
@@ -850,22 +868,7 @@ def poe2_pob_export(
 ) -> dict[str, Any]:
     """Export PoB2 code, XML, GGG JSON, leveling milestones or an offline learning_html guide."""
 
-    def _run() -> dict[str, Any]:
-        if fmt in ("xml", "code"):
-            snap_path = common.get_pob_slot_snapshot_path(slot)
-            if snap_path.is_file():
-                xml_text = snap_path.read_text(encoding="utf-8")
-                if fmt == "xml":
-                    return {"slot": slot, "format": fmt, "exported": xml_text}
-                compressed = zlib.compress(xml_text.encode("utf-8"), 9)
-                code = base64.urlsafe_b64encode(compressed).decode("ascii")
-                return {"slot": slot, "format": fmt, "exported": code}
-        svc = common.get_build_service()
-        common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
-        exported = svc.export_build(slot=slot, fmt=fmt)
-        return {"slot": slot, "format": fmt, "exported": exported}
-
-    return common._safe_tool_call(_run)
+    return common._safe_tool_call(lambda: execute_pob_export(common.get_build_service(), slot, fmt))
 
 
 def execute_pob_fix_gaps(
@@ -1120,8 +1123,19 @@ def execute_pob_redo(*, slot: str = "main") -> dict[str, Any]:
 def poe2_pob_undo(
     slot: str = "main",
     lang: BuildLanguage | None = None,
+    checkpoint: Literal["save", "list", "diff", "restore"] | None = None,
+    name: str | None = None,
+    other: str | None = None,
 ) -> dict[str, Any]:
-    """Undo the last mutation on a PoB2 build slot (30-step in-daemon snapshot stack)."""
+    """Undo a slot edit or save/list/diff/restore named checkpoints.
+    Diff compares name to other. Restore saves the current XML first."""
+    if checkpoint is not None:
+        return common._safe_tool_call(
+            lambda: execute_pob_checkpoint(
+                common.get_build_service(), slot, checkpoint, name, other
+            ),
+            lang=lang,
+        )
     return common._safe_tool_call(lambda: execute_pob_undo(slot=slot), lang=lang)
 
 
