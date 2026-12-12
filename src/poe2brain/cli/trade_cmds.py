@@ -362,6 +362,49 @@ def econ_farming_cmd(
     _run_cli(json_output, _compute, _render)
 
 
+@econ_app.command("chain")
+def econ_chain_cmd(
+    chain: Annotated[list[str], typer.Argument(help="Currencies in exchange order.")],
+    budget: Annotated[
+        str | None, typer.Option(help="Ex or Divine, default one starting unit.")
+    ] = None,
+    gold: Annotated[int | None, typer.Option(help="Available Gold.")] = None,
+    league: str = DEFAULT_LEAGUE,
+    live_books: bool = True,
+    json_output: JsonOpt = False,
+) -> None:
+    """Quote an exchange chain and its net value in Exalted and fees in Gold."""
+
+    def render(report: dict[str, Any]) -> None:
+        table = Table("From", "To", "Rate", "Received", "Gold", "Fetched", "Flags")
+        for leg in report["legs"]:
+            table.add_row(
+                leg["from"],
+                leg["to"],
+                *(
+                    str(leg[k]) if leg[k] is not None else "N/A"
+                    for k in ("rate", "received", "gold_cost", "fetched_at")
+                ),
+                ", ".join(leg["flags"]),
+            )
+        console.print(table)
+        console.print("Net profit (Ex)", report["net_profit_exalted"], "Gold", report["gold_cost"])
+        if report["within_gold_budget"] is False:
+            console.print("Exceeds Gold budget")
+
+    _run_cli(
+        json_output,
+        lambda: execute_scan_arbitrage(
+            chain=chain,
+            budget=budget,
+            gold=gold,
+            league=league,
+            live_books=live_books,
+        ),
+        render,
+    )
+
+
 @econ_app.command("arbitrage")
 def econ_arbitrage_cmd(
     budget: Annotated[

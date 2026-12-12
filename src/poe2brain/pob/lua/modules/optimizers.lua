@@ -673,7 +673,11 @@ return function(ctx)
 	local function selectedStats(out, fields)
 		local result = {}
 		for _, key in ipairs(fields) do
-			result[key] = safeNum(out[key], dkjson.null)
+			if key == "EffectiveDPS" then
+				result[key] = extractScalarStat(out, key)
+			else
+				result[key] = safeNum(out[key], dkjson.null)
+			end
 		end
 		return result
 	end

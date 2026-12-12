@@ -124,14 +124,29 @@ def poe2_pob_eval_item(
     metric: str = "CombinedDPS",
     limit: int = 10,
     gear_score: bool = False,
+    orb: str | None = None,
+    omen: list[str] | str | None = None,
 ) -> dict[str, Any]:
-    """Preview a swap, rank_uniques_slot, or use gear_score to rank equipped mods
-    by removal and max-roll deltas for one equip_slot or all gear.
+    """Preview swaps, rank_uniques_slot, score equipped mods (gear_score) or value an
+    orb with optional omen on pasted item_text in equip_slot.
     """
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
         common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+        if orb is not None:
+            from poe2brain.crafting.orb_value import execute_orb_value
+
+            if not item_text or not equip_slot or gear_score or rank_uniques_slot:
+                raise ValueError("Use orb with item_text and equip_slot for a single item.")
+            return execute_orb_value(
+                svc,
+                slot=slot,
+                equip_slot=equip_slot,
+                item_text=item_text,
+                orb=orb,
+                omens=common._coerce_str_list(omen),
+            )
         if gear_score:
             from poe2brain.pob.gear_score import execute_gear_score
 

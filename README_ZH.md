@@ -35,7 +35,7 @@
 
 直接拿通用大模型问《流放之路 2》配装、做装或市集捡漏，90% 会翻车：AI 会用流放 1 的老黄历告诉你「75% 格挡上限」「改造石洗词缀」「用工艺台」「用已删除的同质化预兆」，甚至把 PoB 战神勾选的虚高面板当成真实伤害。
 
-**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **98 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
+**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **101 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
 
 | 玩家 / AI 常见痛点 | 直接问普通 AI / 手工查表 | 用 `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -118,7 +118,7 @@ uv run poe2 ninja search --preset sleeper --limit 5
 ```mermaid
 flowchart TB
     A["玩家 & AI 助手<br/>Claude Code · Cursor · Antigravity · Codex · Cherry Studio"]
-    A -->|JSON 命令行| CLI["poe2 (98 个命令)"]
+    A -->|JSON 命令行| CLI["poe2 (101 个命令)"]
     A -->|MCP 协议| MCP["poe2brain-mcp (61 个工具)"]
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
@@ -268,7 +268,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ## 完整工具与命令速查
 
-61 个 MCP 工具与 98 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
+61 个 MCP 工具与 101 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
 
 - PoB2 固定在 `3a815eba`，支持 Guard、Flask Guard、1.0 版 Decay、Prospero's Blade 和 Abyssal Lich 天赋。本地补丁修复了 Bone Shrapnel / Frozen Spite 导致的崩溃，避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
 - 1.0.0.2 的 116 张机制卡片涵盖全部基石天赋、Warband 选项和征服者的阵营、城堡与兵种，校验结果为 0 冲突。导入天赋树链接时会保留 `Lessons in War` 的 Warband 选择。
@@ -295,8 +295,12 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | **首领承伤** | `poe2_pob_hc_audit(boss="Xesht")` | `poe2 pob boss-check Xesht [--slot main] --json` | `boss_check` 对比巅峰或地图首领招式与可持续单次最大承伤。单列硬核重击安全线及按点数选取的 PoB 天赋模拟。未核实的伤害、生命、生存结论和击杀时间均为 null。 |
 | **清图模拟** | `poe2_farming_strategy(map_tier=15)` | `poe2 pob map-check --tier 15 [--slot main] --json` | 离线查询对应阶级的引路石词缀范围和碑牌规则。按 PoB 敌人等级估算普通怪击杀次数及普通怪、标准首领的单次承伤。地图实际等级、魔法与稀有怪倍率、传奇怪生命均为 null。 |
 | **经济搬砖 (5)** | `poe2_currency_price`, `poe2_market_scan`, `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_scan_arbitrage` | `poe2 econ price/scan/bosses/farming/arbitrage` | 崇高本位实时物价（含 `fetched_at` / `data_age_seconds` 时效戳）、赛季初/终局异界搬砖与大师策略、门票收益比、精确金币税感知套利与复利阶梯 |
+| **兑换链** | `poe2_scan_arbitrage(chain=["ex","div","c","ex"])` | `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d --json` | 用同一行情快照及逐笔带时间戳的 Trade2 报价计算崇高净收益，金币税单列。默认投入一个起始通货，注意库存提示。 |
 | **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/check/triage/link/upgrades/plan` | 中英文 `Ctrl+C` 解析、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。国际服实时 `upgrades` 和 `plan` 加 `--include-unfinished`（`include_unfinished=True`），比较成品价与缺一条词缀的底价加崇高石或精髓期望花费（单价除以命中率）。失败可能占用空位，不计换底和补救费用。各部位估价单列，不计入配装方案。[自选报价文件示例](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
 | **做装求解 (6)** | `poe2_craft_odds`, `poe2_craft_plan`, `poe2_craft_omens`, `poe2_scan_craft_profit`, `poe2_craft_next`, `poe2_craft_sweetspot` | `poe2 craft odds/plan/plan-v2/omens/profit/next/sweetspot` | 精确 MDP / Hypergraph SSP v2 做装求解（支持 `--auto-target-slot`、`--flex`、`--jackpot`）、预兆覆盖表、半成品下一步与止损、最佳物等甜点、高利润榜 |
+| **通货收益** | `poe2_pob_eval_item(orb="Chaos Orb", equip_slot="Ring 1", item_text=...)` | `poe2 craft orb-value --file ring.txt --equip-slot "Ring 1" --orb "Chaos Orb" [--omen "Omen of Whittling"] --slot main --json` | 以已加载角色穿上粘贴装备为基准，按权重评估最多 60 种词缀档位中值。DPS/EHP 变化期望与 P10/P50/P90、提升概率及抗性、属性或精魂缺口恶化风险均按已测概率计算，未覆盖部分见 `unmodeled_mass`。 |
+| **做装练习** | `poe2_craft_next(session="lab", base="Gold Ring", ilvl=82, mods=["+100 to maximum Life"], seed=7)` | `poe2 craft practice start lab --base "Gold Ring" --ilvl 82 --seed 7 --mod "+100 to maximum Life"` | 新建或重置本地练习。可重复传入已有词缀 `--mod`（MCP 用 `mods`）。无词缀默认普通，有词缀默认稀有，魔法装备指定 `--rarity magic`。 |
+| **练习步骤** | `poe2_craft_next(session="lab", apply="Exalted Orb")` | `poe2 craft practice apply lab "Exalted Orb" [--omen NAME]`、`poe2 craft practice undo lab`、`poe2 craft practice show lab --json` | 查看历史和可选词缀权重。用 `undo=True` 还原装备与随机进度，仅传 `session` 查看。 |
 | **poe.ninja (3)** | `poe2_ninja_snapshots`, `poe2_ninja_search`, `poe2_ninja_character` | `poe2 ninja snapshots/search/character` | 全服快照、`--preset` 黑马/开荒/速刷检索、`!反向过滤`、时光机低预算过渡点探测 |
 | **过滤器工坊 (5)** | `poe2_filter_presets`, `poe2_filter_generate`, `poe2_filter_restyle`, `poe2_filter_validate`, `poe2_filter_heal` | `poe2 filter presets/restyle/generate/validate/heal` | 实时物价分层、PoB2/82物等/超凡底材、中英文语音播报、NeverSink 自动修复、7 类报错校验（含可选色盲/夜间模式） |
 

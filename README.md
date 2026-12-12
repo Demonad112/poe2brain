@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **98 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **101 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (98 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (101 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -265,7 +265,7 @@ uv run poe2brain-mcp
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **98 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **101 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
 
 For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-within 3 --json`. Pass a returned node ID to `--path-to` for its allocation order and point cost. The equivalent MCP parameters are `class_region`, `reachable_within` and `path_to`.
 
@@ -319,6 +319,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **Economy** | `poe2_farming_strategy` | `poe2 econ farming [--stage day1\|early\|mid\|endgame] [--budget 100\|5d] [--focus balanced\|steady\|jackpot\|speed] [--slot main] --json` | Rank PoE2 league-start & Atlas farming loops (Fortress Rush, Expedition, Ritual+Wildwood, Breach, Sekhema, Chaos, Delirium, Boss Rush, Negative-IIR) with live prices, Atlas Masters (`Jado`/`Hilda`/`Doryani`), Tablets, IIR guidance, and optional PoB2 build-fit scoring. |
 | **PoB2** | `poe2_farming_strategy(map_tier=15)` | `poe2 pob map-check --tier 15 [--slot main] --json` | Offline check with tier-specific Waystone rolls and Tablet rules. PoB enemy level supplies reference normal hits to kill and normal/standard boss incoming hits. Destination level, magic/rare scaling and unique life stay null. |
 | **Economy** | `poe2_scan_arbitrage` | `poe2 econ arbitrage [--budget 500\|5d] [--gold <g>] [--ladder-target-divine <d>] [--min-volume-divine 2.0] [--live-books/--no-live-books] --json` | Executable PoE2 conversions, Alva spreads, order books, `profit_ex_per_10k_gold`, trap warnings, or multi-rung capital & Gold compounding ladder. |
+| **Economy** | `poe2_scan_arbitrage(chain=["ex","div","c","ex"])` | `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d --json` | Quote ordered legs from one snapshot and timestamped Trade2 books. Net Exalted profit uses quoted ratios, with Gold fees shown separately. Defaults to one starting unit. Check stock flags. |
 | **Trade** | `poe2_parse_item` | `poe2 trade parse [--file <path> \| --text "<ctrl_c>"] --json` | Parse PoE2 `Ctrl+C` / `Ctrl+Alt+C` text into `ParsedItem` and PoB2 `Item.lua` text. |
 | **Trade** | `poe2_price_check` | `poe2 trade check [--file <path> \| --text "<ctrl_c>"] [--include-whisper] [--league "<league>"] --json` | 3-tier price check using buyout listings by default and exchange quotes with price-fixer outlier warnings. |
 | **Trade** | `poe2_triage_dump` | `poe2 trade triage [--file <path> \| --text "<multi_item_dump>"] [--min-exalted 5.0] [--include-whisper] [--live-trade/--no-live-trade] --json` | Batch price-check & classify multi-item `Ctrl+C` dumps into `sell_instant`, `craft_finish_ev`, `high_variance_id_or_unveil`, and `salvage_or_vendor`. |
@@ -326,9 +327,12 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **Trade** | `poe2_find_upgrades` | `poe2 trade upgrades --equip-slot "<slot>" [--include-unfinished] [--stat "movement speed >= 25"] [--max-exalted 50] [--min-spirit 0] [--include-whisper] [--normalize-topoff/--no-normalize-topoff] [--slot main] --json` | Query live `trade2` for slot upgrades, evaluate raw & craft-topped-off (`20%` Quality + Greater Runes) stats in PoB2, and rank by true all-in ROI. `include_unfinished=True` compares complete asks with listings missing one targeted affix plus expected Exalted Orb or Essence spend. |
 | **Trade** | `poe2_plan_upgrades` | `poe2 trade plan --budget 25 --budget 100 --equip-slot Gloves --equip-slot Boots --slot main [--include-unfinished] --json` | Compare complete gear combinations at each Exalted budget. Supply a JSON offer array in either realm, or sample international buyouts. Live `include_unfinished=True` reports per-slot comparisons separately from plan picks. Expected spend is currency price divided by hit probability. A miss can use up the slot. Replacement bases and recovery are excluded. [Offer format and replay](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
 | **Crafting** | `poe2_craft_odds` | `poe2 craft odds --base "<base>" --ilvl 82 [--lever "<lever>"] [--target "<mod>"] [--omen "<omen>"] [--item-text "<ctrl_c>"] [--protect-existing/--no-protect-existing] --json` | Exact conditional mod-pool hit odds (`CraftActionEval`) with live currency pricing and mid-craft collateral protection. |
+| **Crafting** | `poe2_pob_eval_item(orb="Chaos Orb", equip_slot="Ring 1", item_text=...)` | `poe2 craft orb-value --file ring.txt --equip-slot "Ring 1" --orb "Chaos Orb" [--omen "Omen of Whittling"] --slot main --json` | Compare up to 60 weighted tier midpoints against the pasted item in a loaded build. Expected and P10/P50/P90 DPS/EHP deltas, improvement and new or worse resistance, attribute or Spirit deficits are conditional on measured mass. Check `unmodeled_mass`. |
 | **Crafting** | `poe2_craft_plan` | `poe2 craft plan --base "<base>" --ilvl 82 --target "<mod>"... [--flex "<M:mod1\|mod2>"] [--jackpot "<mod:ex>"] [--buy-exalted <p>] [--sims 3000] --json` | Optimal state-conditional MDP / Hypergraph SSP v2 policy + Monte Carlo cost (`expected_cost_exalted`, `p50`/`p80`/`p95`), jackpot credits, and `trade_vs_craft`. |
 | **Crafting** | `poe2_scan_craft_profit` | `poe2 craft profit [--budget all\|low\|mid\|high] [--live-trade/--no-live-trade] [--league "<league>"] --json` | Rank profitable PoE2 crafts with sanitized live inputs, `p50`/`p80` drawdowns, live `securable` exits, `competition_level`, and `niche_score`. |
 | **Crafting** | `poe2_craft_next` | `poe2 craft next [--file <path> \| --text "<ctrl_c>"] --target "<mod>"... [--max-budget <ex>] [--buy-exalted <p>] --json` | Mid-craft advisor for a live pasted item: identifies open slots, Whittling/Crystallisation/Omen of Light collateral-safe actions, and sunk-cost bailout threshold. |
+| **Crafting** | `poe2_craft_next(session="lab", base="Gold Ring", ilvl=82, mods=["+100 to maximum Life"], seed=7)` | `poe2 craft practice start lab --base "Gold Ring" --ilvl 82 --seed 7 --mod "+100 to maximum Life"` | Start or reset a local session. Repeat `--mod` for existing rolls (`mods` in MCP). Defaults to normal without mods and rare with mods. Use `--rarity magic` for magic gear. |
+| **Crafting** | `poe2_craft_next(session="lab", apply="Exalted Orb")` | `poe2 craft practice apply lab "Exalted Orb" [--omen NAME]`, `poe2 craft practice undo lab`, `poe2 craft practice show lab --json` | Inspect history and eligible tier weights. Use `undo=True` to restore the item and roll position, or pass only `session` to inspect. |
 | **Crafting** | `poe2_craft_sweetspot` | `poe2 craft sweetspot --base "<base>" --target "<mod>"... [--lever "<lever>"] [--min-ilvl 1] [--max-ilvl 84] --json` | Sweep base item levels (`1..84`) under exact PoE2 currency-floor exemption rules to find the peak hit-rate `ilvl` before high-level trash dilutes the pool. |
 | **Crafting** | `poe2_craft_omens` | `poe2 craft omens [--offline-prices\|--live-prices] --json` | List every PoE2 crafting Omen with modeled/unmodeled status, reason, compatible operators, and Exalted price with `prices_as_of` age. |
 | **Ninja** | `poe2_ninja_snapshots` | `poe2 ninja snapshots [--league "<league>"] --json` | Live `poe.ninja` PoE2 `build-index-state` & `snapshot-versions` across SC/HC/SSF/HCSSF modes and time-machine labels. |

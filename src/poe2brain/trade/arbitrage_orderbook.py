@@ -5,15 +5,19 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from enum import StrEnum
+from fractions import Fraction
 from functools import lru_cache
-from typing import TypeGuard
+from itertools import pairwise
+from typing import Any, TypeGuard
 
 from pydantic import Field
 
 from poe2brain.config import BUNDLED_DATA_DIR, DEFAULT_LEAGUE
 from poe2brain.models.common import Poe2Model
 from poe2brain.trade.economy import (
+    DIRECT_SLUG_ALIASES,
     EconomyService,
     _LeagueSnapshot,
     _MergedMarketEntry,
@@ -307,6 +311,113 @@ def _select_clean_offer(
     else:
         valid.sort(key=lambda o: o.have_amount / o.want_amount)
     return valid[0], flags
+
+
+def evaluate_chain(
+    economy: EconomyService,
+    trade2: Trade2Client,
+    chain: Sequence[str],
+    *,
+    league: str,
+    budget: tuple[float, str] | None,
+    gold: int | None,
+    live_books: bool,
+    force_refresh: bool,
+) -> dict[str, Any]:
+    """Quote each directed book once. Carry exact ratios through the Gold ceiling."""
+    slugs = [normalize_market_slug(c) for c in chain]
+    if len(slugs) < 2 or not all(slugs):
+        raise ValueError("Provide at least two currencies.")
+    snap = economy._ensure_snapshot(league, force_refresh=force_refresh)
+    route = [snap.alias_to_id.get(c, DIRECT_SLUG_ALIASES.get(c, c)) for c in slugs]
+    pairs = list(pairwise(route))
+    if any(a == b for a, b in pairs):
+        raise ValueError("Adjacent currencies must differ.")
+    fetched = datetime.fromtimestamp(snap.fetched_at, UTC).isoformat()
+    units = {c: unit_exalted(c, snap) for c in route}
+    start_ex = units[route[0]]
+    if budget is not None:
+        value, denom = budget
+        scale = unit_exalted(denom, snap)
+        start_ex = value * scale if _positive_rate(scale) else None
+    first = units[route[0]]
+    amount = (
+        Fraction(str(start_ex)) / Fraction(str(first))
+        if _positive_rate(start_ex) and _positive_rate(first)
+        else None
+    )
+    books = {}
+    used = {}
+    legs = []
+    for a, b in pairs:
+        src, dst = units[a], units[b]
+        flags = []
+        rate = None
+        stock = None
+        timestamp = fetched
+        if _positive_rate(src) and _positive_rate(dst):
+            if live_books:
+                if (a, b) not in books:
+                    response = trade2.exchange(
+                        have=a, want=b, league=league, status_option="online"
+                    )
+                    books[a, b] = response.offers, datetime.now(UTC).isoformat()
+                offers, timestamp = books[a, b]
+                offer, flags = _select_clean_offer(
+                    offers, side="sell_base", alva_quote_per_base=src / dst, min_stock=2
+                )
+                if offer:
+                    rate = Fraction(str(offer.want_amount)) / Fraction(str(offer.have_amount))
+                    stock = offer.stock
+                else:
+                    flags.append("no_clean_offer")
+            else:
+                rate = Fraction(str(src)) / Fraction(str(dst))
+        else:
+            flags.extend(f"unpriced_currency:{c}" for c in (a, b) if not _positive_rate(units[c]))
+        received = amount * rate if amount is not None and rate is not None else None
+        fee = None
+        if received is not None:
+            fee = estimate_leg_gold(b, received, dst)
+            if stock is not None:
+                used[a, b] = used.get((a, b), 0) + received
+                if used[a, b] > stock:
+                    flags.append("insufficient_stock")
+        legs.append(
+            {
+                "from": a,
+                "to": b,
+                "fetched_at": timestamp,
+                "rate": float(rate) if rate is not None else None,
+                "spent": float(amount) if amount is not None else None,
+                "received": float(received) if received is not None else None,
+                "gold_cost": fee,
+                "stock": stock,
+                "flags": flags,
+            }
+        )
+        amount = received
+
+    cost = sum(leg["gold_cost"] for leg in legs) if amount is not None else None
+    end_ex = float(amount * Fraction(str(units[route[-1]]))) if amount is not None else None
+    profit = end_ex - start_ex if end_ex is not None else None
+    return {
+        "league": league,
+        "chain": route,
+        "source": "trade2" if live_books else "snapshot",
+        "fetched_at": fetched,
+        "updated_at": snap.updated_at,
+        "legs": legs,
+        "input_exalted": start_ex,
+        "output_exalted": end_ex,
+        "net_profit_exalted": profit,
+        "roi_pct": 100 * profit / start_ex if profit is not None else None,
+        "gold_cost": cost,
+        "within_gold_budget": cost <= gold if cost is not None and gold is not None else None,
+        "profit_ex_per_10k_gold": (
+            compute_profit_per_10k_gold(profit, cost) if profit is not None else None
+        ),
+    }
 
 
 def scan_live_order_books_and_triangles(

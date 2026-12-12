@@ -122,6 +122,32 @@ def _item_lines(
     return lines, candidates
 
 
+def requirement_losses(
+    before: dict[str, Any], after: dict[str, Any]
+) -> tuple[dict[str, float], bool | None]:
+    """Find new or worsened resistance and attribute deficits for a PoB comparison."""
+    delta = {
+        k: after[k] - before[k] if before[k] is not None and after[k] is not None else None
+        for k in _GAPS
+    }
+    # Protect only deficits introduced or worsened by this removal.
+    needs = {k: delta[k] for k in _GAPS if delta[k] is not None and delta[k] > 0}
+    unknown = any(delta[k] is None for k in _GAPS)
+    for attr in _ATTRIBUTES:
+        req = "Req" + attr
+        # PoB omits ReqStr/Dex/Int when no source requires that attribute.
+        if after[req] is None:
+            continue
+        if after[attr] is None or (before[req] is not None and before[attr] is None):
+            unknown = True
+            continue
+        previous = max(0, before[req] - before[attr]) if before[req] is not None else 0
+        loss = after[req] - after[attr] - previous
+        if loss > 0:
+            needs[attr] = loss
+    return needs, None if unknown and not needs else bool(needs)
+
+
 def _measure(row: dict[str, Any], key: str, result: dict[str, Any]) -> None:
     if not result["ok"]:
         return
@@ -138,23 +164,7 @@ def _measure(row: dict[str, Any], key: str, result: dict[str, Any]) -> None:
             k: before[k] - before[k] if before[k] is not None else None for k in _METRICS
         }
 
-    # Protect only deficits introduced or worsened by this removal.
-    needs = {k: delta[k] for k in _GAPS if delta[k] is not None and delta[k] > 0}
-    unknown = any(delta[k] is None for k in _GAPS)
-    for attr in _ATTRIBUTES:
-        req = "Req" + attr
-        # PoB omits ReqStr/Dex/Int when no source requires that attribute.
-        if after[req] is None:
-            continue
-        if after[attr] is None or (before[req] is not None and before[attr] is None):
-            unknown = True
-            continue
-        previous = max(0, before[req] - before[attr]) if before[req] is not None else 0
-        loss = after[req] - after[attr] - previous
-        if loss > 0:
-            needs[attr] = loss
-    row["requirements"] = needs
-    row["must_not_remove"] = None if unknown and not needs else bool(needs)
+    row["requirements"], row["must_not_remove"] = requirement_losses(before, after)
     if None in delta.values():
         return
     losses = []

@@ -381,10 +381,27 @@ def execute_scan_arbitrage(
     limit: int = 25,
     force_refresh: bool = False,
     league: str = DEFAULT_LEAGUE,
+    chain: list[str] | None = None,
 ) -> dict[str, Any]:
     scanner = common.get_arbitrage_scanner()
     parsed_budget = common.parse_unified_budget(budget)
     is_ladder = starting_exalted is not None or gold_budget is not None or target_divine is not None
+
+    if chain is not None:
+        from poe2brain.trade.arbitrage_orderbook import evaluate_chain
+
+        if is_ladder:
+            raise ValueError("Use chain separately from ladder parameters. Size it with budget.")
+        return evaluate_chain(
+            scanner.economy,
+            scanner.trade2,
+            chain,
+            league=league,
+            budget=parsed_budget,
+            gold=gold,
+            live_books=live_books,
+            force_refresh=force_refresh,
+        )
 
     if is_ladder:
         eff_start_ex = starting_exalted
@@ -458,10 +475,12 @@ def poe2_scan_arbitrage(
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
     open_browser: bool = False,
+    chain: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Scan PoE2 arbitrage plays or build a Gold ladder (unified budget '500'/'5d' + gold)."""
+    """Scan arbitrage, quote a currency chain or build a Gold ladder with budget and gold."""
     return common._safe_tool_call(
         lambda: execute_scan_arbitrage(
+            chain=chain,
             budget=budget,
             gold=gold,
             min_volume_divine=min_volume_divine,
