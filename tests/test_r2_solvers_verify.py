@@ -585,7 +585,9 @@ def test_ablate_pairwise_items_and_affixes_synergy() -> None:
     assert any("--pairs >= 2" in n for n in one_rep.summary_notes)
 
 
-def test_runes_equip_slot_wiring_service_mcp_and_cli(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_runes_equip_slot_wiring_service_mcp_and_cli(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     captured: list[dict[str, Any]] = []
 
     def _fake_opt(
@@ -616,7 +618,8 @@ def test_runes_equip_slot_wiring_service_mcp_and_cli(monkeypatch: pytest.MonkeyP
     assert captured[-1]["equip_slot"] == "Weapon 1"
 
     monkeypatch.setattr(mcp_server, "get_build_service", lambda: svc)
-    monkeypatch.setattr(mcp_server, "ensure_pob_slot_loaded", lambda *a, **kw: True)
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    mcp_server.save_pob_slot_snapshot(svc, "main", xml="<PathOfBuilding2/>")
 
     mcp_res = mcp_server.poe2_pob_optimize_runes(
         slot="main", offline_prices=True, equip_slot="Body Armour"
