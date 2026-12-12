@@ -1120,3 +1120,162 @@ def craft_omens_cmd(
         console.print(table)
 
     _run_cli(json_output, _compute, _render)
+
+
+@craft_app.command("orb-value")
+def craft_orb_value_cmd(
+    equip_slot: Annotated[str, typer.Option("--equip-slot")],
+    orb: Annotated[str, typer.Option("--orb", help="Currency or Essence name.")],
+    item_text: Annotated[str | None, typer.Option("--item-text", "--text")] = None,
+    file_path: Annotated[Path | None, typer.Option("--file")] = None,
+    omen: Annotated[list[str] | None, typer.Option("--omen")] = None,
+    slot: str = "main",
+    json_output: JsonOpt = False,
+) -> None:
+    """Evaluate weighted orb outcomes against pasted gear in a loaded PoB build."""
+    from poe2brain.crafting.orb_value import execute_orb_value
+    from poe2brain.mcp.common import ensure_pob_slot_loaded, get_build_service
+
+    def compute() -> dict[str, Any]:
+        text = _read_item_input(file_path=file_path, text=item_text)
+        service = get_build_service()
+        ensure_pob_slot_loaded(service, slot=slot, require_existing=True)
+        return execute_orb_value(
+            service,
+            slot=slot,
+            equip_slot=equip_slot,
+            item_text=text,
+            orb=orb,
+            omens=omen,
+        )
+
+    def render(report: dict[str, Any]) -> None:
+        console.print(report["method"])
+        table = Table("Delta", "Expected", "P10", "P50", "P90", "Improvement")
+        for metric in ("dps", "ehp"):
+            summary = report["delta_" + metric]
+            if summary:
+                table.add_row(
+                    metric.upper(),
+                    *(f"{summary[k]:+,.2f}" for k in ("expected", "p10", "p50", "p90")),
+                    f"{summary['chance_improved']:.2%}",
+                )
+            else:
+                table.add_row(metric.upper(), "N/A")
+        console.print(table)
+        brick = report["chance_brick"]
+        console.print(
+            "Brick chance",
+            f"{brick:.2%}" if brick is not None else "N/A",
+            f"Unmodeled {report['unmodeled_mass']:.2%}",
+        )
+
+    _run_cli(json_output, compute, render)
+
+
+practice_app = typer.Typer(help="Practice a seeded craft locally.", no_args_is_help=True)
+craft_app.add_typer(practice_app, name="practice")
+
+
+def _render_practice(report: dict[str, Any]) -> None:
+    console.print(
+        report["session"],
+        report["rarity"],
+        report["base"],
+        "ilvl",
+        report["ilvl"],
+        "seed",
+        report["seed"],
+    )
+    for i, step in enumerate(report["history"]):
+        console.print(i, step["action"], *step["omens"])
+    for mod in report["mods"]:
+        console.print(mod["side"], f"T{mod['tier']}", mod["text"])
+    table = Table("Side", f"Possible mods ({report['pool_rarity']})", "Weight")
+    for group in report["pool"]:
+        table.add_row(group["side"], group["family"], str(group["weight"]))
+    console.print(table)
+
+
+@practice_app.command("start")
+def practice_start_cmd(
+    session: str,
+    base: Annotated[str, typer.Option("--base")],
+    ilvl: Annotated[int, typer.Option("--ilvl")],
+    mods: Annotated[list[str] | None, typer.Option("--mod", help="Existing rolled line.")] = None,
+    rarity: Annotated[
+        Literal["normal", "magic", "rare"] | None,
+        typer.Option(help="Defaults to rare with mods, normal otherwise."),
+    ] = None,
+    seed: int | None = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """Start or reset a named practice session."""
+    from poe2brain.crafting.practice import execute_practice
+
+    _run_cli(
+        json_output,
+        lambda: execute_practice(
+            _get_engine(),
+            session=session,
+            base=base,
+            ilvl=ilvl,
+            mods=mods,
+            rarity=rarity,
+            seed=seed,
+        ),
+        _render_practice,
+    )
+
+
+@practice_app.command("apply")
+def practice_apply_cmd(
+    session: str,
+    currency: str,
+    omen: Annotated[list[str] | None, typer.Option("--omen")] = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """Roll one currency and save the result."""
+    from poe2brain.crafting.practice import execute_practice
+
+    _run_cli(
+        json_output,
+        lambda: execute_practice(
+            _get_engine(),
+            session=session,
+            apply=currency,
+            omens=omen,
+        ),
+        _render_practice,
+    )
+
+
+@practice_app.command("undo")
+def practice_undo_cmd(session: str, json_output: JsonOpt = False) -> None:
+    """Restore the previous item and roll position."""
+    from poe2brain.crafting.practice import execute_practice
+
+    _run_cli(
+        json_output,
+        lambda: execute_practice(
+            _get_engine(),
+            session=session,
+            undo=True,
+        ),
+        _render_practice,
+    )
+
+
+@practice_app.command("show")
+def practice_show_cmd(session: str, json_output: JsonOpt = False) -> None:
+    """Show current modifiers, history and the available normal modifier pool."""
+    from poe2brain.crafting.practice import execute_practice
+
+    _run_cli(
+        json_output,
+        lambda: execute_practice(
+            _get_engine(),
+            session=session,
+        ),
+        _render_practice,
+    )

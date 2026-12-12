@@ -1524,8 +1524,7 @@ class PoolCatalog:
                 nxt_pm = eff_pmods[idx_pm + 1]
                 if (
                     pmod.domain == nxt_pm.domain
-                    and pmod.affix_name is None
-                    and nxt_pm.affix_name is None
+                    and pmod.affix_name == nxt_pm.affix_name
                 ):
                     combo_text = f"{pmod.raw_text}\n{nxt_pm.raw_text}"
                     combo_pat = _strip_numbers_to_pattern(combo_text)

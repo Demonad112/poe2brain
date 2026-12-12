@@ -372,7 +372,7 @@ def execute_craft_next(
 
 @common._mcp_tool
 def poe2_craft_next(
-    item_text: str,
+    item_text: str | None = None,
     target: list[str] | str | None = None,
     flex: list[str] | str | None = None,
     jackpot: list[str] | str | None = None,
@@ -383,10 +383,40 @@ def poe2_craft_next(
     max_options: int = 8,
     league: str = DEFAULT_LEAGUE,
     offline_prices: bool = False,
+    session: str | None = None,
+    base: str | None = None,
+    ilvl: int | None = None,
+    mods: list[str] | None = None,
+    rarity: str | None = None,
+    seed: int | None = None,
+    apply: str | None = None,
+    undo: bool = False,
+    omen: list[str] | str | None = None,
 ) -> dict[str, Any]:
-    """Recommend optimal next orb/omen and continue-vs-restart stop-loss EV (flex/jackpot)."""
-    return common._safe_tool_call(
-        lambda: execute_craft_next(
+    """Recommend next craft or practice by session. Start with base+ilvl+mods or item_text,
+    then apply currency with optional omen, undo, or inspect.
+    """
+
+    def _run() -> dict[str, Any]:
+        if session is not None:
+            from poe2brain.crafting.practice import execute_practice
+
+            return execute_practice(
+                common.get_crafting_planner().engine,
+                session=session,
+                item_text=item_text,
+                base=base,
+                ilvl=ilvl,
+                mods=mods,
+                rarity=rarity,
+                seed=seed,
+                apply=apply,
+                undo=undo,
+                omens=common._coerce_str_list(omen),
+            )
+        if not item_text:
+            raise ValueError("Provide item_text for advice or session for practice.")
+        return execute_craft_next(
             item_text=item_text,
             target=target,
             flex=flex,
@@ -399,7 +429,8 @@ def poe2_craft_next(
             league=league,
             offline_prices=offline_prices,
         )
-    )
+
+    return common._safe_tool_call(_run)
 
 
 def execute_craft_sweetspot(
