@@ -104,7 +104,7 @@ def poe2_search_knowledge(
 ) -> dict[str, Any]:
     """FTS5 + exact search across PoE2 mechanics, keywords, gems, uniques, bases & beasts.
 
-    Supports batch grounding via `queries=[...]` (up to 12 queries per call).
+    Batch up to 12 searches with `queries=[...]`.
     """
 
     def _run() -> dict[str, Any]:

@@ -182,7 +182,8 @@ def _wrap_mcp_wire(fn: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def get_mcp_server(profile: str = "full") -> Any:
-    """Lazily import FastMCP and register MCP tools for the full or core profile."""
+    """Lazily import FastMCP and register tools and prompts for the selected profile."""
+    from poe2brain.mcp.prompts import register_prompts
     from poe2brain.setup.mcp_clients import CORE_MCP_TOOL_NAMES, SUPPORTED_MCP_PROFILES
 
     prof = (profile or "full").strip().lower()
@@ -220,6 +221,7 @@ def get_mcp_server(profile: str = "full") -> Any:
         server.tool(structured_output=False)(_wrap_mcp_wire(fn))
     for tool in server._tool_manager._tools.values():
         tool.parameters = _compact_mcp_tool_schema(tool.parameters)
+    register_prompts(server, prof)
     _MCP_SERVERS[prof] = server
     if prof == "full":
         globals()["mcp"] = server
