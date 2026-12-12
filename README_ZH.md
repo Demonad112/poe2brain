@@ -268,7 +268,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 61 个 MCP 工具与 96 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
 
-- PoB2 固定在 `c5f803d8`，支持 Guard、Flask Guard、1.0 版 Decay 和 Prospero's Blade。本地补丁修复了 Bone Shrapnel / Frozen Spite 导致的崩溃，避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
+- PoB2 固定在 `3a815eba`，支持 Guard、Flask Guard、1.0 版 Decay、Prospero's Blade 和 Abyssal Lich 天赋。本地补丁修复了 Bone Shrapnel / Frozen Spite 导致的崩溃，避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
 - 1.0.0.2 的 100 张机制卡片涵盖全部基石天赋、Warband 选项和征服者的阵营、城堡与兵种，校验结果为 0 冲突。导入天赋树链接时会保留 `Lessons in War` 的 Warband 选择。
 - 用 `poe2_pob_export(fmt="learning_html")` 或 `poe2 pob export --format learning_html --out guide.html` 导出单文件交互式 BD 学习指南，离线查看技能、装备、防御和练级路线。
 - 用 `poe2_pob_audit(full=True)` 或 `poe2 pob audit --full --json` 查看 `defense_layers` 的三层防御分析，包括规避（Avoidance）、减伤（Mitigation）和恢复（Recovery）。
