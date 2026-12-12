@@ -536,6 +536,7 @@ def serialize_pob2_xml(
     unmodeled: Sequence[str],
     renamed_gems: Sequence[str],
     spectres: Sequence[str] | None = None,
+    preserve_quest_rewards: bool = False,
 ) -> str:
     """Assemble the sections in PoB2 load order and record import diagnostics once."""
     build = (
@@ -564,6 +565,8 @@ def serialize_pob2_xml(
         )
     )
     meta = []
+    if preserve_quest_rewards:
+        meta.append('preserveQuestRewards="true"')
     for name, values in (("unmodeled10Elements", unmodeled), ("renamedGems10", renamed_gems)):
         if values:
             meta.append(f"{name}={xml_quoteattr('|'.join(dict.fromkeys(values)))}")

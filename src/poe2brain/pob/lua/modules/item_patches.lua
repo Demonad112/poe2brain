@@ -514,6 +514,8 @@ return function(ctx)
 		local result = ctx.replaceSlotBuild(slotName, function()
 			ctx.resetEngineToNewBuild(params.name or charData.name or slotName)
 			ctx.build.importTab:ImportPassiveTreeAndJewels(charData)
+			-- ImportTab uses passives.quest_stats. An omitted list gives no evidence of campaign completion.
+			ctx.setPoe2BrainMeta({ preserveQuestRewards = true })
 			ctx.build.calcsTab:BuildOutput()
 			ctx.build.importTab:ImportItemsAndSkills(charData)
 			ctx.refreshBuild()

@@ -246,6 +246,29 @@ def test_slots_clone_undo_redo_and_isolation(build_service: BuildService) -> Non
     build_service.delete_slot("temp_monk")
 
 
+def test_campaign_claim_survives_failed_import_and_respects_undo_redo(
+    build_service: BuildService, unclaimed_campaign_code: str
+) -> None:
+    slot = "campaign"
+    loaded = build_service.load_build(unclaimed_campaign_code, slot=slot)
+    assert sum("fixed campaign" in w for w in loaded.import_warnings) == 1
+    before = build_service.inspect_build(slot)
+    broken = {"class": "Titan", "level": 84, "equipment": [{"inventoryId": "Ring"}]}
+    with pytest.raises(Pob2BridgeError, match="Could not import GGG character"):
+        build_service.import_ggg_character_json(json.dumps(broken), slot=slot)
+    assert build_service.inspect_build(slot) == before
+
+    rewards = before["config"]["questRewards"]
+    deselect = {q["key"]: False for q in rewards if q["selected"]}
+    cleared = build_service.set_config(deselect, slot=slot)
+    assert build_service.undo(slot).spirit_total == loaded.spirit_total
+    redone = build_service.redo(slot)
+    assert redone.spirit_total == cleared.spirit_total
+    assert not any("fixed campaign" in w for w in redone.import_warnings)
+    restored = build_service.inspect_build(slot)["config"]["questRewards"]
+    assert not any(q["selected"] for q in restored)
+
+
 def test_universal_load_and_export_formats(build_service: BuildService, tmp_path: Path) -> None:
     base_main = build_service.get_stats("main")
 

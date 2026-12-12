@@ -479,6 +479,9 @@ def test_wegame_item_granted_spirit_skills_and_fox_idol_bonded_mods(
     assert "ambiguous_granted_skills" not in audit.warning_codes
     # 50 amulet + 12 Carved Majesty (4 idols * 3) = 62 base; * 1.05 Bonded = 65
     assert stats.spirit_total == 65
+    assert not any("fixed campaign" in w for w in stats.import_warnings)
+    saved = shared_pob_service.export_build(slot="cn_wegame_granted_idols")
+    assert shared_pob_service.load_build(saved, slot="cn_wegame_reloaded").spirit_total == 65
     # Panther Idol Bonded (+8% Chaos) and Hawk Idol Bonded (+12% Cold) via Fox Idol
     assert stats.chaos_resist == 8.0
     assert stats.cold_resist == -48.0

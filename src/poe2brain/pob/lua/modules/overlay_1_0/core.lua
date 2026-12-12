@@ -280,6 +280,7 @@ return function(ctx, catalog)
 					node.attrib = {
 						sourceSocketGroup = self.sourceSocketGroup and tostring(self.sourceSocketGroup) or nil,
 						confirmed = self.confirmed and "true" or nil,
+						preserveQuestRewards = self.preserveQuestRewards and "true" or nil,
 						unresolvedEquipment = ctx.joinPipeList(self.unresolvedEquipment),
 						unplacedChakraRunes = ctx.joinPipeList(self.unplacedChakraRunes),
 						ambiguousGrantedSkills = ctx.joinPipeList(self.ambiguousGrantedSkills),
@@ -287,7 +288,7 @@ return function(ctx, catalog)
 						renamedGems10 = ctx.joinPipeList(self.renamedGems10),
 					}
 				end
-				if cur.sourceSocketGroup or cur.confirmed or cur.unresolvedEquipment
+				if cur.sourceSocketGroup or cur.confirmed or cur.preserveQuestRewards or cur.unresolvedEquipment
 					or cur.unplacedChakraRunes or cur.ambiguousGrantedSkills
 					or (type(cur.unmodeled10Elements) == "table" and #cur.unmodeled10Elements > 0)
 					or (type(cur.renamedGems10) == "table" and #cur.renamedGems10 > 0) then

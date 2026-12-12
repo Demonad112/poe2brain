@@ -1287,6 +1287,8 @@ def wegame_bundle_to_pob2_xml(
         main_group=best_group_idx,
         spectres=spectre_ids,
         config=config_xml(quest_inputs, broken_faces),
+        # talent_tree.quest_stats supplies the rewards. Missing stats give no proof of completion.
+        preserve_quest_rewards=True,
         items=items_xml(item_records, slot_bindings, active_ws),
         skills=skill_groups_xml,
         tree=tree_xml(
