@@ -2,9 +2,9 @@
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, with_config
 
 from poe2brain.models.common import Poe2Model
 
@@ -911,8 +911,21 @@ class RadiusJewelRankingReport(Poe2Model):
     candidates: list[RadiusJewelCandidate] = Field(default_factory=list)
 
 
+@with_config(extra="forbid", strict=True, str_strip_whitespace=True)
+class GemEdit(TypedDict):
+    """Use the 1-based skill_groups index and exact gem name. For replacement, supply support."""
+
+    skill_group: Annotated[int, Field(ge=1)]
+    gem: Annotated[str, Field(min_length=1)]
+    op: Literal["set", "add_support", "replace_support", "remove"]
+    level: NotRequired[Annotated[int, Field(ge=1)]]
+    quality: NotRequired[Annotated[int, Field(ge=0, le=99)]]
+    enabled: NotRequired[bool]
+    support: NotRequired[Annotated[str, Field(min_length=1)]]
+
+
 WhatIfPieceKind = Literal[
-    "equipment_slot", "main_skill_group", "edited_item", "passive_tree", "config"
+    "equipment_slot", "main_skill_group", "gem_edits", "edited_item", "passive_tree", "config"
 ]
 
 

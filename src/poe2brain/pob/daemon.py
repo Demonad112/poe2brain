@@ -1081,6 +1081,7 @@ class Pob2SocketDaemon:
                 add_mod_lines=coerce_str_list(args.get("add_mod")) or None,
                 remove_mod_substrings=coerce_str_list(args.get("remove_mod")) or None,
                 set_quality=args.get("set_quality"),
+                gem_edits=[json.loads(edit) for edit in args.get("gem_edit", [])],
                 alloc_node_ids=list(args["alloc_node"]) if args.get("alloc_node") else None,
                 dealloc_node_ids=(
                     list(args["dealloc_node"]) if args.get("dealloc_node") else None

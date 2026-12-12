@@ -1396,6 +1396,7 @@ def _fast_pob_daemon_command(
             int_flags={"--set-quality": "set_quality", "--level": "level"},
             list_str_flags={
                 "--equip": "equip",
+                "--gem-edit": "gem_edit",
                 "--add-mod": "add_mod",
                 "--remove-mod": "remove_mod",
                 "--config": "config_kv",

@@ -9,10 +9,11 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from poe2brain.models.builds import (
     BuildStats,
+    GemEdit,
     WhatIfPieceAttribution,
     WhatIfPieceKind,
     WhatIfReport,
@@ -450,6 +451,21 @@ def _try_simulate_what_if_fast(
     )
 
 
+def _validate_gem_edits(edits: Sequence[GemEdit]) -> list[GemEdit]:
+    validated = TypeAdapter(list[GemEdit]).validate_python(list(edits))
+    for edit in validated:
+        fields = edit.keys() - {"skill_group", "gem", "op"}
+        if edit["op"] == "set":
+            if not fields or "support" in fields:
+                raise ValueError("set requires level, quality or enabled")
+        elif edit["op"] == "replace_support":
+            if fields != {"support"}:
+                raise ValueError("replace_support requires the new support name in support")
+        elif fields:
+            raise ValueError(f"{edit['op']} takes only skill_group and gem")
+    return validated
+
+
 def what_if(
     service: BuildService,
     *,
@@ -459,6 +475,7 @@ def what_if(
     add_mod_lines: Sequence[str] | None = None,
     remove_mod_substrings: Sequence[str] | None = None,
     set_quality: int | None = None,
+    gem_edits: Sequence[GemEdit] | None = None,
     alloc_node_ids: Sequence[int] | None = None,
     dealloc_node_ids: Sequence[int] | None = None,
     set_config: Mapping[str, Any] | None = None,
@@ -471,6 +488,7 @@ def what_if(
 ) -> WhatIfSimulationReport:
     """Run an atomic, rollback-safe multi-mutation PoB2 sandbox on `slot`:
     - Character level overrides (`level=1..100`)
+    - Ordered gem edits by 1-based skill group and exact name (`gem_edits`)
     - In-place item mod surgery (`edit_slot` + `add_mod_lines` / `remove_mod_substrings`)
     - Direct multi-slot item swaps (`equip_items`, with `zh-CN` normalization)
     - Isolated piece attribution and combined effects when borrowing from `borrow_from_slot`
@@ -497,7 +515,8 @@ def what_if(
             raise ValueError(f"Invalid character level {eff_level!r}; must be an integer 1..100.")
         eff_level = int(eff_level)
 
-    if not apply and not borrow_from_slot and not include_scenario_matrix:
+    edits = _validate_gem_edits(gem_edits) if gem_edits else []
+    if not edits and not apply and not borrow_from_slot and not include_scenario_matrix:
         fast_report = _try_simulate_what_if_fast(
             service,
             slot=slot,
@@ -727,6 +746,20 @@ def what_if(
                     "config",
                     lambda target: service.bridge.call(
                         "set_config", {"slot": target, "values": dict(eff_config)}
+                    ),
+                )
+            )
+
+        if edits:
+            # Edits can depend on earlier removals or swaps. Probe them as one ordered change.
+            all_pieces_noop = False
+            label = ", ".join(f"{e['skill_group']}:{e['gem']}" for e in edits)
+            pieces.append(
+                (
+                    label,
+                    "gem_edits",
+                    lambda target: service.bridge.call(
+                        "edit_gems", {"slot": target, "edits": edits}
                     ),
                 )
             )

@@ -2,6 +2,7 @@
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Annotated, Any
@@ -1083,6 +1084,18 @@ def pob_what_if_cmd(
         int | None,
         typer.Option("--set-quality", help="Override Quality % on --edit-slot."),
     ] = None,
+    gem_edit: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--gem-edit",
+            help=(
+                'Repeatable JSON, e.g. {"skill_group": 1, "gem": "Spark", "op": "set", '
+                '"level": 20}. '
+                "Use set (level, quality, enabled), add_support, replace_support "
+                "(new name in support), or remove. Groups are 1-based."
+            ),
+        ),
+    ] = None,
     alloc_node: Annotated[
         list[int] | None,
         typer.Option("--alloc-node", help="Passive node ID to allocate (repeatable)."),
@@ -1130,7 +1143,7 @@ def pob_what_if_cmd(
     ] = False,
     json_output: JsonOpt = False,
 ) -> None:
-    """Run compound PoB2 what-if simulations (multi-slot, mod edits, passives, level, borrow)."""
+    """Preview or apply changes to gems, equipment, passives, level and configuration."""
 
     def _compute() -> dict[str, Any]:
         changes = dict(
@@ -1140,6 +1153,7 @@ def pob_what_if_cmd(
             add_mod_lines=add_mod,
             remove_mod_substrings=remove_mod,
             set_quality=set_quality,
+            gem_edits=[json.loads(edit) for edit in gem_edit] if gem_edit else None,
             alloc_node_ids=alloc_node,
             dealloc_node_ids=dealloc_node,
             set_config=config_kv,

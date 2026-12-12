@@ -19,6 +19,7 @@ from poe2brain.models.builds import (
     BuildStats,
     CalcBreakdownReport,
     DewateredAudit,
+    GemEdit,
     GoldRespecEstimate,
     HcRipAuditReport,
     ItemUpgradeDiff,
@@ -1253,6 +1254,7 @@ class BuildService:
         add_mod_lines: Sequence[str] | None = None,
         remove_mod_substrings: Sequence[str] | None = None,
         set_quality: int | None = None,
+        gem_edits: Sequence[GemEdit] | None = None,
         alloc_node_ids: Sequence[int] | None = None,
         dealloc_node_ids: Sequence[int] | None = None,
         set_config: Mapping[str, Any] | None = None,
@@ -1265,6 +1267,7 @@ class BuildService:
     ) -> WhatIfSimulationReport:
         """Run an atomic, rollback-safe multi-mutation PoB2 sandbox on `slot`:
         - Character level overrides (`level=1..100`)
+        - Ordered gem edits by 1-based skill group and exact name (`gem_edits`)
         - In-place item mod surgery (`edit_slot` + `add_mod_lines` / `remove_mod_substrings`)
         - Direct multi-slot item swaps (`equip_items`)
         - Isolated piece attribution and combined effects when borrowing from `borrow_from_slot`
@@ -1280,6 +1283,7 @@ class BuildService:
             add_mod_lines=add_mod_lines,
             remove_mod_substrings=remove_mod_substrings,
             set_quality=set_quality,
+            gem_edits=gem_edits,
             alloc_node_ids=alloc_node_ids,
             dealloc_node_ids=dealloc_node_ids,
             set_config=set_config,

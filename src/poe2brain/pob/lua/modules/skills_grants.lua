@@ -718,6 +718,86 @@ return function(ctx)
 		}
 	end
 
+	local function checkedSupport(slot, groupIndex, name, supportSlot)
+		local result = methods.list_valid_supports({
+			slot = slot, groupIndex = groupIndex, checkSupport = name, gemSlot = supportSlot,
+		})
+		local check = result.supportCheck
+		if not check.compatible then
+			error(check.name .. " (" .. check.status .. "): " .. check.failed_requirement .. " " .. check.fix, 0)
+		end
+		if not supportSlot and result.supportsFull then
+			error("Skill group " .. groupIndex .. " is full. Replace or remove a support first.", 0)
+		end
+		return ctx.build.data.gems[result.checkedGemId]
+	end
+
+	local function findSocketedGem(group, edit)
+		local query = edit.gem:lower()
+		local index, supportSlot
+		local ordinal = 0
+		for i, gem in ipairs(group.gemList) do
+			local gd = gem.gemData
+			local support = gd and gd.grantedEffect.support
+			if support then ordinal = ordinal + 1 end
+			if (gd and gd.name:lower() == query) or gem.nameSpec:lower() == query then
+				if index then
+					error("Ambiguous gem '" .. edit.gem .. "' in skill group " .. edit.skill_group, 0)
+				end
+				index = i
+				if support then supportSlot = ordinal end
+			end
+		end
+		if not index then
+			error("Gem '" .. edit.gem .. "' not found in skill group " .. edit.skill_group, 0)
+		end
+		return index, supportSlot
+	end
+
+	-- The what-if scratch slot owns these edits. Only the final apply pushes user history.
+	methods.edit_gems = function(params)
+		local slot = ctx.normalizeSlotName(params, "slot")
+		local entry = ctx.ensureSlot(slot, false)
+		local skills = ctx.build.skillsTab
+		for n, edit in ipairs(params.edits) do
+			local group = skills.socketGroupList[edit.skill_group]
+			if not group then error("Unknown skill group " .. edit.skill_group, 0) end
+			local gems = group.gemList
+			local index, supportSlot
+			if edit.op ~= "add_support" then
+				index, supportSlot = findSocketedGem(group, edit)
+			end
+			if edit.op == "remove" then
+				table.remove(gems, index)
+			elseif edit.op == "set" then
+				local gem = gems[index]
+				if edit.enabled and not gem.enabled and supportSlot then
+					checkedSupport(slot, edit.skill_group, gem.gemData.id, supportSlot)
+				end
+				if edit.level then gem.level = edit.level end
+				if edit.quality then gem.quality = edit.quality end
+				if edit.enabled ~= nil then gem.enabled = edit.enabled end
+			else
+				if edit.op == "replace_support" and not supportSlot then
+					error(edit.gem .. " is not a support gem", 0)
+				end
+				local gd = checkedSupport(slot, edit.skill_group, edit.support or edit.gem, supportSlot)
+				gems[index or #gems + 1] = {
+					gemId = gd.id, level = skills:ProcessGemLevel(gd), quality = 0,
+					count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true,
+				}
+			end
+			skills:ProcessSocketGroup(group)
+			if edit.level and gems[index].level ~= edit.level then
+				error("Invalid level " .. edit.level .. " for " .. edit.gem, 0)
+			end
+			-- Later support checks need the updated active skill and attributes.
+			if n < #params.edits then ctx.refreshBuild() end
+		end
+		ctx.finalizeSlotMutation(entry)
+		return { ok = true }
+	end
+
 	methods.copy_main_skill_from_slot = function(params)
 		if not params or not params.source then
 			error("params.source is required", 0)

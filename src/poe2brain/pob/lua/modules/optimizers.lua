@@ -1759,6 +1759,7 @@ return function(ctx)
 				groupIndex = gIdx,
 				activeSkillName = activeSkillName,
 				supportCheck = query and diagnoseSupport(),
+				checkedGemId = checkedGem and checkedGem.id,
 				supportCountSocketed = supportOrdinal,
 				supportsFull = (supportOrdinal >= 5),
 				hypotheticalExtraSocket = (supportOrdinal >= 5 and resolvedReplaceIdx == nil),

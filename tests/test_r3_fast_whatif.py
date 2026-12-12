@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -14,11 +15,15 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from typer.testing import CliRunner
 
-from poe2brain.config import REPO_ROOT
-from poe2brain.models.builds import BuildStats
+from poe2brain import mcp_server
+from poe2brain.cli import app
+from poe2brain.config import REPO_ROOT, get_pob2_dir
+from poe2brain.mcp.common import get_mcp_server
+from poe2brain.models.builds import BuildStats, GemEdit
 from poe2brain.pob.ablate import ablate_build
-from poe2brain.pob.bridge import Pob2Bridge
+from poe2brain.pob.bridge import Pob2Bridge, Pob2BridgeError
 from poe2brain.pob.daemon import Pob2SocketDaemon
 from poe2brain.pob.service import BuildService
 from poe2brain.pob.what_if import (
@@ -200,6 +205,123 @@ def live_r3_service() -> Iterator[BuildService]:
         yield svc
     finally:
         svc.close()
+
+
+def test_gem_edits_cli_preview_mcp_apply_and_history(
+    live_r3_service: BuildService, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    svc = live_r3_service
+    slot = "gem_edits"
+    original = svc.load_build(AMAZON_FIXTURE, slot=slot)
+    group = next(i for i, name in original.skill_groups.items() if name == "Ice Shot")
+    monkeypatch.setenv("POE2BRAIN_POB2_DIR", str(get_pob2_dir()))
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("POE2BRAIN_NO_UPDATE_CHECK", "1")
+    monkeypatch.setenv("POE2BRAIN_NO_AUTO_UPDATE", "1")
+    monkeypatch.setattr(mcp_server, "get_build_service", lambda: svc)
+    snapshot = mcp_server.save_pob_slot_snapshot(svc, slot)
+    xml = snapshot.read_text(encoding="utf-8")
+    edits: list[GemEdit] = [
+        {"skill_group": group, "gem": "Ice Shot", "op": "set", "level": 19, "quality": 0},
+        {"skill_group": group, "gem": "Ice Bite II", "op": "remove"},
+        {"skill_group": group, "gem": "Rapid Attacks I", "op": "add_support"},
+        {
+            "skill_group": group,
+            "gem": "rapid attacks i",
+            "op": "replace_support",
+            "support": "Rapid Attacks II",
+        },
+        {"skill_group": group, "gem": "Elemental Armament II", "op": "set", "enabled": False},
+    ]
+    args = ["pob", "what-if", "--slot", slot, "--json"]
+    for edit in edits:
+        args.extend(["--gem-edit", json.dumps(edit)])
+    cli = CliRunner().invoke(app, args)
+    assert cli.exit_code == 0, cli.output
+    preview = json.loads(cli.stdout)
+    assert preview["rolled_back"] and not preview["applied"]
+    assert preview["effective_dps_delta"] < 0
+    for stat in ("effective_dps", "total_ehp"):
+        delta = preview["after_stats"][stat] - preview["baseline_stats"][stat]
+        assert preview[stat + "_delta"] == round(delta, 2)
+    assert snapshot.read_text(encoding="utf-8") == xml
+    restored_xml = svc.export_build(slot, fmt="xml")
+    _assert_zero_cow_drift(original, svc.get_stats(slot), xml, restored_xml, label=slot)
+    assert svc.bridge.history_status(slot)["undoDepth"] == 0
+
+    wire = asyncio.run(
+        get_mcp_server("full").call_tool(
+            "poe2_pob_what_if", {"slot": slot, "gem_edits": edits, "apply": True}
+        )
+    )
+    applied = json.loads(wire[0].text)
+    assert applied["applied"] and not applied["rolled_back"]
+    assert applied["after_stats"] == preview["after_stats"]
+    assert svc.bridge.history_status(slot)["undoDepth"] == 1
+    assert snapshot.read_text(encoding="utf-8") == svc.export_build(slot, fmt="xml") != xml
+    groups = svc.inspect_build(slot)["skills"]["socketGroups"]
+    gems = {g["name"]: g for g in groups[group - 1]["gems"]}
+    assert (gems["Ice Shot"]["level"], gems["Ice Shot"]["quality"]) == (19, 0)
+    assert not gems["Elemental Armament II"]["enabled"]
+    other = next(i for i, name in original.skill_groups.items() if name == "Ice-Tipped Arrows")
+    other_gems = {g["name"]: g for g in groups[other - 1]["gems"]}
+    assert other_gems["Elemental Armament II"]["enabled"]
+    assert gems["Rapid Attacks II"]["isSupport"]
+    assert "Ice Bite II" not in gems and "Rapid Attacks I" not in gems
+    assert svc.undo(slot) == original
+    assert svc.redo(slot).effective_dps == applied["after_stats"]["effective_dps"]
+    reenable: GemEdit = {**edits[-1], "enabled": True}
+    result = svc.what_if(slot=slot, gem_edits=[reenable], apply=True)
+    assert result.effective_dps_delta > 0
+    assert svc.bridge.history_status(slot)["undoDepth"] == 2
+    svc.delete_slot(slot)
+
+
+def test_gem_edits_reject_incompatible_support_atomically(live_r3_service: BuildService) -> None:
+    svc = live_r3_service
+    slot = "gem_rollback"
+    original = svc.load_build(AMAZON_FIXTURE, slot=slot)
+    xml = svc.export_build(slot, fmt="xml")
+    group = next(i for i, name in original.skill_groups.items() if name == "Ice Shot")
+    check = svc.bridge.call(
+        "list_valid_supports",
+        {"slot": slot, "groupIndex": group, "checkSupport": "Rapid Casting I", "topN": 1},
+    )["supportCheck"]
+    assert not check["compatible"]
+    svc.bridge.call("slot_sync_tag", {"slot": slot, "setTag": "before_preview"})
+    with pytest.raises(Pob2BridgeError, match=check["status"]) as err:
+        svc.what_if(
+            slot=slot,
+            gem_edits=[
+                {"skill_group": group, "gem": "Ice Bite II", "op": "remove"},
+                {"skill_group": group, "gem": "Rapid Casting I", "op": "add_support"},
+            ],
+            apply=True,
+        )
+    assert check["failed_requirement"] in str(err.value)
+    assert svc.bridge.call("slot_sync_tag", {"slot": slot})["syncTag"] == "before_preview"
+    restored_xml = svc.export_build(slot, fmt="xml")
+    _assert_zero_cow_drift(original, svc.get_stats(slot), xml, restored_xml, label=slot)
+    assert svc.bridge.history_status(slot)["undoDepth"] == 0
+    svc.delete_slot(slot)
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"skill_group": 0, "gem": "Spark", "op": "remove"},
+        {"skill_group": 1, "gem": "Spark", "op": "set", "level": 0},
+        {"skill_group": 1, "gem": "Spark", "op": "set", "quality": -1},
+        {"skill_group": 1, "gem": "Spark", "op": "set"},
+        {"skill_group": 1, "gem": "Rapid Casting I", "op": "replace_support"},
+        {"skill_group": 1, "gem": "Spark", "op": "remove", "enabled": True},
+    ],
+)
+def test_invalid_gem_edits_do_not_start_a_transaction(edit: GemEdit) -> None:
+    service = MagicMock(spec=BuildService)
+    with pytest.raises(ValueError):
+        what_if(service, gem_edits=[edit], apply=True)
+    service._scratch_slot.assert_not_called()
 
 
 def test_live_fast_whatif_and_ablate_on_amazon_fixture(live_r3_service: BuildService) -> None:

@@ -11,6 +11,7 @@ from typing import Any, Literal
 from poe2brain.config import CN_IMPORT_HELP, DEFAULT_LEAGUE, GameRealm, get_game_realm
 from poe2brain.knowledge.zh_aliases import BuildLanguage
 from poe2brain.mcp import common
+from poe2brain.models.builds import GemEdit
 
 
 @common._mcp_tool
@@ -488,6 +489,7 @@ def execute_pob_what_if(
     add_mod_lines: Sequence[str] | str | None = None,
     remove_mod_substrings: Sequence[str] | str | None = None,
     set_quality: int | None = None,
+    gem_edits: Sequence[GemEdit] | None = None,
     alloc_node_ids: Sequence[int] | None = None,
     dealloc_node_ids: Sequence[int] | None = None,
     set_config: Mapping[str, Any] | Sequence[str] | str | None = None,
@@ -507,6 +509,7 @@ def execute_pob_what_if(
 
         if (
             equip_items
+            or gem_edits
             or edit_slot
             or add_mod_lines
             or remove_mod_substrings
@@ -550,6 +553,7 @@ def execute_pob_what_if(
         add_mod_lines=common._coerce_str_list(add_mod_lines) or None,
         remove_mod_substrings=common._coerce_str_list(remove_mod_substrings) or None,
         set_quality=set_quality,
+        gem_edits=gem_edits,
         alloc_node_ids=list(alloc_node_ids) if alloc_node_ids else None,
         dealloc_node_ids=list(dealloc_node_ids) if dealloc_node_ids else None,
         set_config=common.parse_config_kv_pairs(set_config) or None,
@@ -658,8 +662,11 @@ def poe2_pob_what_if(
     apply: bool = False,
     solve_for: str | None = None,
     target: str | None = None,
+    gem_edits: list[GemEdit] | None = None,
 ) -> dict[str, Any]:
-    """Simulate edits or solve_for '+# to maximum Life', target 'Life=2000'. Use #*2 for 1:2."""
+    """Preview ordered gem edits and build changes. Set apply=true to save.
+    Or solve_for '+# to maximum Life', target 'Life=2000'. Use #*2 for 1:2.
+    """
     return common._safe_tool_call(
         lambda: execute_pob_what_if(
             slot=slot,
@@ -668,6 +675,7 @@ def poe2_pob_what_if(
             add_mod_lines=add_mod_lines,
             remove_mod_substrings=remove_mod_substrings,
             set_quality=set_quality,
+            gem_edits=gem_edits,
             alloc_node_ids=alloc_node_ids,
             dealloc_node_ids=dealloc_node_ids,
             set_config=set_config,

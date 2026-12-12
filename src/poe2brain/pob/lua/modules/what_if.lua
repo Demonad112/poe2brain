@@ -144,7 +144,7 @@ return function(ctx)
 			error("Source slot '" .. srcName .. "' does not exist", 0)
 		end
 		if srcName == ctx.activeSlot then
-			ctx.setSlotXml(slots[srcName], ctx.saveEngineToXML())
+			ctx.setSlotXml(slots[srcName], ctx.saveEngineToXML(), slots[srcName].syncTag)
 		end
 		slots[dstName] = {
 			name = dstName,

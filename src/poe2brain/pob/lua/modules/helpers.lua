@@ -473,7 +473,7 @@ return function(ctx)
 			return slots[slotName]
 		end
 		local targetXml = getSlotXml(slots[slotName])
-		loadEngineFromXML(targetXml, slotName)
+		ctx.loadEngineFromXML(targetXml, slotName)
 		targetXml = nil
 		ctx.activeSlot = slotName
 		collectgarbage("collect")
