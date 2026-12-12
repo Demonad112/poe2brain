@@ -20,7 +20,11 @@ from poe2brain.pob.budget import (
 from poe2brain.pob.service import BuildService, _to_build_stats
 from poe2brain.trade.stat_matcher import validate_trade_budget
 from poe2brain.trade.trade2_client import TRADE2_MAX_FETCH_BATCH, Trade2Client
-from poe2brain.trade.upgrade_queries import search_upgrade_listings, targeted_upgrade_queries
+from poe2brain.trade.upgrade_queries import (
+    compare_unfinished_upgrades,
+    search_upgrade_listings,
+    targeted_upgrade_queries,
+)
 
 CN_PLAN_HINT = (
     f"请在国服市集 {CN_MARKET_URL} 获取装备与崇高价格，"
@@ -149,6 +153,7 @@ def discover_budget_offers(
     budgets: Sequence[float],
     objective: BudgetObjective,
     league: str,
+    include_unfinished: bool = False,
 ) -> tuple[list[BudgetOffer], dict[str, Any]]:
     slots = list(dict.fromkeys(equip_slots))
     if not 1 <= len(slots) <= MAX_BUDGET_SLOTS:
@@ -185,9 +190,10 @@ def discover_budget_offers(
         requirements = query["query"]["filters"].setdefault("req_filters", {"filters": {}})
         requirements["filters"]["lvl"] = {"max": level}
         floors = svc.slot_resistance_floors(equip_slot, build_slot=slot) if len(slots) == 1 else {}
+        queries = [("broad", query), *targeted_upgrade_queries(weights, resistance_floors=floors)]
         pages, url_by_id, listings, fetched = search_upgrade_listings(
             trade,
-            [("broad", query), *targeted_upgrade_queries(weights, resistance_floors=floors)],
+            queries,
             league=league,
             securable_only=True,
             both_price_ends=True,
@@ -242,6 +248,17 @@ def discover_budget_offers(
                 "eligible_buyouts": len(eligible),
             }
         )
+        if include_unfinished:
+            searches[-1]["unfinished"] = compare_unfinished_upgrades(
+                trade,
+                queries[-1],
+                pages[-1][2].trade_url,
+                [row for row in eligible if row.listing_id in pages[-1][2].result],
+                league=league,
+                securable_only=True,
+                max_price=max_price,
+                level=level,
+            )
     pruned = _over_combination_limit(groups, Fraction(str(max_price)))
     if pruned:
         groups = _shortlist(svc, slot, groups, budgets, objective)

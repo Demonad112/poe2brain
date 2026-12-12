@@ -382,6 +382,8 @@ def execute_regex(
     avoid_hazards: bool = False,
     archetypes: Sequence[str] | str | None = None,
     slot: str | None = None,
+    from_build: bool = False,
+    equip_slot: str | None = None,
     include_dangerous: bool = False,
     max_chars: int = POE2_STASH_REGEX_MAX_CHARS,
     round_down_10: bool = False,
@@ -390,10 +392,24 @@ def execute_regex(
 ) -> dict[str, Any]:
     build_payload: dict[str, Any] | None = None
     clean_slot = slot.strip() if (slot and slot.strip()) else None
+    if from_build:
+        clean_slot = clean_slot or "main"
     if clean_slot:
         svc = common.get_build_service()
         common.ensure_pob_slot_loaded(svc, slot=clean_slot, require_existing=True)
         insp = svc.inspect_build(slot=clean_slot)
+        if from_build:
+            from poe2brain.knowledge.regex.vendor import build_vendor_regex
+
+            return build_vendor_regex(
+                svc,
+                insp,
+                common.get_knowledge_service().db,
+                slot=clean_slot,
+                equip_slot=equip_slot,
+                max_chars=max_chars,
+                test_items=[test_items] if isinstance(test_items, str) else test_items,
+            )
         build_payload = {
             **(insp.get("raw_pob_stats") or {}),
             **insp["stats"].model_dump(mode="json"),
@@ -559,6 +575,8 @@ def poe2_regex(
         Field(description="Hazard archetypes: es_ci|mana_heavy|leech|crit|evasion."),
     ] = None,
     slot: str | None = None,
+    from_build: bool = False,
+    equip_slot: str | None = None,
     include_dangerous: bool = False,
     max_chars: int = POE2_STASH_REGEX_MAX_CHARS,
     round_down_10: bool = False,
@@ -568,7 +586,7 @@ def poe2_regex(
     ] = None,
     list_presets: bool = False,
 ) -> dict[str, Any]:
-    """Build verified PoE2 stash/vendor/item/map/tablet/relic/jewel/gem search regexes (<=250c)."""
+    """Compile stash regexes or use from_build for a 50-char PoB2 vendor search."""
     return common._safe_tool_call(
         lambda: execute_regex(
             domain=domain,
@@ -611,6 +629,8 @@ def poe2_regex(
             avoid_hazards=avoid_hazards,
             archetypes=archetypes,
             slot=slot,
+            from_build=from_build,
+            equip_slot=equip_slot,
             include_dangerous=include_dangerous,
             max_chars=max_chars,
             round_down_10=round_down_10,

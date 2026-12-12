@@ -941,6 +941,18 @@ return function(ctx)
 		local slotName = ctx.normalizeSlotName(params, "slot")
 		local entry = ctx.ensureSlot(slotName, false)
 		local statsOut = extractStatsTable(nil, params and params.fields)
+		local output = ctx.build.calcsTab.mainEnv.player.output
+		statsOut.MissingChaosResist = output.MissingChaosResist
+		local actor = statsOut.EffectiveDPSSource == "minion" and output.Minion or output
+		local hit = actor.MainHand or actor
+		local highest = 0
+		for _, kind in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+			local average = hit[kind .. "HitAverage"]
+			if average and average > highest then
+				highest = average
+				statsOut.MainHitDamageType = kind
+			end
+		end
 		local out = {
 			slot = slotName,
 			rev = entry.rev,

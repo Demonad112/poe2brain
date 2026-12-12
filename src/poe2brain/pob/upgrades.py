@@ -202,6 +202,7 @@ class LiveSlotUpgradeReport(Poe2Model):
     total_market_matches: int = 0
     slot_weights: SlotStatWeights
     candidates: list[LiveUpgradeCandidate] = Field(default_factory=list)
+    unfinished: dict[str, Any] | None = Field(default=None, exclude_if=lambda value: value is None)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -1386,10 +1387,12 @@ def find_live_slot_upgrades(
     candidate_limit: int = 10,
     sort_by_value: bool = False,
     normalize_craft_topoff: bool = True,
+    include_unfinished: bool = False,
     pob_lock: Any | None = None,
 ) -> LiveSlotUpgradeReport:
     from poe2brain.trade.trade2_client import TRADE2_MAX_FETCH_BATCH
     from poe2brain.trade.upgrade_queries import (
+        compare_unfinished_upgrades,
         search_upgrade_listings,
         targeted_upgrade_queries,
     )
@@ -1465,6 +1468,14 @@ def find_live_slot_upgrades(
             constrained.append((strategy, body))
         queries = constrained
 
+    if include_unfinished and stat_filters and required_stats:
+        from copy import deepcopy
+
+        targets = deepcopy(payload)
+        targets["query"]["stats"] = required_stats
+        targets["sort"] = {"price": "asc"}
+        queries.append(("requested_affixes", targets))
+
     pages, url_by_id, fetched, _ = search_upgrade_listings(
         service._trade_client,
         queries,
@@ -1482,6 +1493,18 @@ def find_live_slot_upgrades(
         and (max_price_exalted is None or item.price_exalted <= max_price_exalted)
         and (item.required_level is None or item.required_level <= level)
     ]
+    unfinished = None
+    if include_unfinished:
+        unfinished = compare_unfinished_upgrades(
+            service._trade_client,
+            queries[-1],
+            pages[-1][2].trade_url,
+            [row for row in listings if row.listing_id in pages[-1][2].result],
+            league=league,
+            securable_only=securable_only,
+            max_price=max_price_exalted,
+            level=level,
+        )
     if not listings:
         return LiveSlotUpgradeReport(
             league=league,
@@ -1496,6 +1519,7 @@ def find_live_slot_upgrades(
             total_market_matches=market.total,
             slot_weights=slot_weights,
             candidates=[],
+            unfinished=unfinished,
             warnings=report_warnings,
         )
 
@@ -1653,6 +1677,7 @@ def find_live_slot_upgrades(
         total_market_matches=market.total,
         slot_weights=slot_weights,
         candidates=ranked_candidates,
+        unfinished=unfinished,
         warnings=report_warnings,
     )
 
