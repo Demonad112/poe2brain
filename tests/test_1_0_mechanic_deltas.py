@@ -188,7 +188,7 @@ def test_layer1_mechanics_facts_json_and_sqlite_have_official_1_0_deltas(tmp_pat
             "4s",
         ),
     }
-    assert len(raw_facts) == 100
+    assert len(raw_facts) == 116
     assert all(c.get("pob2_calc_status") != "stale_until_pob2_1_0" for c in raw_facts)
     for slug, terms in unpacked.items():
         card = by_slug[slug]
