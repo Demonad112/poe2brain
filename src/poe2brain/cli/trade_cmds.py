@@ -618,6 +618,31 @@ def trade_check_cmd(
     _run_cli(json_output, _compute, _render)
 
 
+def _render_unfinished(report: dict[str, Any]) -> None:
+    best = report["complete_min_exalted"]
+    comparison = f"{best:g} Ex" if best is not None else "no complete offer sampled"
+    console.print(f"  Complete ({report['strategy']}) — {comparison}")
+    if report["reason"]:
+        console.print(f"  {report['reason']}")
+    for row in report["comparisons"]:
+        cost = row["expected_finish_exalted"]
+        estimate = (
+            row["reason"]
+            if cost is None
+            else (
+                f"{row['listing_exalted']:g} + {cost:.2f} = {row['expected_total_exalted']:.2f} Ex "
+                f"({row['options'][0]['lever']}, {row['options'][0]['hit_probability']:.2%} hit)"
+            )
+        )
+        console.print(
+            f"  {row['listing_id']} {row['base_type']} | open {row['open_side']} "
+            f"for {row['missing_stat']} | {estimate}",
+            markup=False,
+        )
+        console.print(f"    {row['trade_url']}", markup=False)
+    console.print(f"  {report['cost_basis']}")
+
+
 @trade_app.command("upgrades")
 def trade_upgrades_cmd(
     equip_slot: Annotated[
@@ -663,6 +688,9 @@ def trade_upgrades_cmd(
             "--no-pob", help="Skip headless PoB2 ranking and return raw trade2 candidates."
         ),
     ] = False,
+    include_unfinished: Annotated[
+        bool, typer.Option("--include-unfinished", help="Compare open affixes plus crafting cost.")
+    ] = False,
     normalize_topoff: Annotated[
         bool,
         typer.Option(
@@ -690,11 +718,14 @@ def trade_upgrades_cmd(
             stat_filters=stat,
             no_pob=no_pob,
             normalize_craft_topoff=normalize_topoff,
+            include_unfinished=include_unfinished,
             limit=limit,
             league=league,
         )
 
     def _render(data: dict[str, Any]) -> None:
+        if data.get("unfinished"):
+            _render_unfinished(data["unfinished"])
         if "candidates" in data:
             max_ex = data.get("max_price_exalted")
             tot_m = data["total_market_matches"]
@@ -749,6 +780,9 @@ def trade_plan_cmd(
         typer.Option("--equip-slot", help="Live trade slot. Repeat for up to ten."),
     ] = None,
     slot: Annotated[str, typer.Option("--slot", help="Saved PoB2 build slot.")] = "main",
+    include_unfinished: Annotated[
+        bool, typer.Option("--include-unfinished", help="Compare open affixes plus crafting cost.")
+    ] = False,
     objective: Annotated[
         BudgetObjective, typer.Option("--objective", help="Maximize effective DPS or EHP.")
     ] = "dps",
@@ -767,6 +801,7 @@ def trade_plan_cmd(
             slot=slot,
             offers=supplied,
             equip_slots=equip_slot,
+            include_unfinished=include_unfinished,
             budgets=budget,
             objective=objective,
             league=league,
@@ -784,6 +819,8 @@ def trade_plan_cmd(
                     f"  {search['slot']}  {search['offers_sampled']} sampled from {count} matches",
                     markup=False,
                 )
+                if search.get("unfinished"):
+                    _render_unfinished(search["unfinished"])
         else:
             console.print(f"{data['offers_received']} supplied offers")
         for plan in data["plans"]:

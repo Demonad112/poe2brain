@@ -107,7 +107,7 @@ def execute_meta_ladder(*args: Any, **kwargs: Any) -> dict[str, Any]:
 def execute_regex(*args: Any, **kwargs: Any) -> dict[str, Any]:
     import sys
 
-    if "poe2brain.mcp_server" in sys.modules or kwargs.get("slot"):
+    if "poe2brain.mcp_server" in sys.modules or kwargs.get("slot") or kwargs.get("from_build"):
         return dict(_mcp().execute_regex(*args, **kwargs))
     from poe2brain.knowledge.regex.builder import build_poe2_regex
     from poe2brain.models.common import coerce_str_list
@@ -132,6 +132,8 @@ def execute_regex(*args: Any, **kwargs: Any) -> dict[str, Any]:
     elif test_items:
         kw["test_items"] = [str(x).strip() for x in test_items if str(x).strip()] or None
     kw.pop("slot", None)
+    kw.pop("from_build", None)
+    kw.pop("equip_slot", None)
     kw["db"] = get_knowledge_service().db
     return dict(build_poe2_regex(**kw).model_dump(mode="json", exclude_none=True))
 
@@ -1117,8 +1119,14 @@ def wiki_regex_cmd(
     slot: Annotated[
         str | None,
         typer.Option(
-            "--slot", help="Optional loaded PoB2 slot for opt-in Waystone hazard detection."
+            "--slot", help="Loaded PoB2 slot for vendor needs or Waystone hazards."
         ),
+    ] = None,
+    from_build: Annotated[
+        bool, typer.Option("--from-build", help="Rank vendor mods for the loaded build (50 chars).")
+    ] = False,
+    equip_slot: Annotated[
+        str | None, typer.Option("--equip-slot", help="Limit build shopping to e.g. Boots.")
     ] = None,
     include_dangerous: Annotated[
         bool,
@@ -1200,6 +1208,8 @@ def wiki_regex_cmd(
             archetypes=archetype,
             slot=slot,
             include_dangerous=include_dangerous,
+            from_build=from_build,
+            equip_slot=equip_slot,
             max_chars=max_chars,
             round_down_10=round_down_10,
             test_items=tests or None,
@@ -1224,6 +1234,9 @@ def wiki_regex_cmd(
             f"{data['char_length']}/{data['max_chars']} chars)"
         )
         console.print(f"  [bold green]{data['regex']}[/bold green]")
+        for status in ("included", "excluded"):
+            for entry in data.get(status, []):
+                console.print(f"  {status} {entry['label']} — {entry['reason']}", markup=False)
         for cl in data.get("clauses") or []:
             rng = f" [{cl['resolved_range']}]" if cl.get("resolved_range") else ""
             console.print(f"  • [{cl['kind']}] {cl['label']}{rng} -> [dim]{cl['formatted']}[/dim]")

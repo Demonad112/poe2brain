@@ -34,6 +34,7 @@ def execute_find_upgrades(
     stat_filters: list[str] | None = None,
     no_pob: bool = False,
     normalize_craft_topoff: bool = True,
+    include_unfinished: bool = False,
     limit: int = 10,
     league: str = DEFAULT_LEAGUE,
 ) -> dict[str, Any]:
@@ -60,20 +61,47 @@ def execute_find_upgrades(
             securable_only=securable_only,
             candidate_limit=limit,
             normalize_craft_topoff=normalize_craft_topoff,
+            include_unfinished=include_unfinished,
         )
         return report.model_dump(mode="json")
 
+    target = None
+    if include_unfinished:
+        from poe2brain.trade.stat_matcher import build_natural_trade_query
+
+        if not stat_filters:
+            raise ValueError("Supply target stats or load a PoB2 build for unfinished upgrades.")
+        target = build_natural_trade_query(
+            category=equip_slot,
+            stat_constraints=stat_filters,
+            max_price_exalted=max_exalted,
+            min_spirit_prop=min_spirit or None,
+            status="securable" if securable_only else "available",
+        )
     advisor = common.get_trade_advisor()
     pc_res = advisor.find_trade_candidates(
         league=league,
         slot_or_category=equip_slot,
-        stat_filters_or_weights=stat_filters or None,
+        stat_filters_or_weights=target or stat_filters or None,
         max_price_exalted=max_exalted,
         min_spirit=min_spirit if min_spirit > 0 else None,
         securable_only=securable_only,
         limit=limit,
     )
     out = pc_res.model_dump(mode="json")
+    if target is not None:
+        from poe2brain.trade.upgrade_queries import compare_unfinished_upgrades
+
+        out["unfinished"] = compare_unfinished_upgrades(
+            common.get_trade2_client(),
+            ("requested_affixes", target),
+            pc_res.trade_url,
+            pc_res.listings,
+            league=league,
+            securable_only=securable_only,
+            max_price=max_exalted,
+            level=None,
+        )
     out["mode"] = "trade_only"
     out["equipment_slot"] = equip_slot
     return out
@@ -112,6 +140,7 @@ def execute_plan_upgrades(
     equip_slots: list[str] | None = None,
     slot: str = "main",
     objective: BudgetObjective = "dps",
+    include_unfinished: bool = False,
     league: str = DEFAULT_LEAGUE,
 ) -> dict[str, Any]:
     from poe2brain.pob.budget import plan_budget_upgrades
@@ -122,6 +151,8 @@ def execute_plan_upgrades(
         if not equip_slots:
             raise ValueError("Supply an offers array or equipment slots for a live search.")
         require_international("Live budget upgrade listings", CN_PLAN_HINT)
+    elif include_unfinished:
+        raise ValueError("Unfinished comparisons require live equipment slots.")
     elif equip_slots:
         raise ValueError("Choose one candidate source: offers or equip_slots.")
     svc = common.get_build_service()
@@ -132,6 +163,7 @@ def execute_plan_upgrades(
             common.get_trade2_client(),
             slot=slot,
             equip_slots=equip_slots or [],
+            include_unfinished=include_unfinished,
             budgets=ex_budgets,
             objective=objective,
             league=league,
@@ -490,10 +522,11 @@ def poe2_find_upgrades(
     limit: int = 10,
     no_pob: bool = False,
     normalize_craft_topoff: bool = True,
+    include_unfinished: bool = False,
     stat_filters: list[str] | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Find live trade2 slot upgrades and rank via headless PoB2 GetMiscCalculator()."""
+    """Rank PoB2 upgrades. include_unfinished compares asks plus expected craft costs."""
     return common._safe_tool_call(
         lambda: execute_find_upgrades(
             equip_slot=equip_slot,
@@ -506,6 +539,7 @@ def poe2_find_upgrades(
             stat_filters=stat_filters,
             no_pob=no_pob,
             normalize_craft_topoff=normalize_craft_topoff,
+            include_unfinished=include_unfinished,
             limit=limit,
             league=league,
         ),
@@ -520,15 +554,17 @@ def poe2_plan_upgrades(
     equip_slots: list[str] | None = None,
     slot: str = "main",
     objective: BudgetObjective = "dps",
+    include_unfinished: bool = False,
     league: str = DEFAULT_LEAGUE,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Plan gear in PoB2 per Exalted budget using supplied offers or live international buyouts."""
+    """Plan PoB2 gear per budget. include_unfinished compares live open-affix costs."""
     return common._safe_tool_call(
         lambda: execute_plan_upgrades(
             budgets=budgets,
             offers=offers,
             equip_slots=equip_slots,
+            include_unfinished=include_unfinished,
             slot=slot,
             objective=objective,
             league=league,

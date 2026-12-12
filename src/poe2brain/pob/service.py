@@ -1148,6 +1148,7 @@ class BuildService:
         candidate_limit: int = 10,
         sort_by_value: bool = False,
         normalize_craft_topoff: bool = True,
+        include_unfinished: bool = False,
         pob_lock: Any | None = None,
     ) -> LiveSlotUpgradeReport:
         prev_flag = self._in_live_slot_upgrades
@@ -1167,6 +1168,7 @@ class BuildService:
                 candidate_limit=candidate_limit,
                 sort_by_value=sort_by_value,
                 normalize_craft_topoff=normalize_craft_topoff,
+                include_unfinished=include_unfinished,
                 pob_lock=pob_lock,
             )
         finally:
