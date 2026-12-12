@@ -899,8 +899,96 @@ def pob_calc_breakdown_cmd(
     _run_cli(json_output, _compute, _render, lang=lang)
 
 
+def _render_optimization(data: dict[str, Any]) -> None:
+    stat = data["objective"]
+    console.print(f"{stat} | {data['evaluations']}/{data['max_evals']} PoB evaluations")
+    if "reason" in data:
+        console.print(data["reason"])
+        return
+    for key in ("greedy", "improved"):
+        if key in data:
+            plan = data[key]
+            console.print(
+                f"{key} {plan['net_gain']:+,.2f} | refund {plan['removed']} | "
+                f"add {plan['added']} | {plan['respec_gold']:,} Gold | "
+                f"unmet {plan['unmet_constraints']}",
+                markup=False,
+            )
+    if "best" in data:
+        best = data["best"]
+        if best:
+            console.print(" + ".join(best["links"]), markup=False)
+            console.print(
+                f"{stat} {best['after'][stat]:,.2f} ({best['net_gain']:+,.2f}) "
+                f"| Mana {best['after']['ManaCost']} | Requirement changes "
+                f"{[best['delta'][k] for k in ('ReqStr', 'ReqDex', 'ReqInt')]}",
+                markup=False,
+            )
+        else:
+            console.print("No feasible links found")
+    if "changes" in data:
+        for step in data["changes"]:
+            console.print(
+                f"{step['stage']} {step['delta'][stat]:+,.2f} {step['change']}", markup=False
+            )
+        console.print(f"Net gain {data['net_gain']:+,.2f}")
+    if data.get("unmet_constraints"):
+        console.print(f"Unmet {data['unmet_constraints']}", markup=False)
+
+
+@pob_app.command("respec")
+def pob_respec_cmd(
+    slot: str = "main",
+    points: Annotated[int, typer.Option(help="Total refunds plus additions.")] = 4,
+    stat: Annotated[str, typer.Option(help="CombinedDPS or TotalEHP.")] = "CombinedDPS",
+    cap_resists: Annotated[
+        bool, typer.Option("--cap-resists", help="Cap elemental resists.")
+    ] = False,
+    min_life: int | None = None,
+    max_evals: int = 25,
+    json_output: JsonOpt = False,
+) -> None:
+    """Preview connected passive changes while meeting attribute requirements."""
+    from poe2brain.mcp.pob_tools import execute_pob_tree as run_tree
+
+    _run_cli(
+        json_output,
+        lambda: run_tree(
+            mode="respec",
+            slot=slot,
+            points=points,
+            stat=stat,
+            cap_resists=cap_resists,
+            min_life=min_life,
+            max_evals=max_evals,
+        ),
+        _render_optimization,
+    )
+
+
+@pob_app.command("optimize")
+def pob_optimize_cmd(
+    slot: str = "main",
+    goal: Annotated[str, typer.Option(help="dps or ehp.")] = "dps",
+    points: Annotated[int, typer.Option(help="Total refunds plus additions.")] = 4,
+    max_evals: int = 64,
+    json_output: JsonOpt = False,
+) -> None:
+    """Preview combined passives, supports, runes and gem levels under fixed config."""
+    from poe2brain.mcp.pob_tools import execute_pob_what_if as run_what_if
+
+    _run_cli(
+        json_output,
+        lambda: run_what_if(slot=slot, optimize_goal=goal, points=points, max_evals=max_evals),
+        _render_optimization,
+    )
+
+
 @pob_app.command("supports")
 def pob_supports_cmd(
+    optimize: Annotated[bool, typer.Option("--optimize", help="Search main skill links.")] = False,
+    sockets: Annotated[int, typer.Option(help="Available support sockets for --optimize.")] = 5,
+    max_evals: int = 48,
     slot: Annotated[str, typer.Option("--slot", help="Named PoB2 build slot.")] = "main",
     group_index: Annotated[
         int | None,
@@ -958,7 +1046,7 @@ def pob_supports_cmd(
     """Rank compatible PoE2 Support Gems (Tier I-III + Lineage) with Mana/Spirit checks."""
 
     def _compute() -> dict[str, Any]:
-        return execute_pob_supports(
+        options = dict(
             slot=slot,
             group_index=group_index,
             replace_gem_slot=replace_gem_slot,
@@ -971,8 +1059,15 @@ def pob_supports_cmd(
             check_support=check_support,
             top_n=top,
         )
+        if optimize:
+            from poe2brain.mcp.pob_tools import execute_pob_supports as run_supports
+
+            return run_supports(**options, optimize=True, sockets=sockets, max_evals=max_evals)
+        return execute_pob_supports(**options)
 
     def _render(data: dict[str, Any]) -> None:
+        if optimize:
+            return _render_optimization(data)
         for w in data.get("warnings", []):
             console.print(f"[yellow]Warning:[/yellow] {w}")
         if check := data.get("support_check"):

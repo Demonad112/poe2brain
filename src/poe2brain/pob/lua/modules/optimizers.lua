@@ -989,6 +989,8 @@ return function(ctx)
 		return supportResult(gd.name, "compatible")
 	end
 
+	ctx.checkSocketRequirements = checkSocketRequirements
+
 	methods.list_valid_supports = function(params)
 		local slotName = ctx.normalizeSlotName(params, "slot")
 		ctx.ensureSlot(slotName, false)
@@ -1220,6 +1222,8 @@ return function(ctx)
 								maxCopiesPerChar = isLineage and 1 or dkjson.null,
 								lineageConflictSkill = conflictSkill or dkjson.null,
 								gemFamily = gemData.gemFamily or dkjson.null,
+								families = params.forOptimization and (ge.gemFamily or gemData.gemFamily),
+								description = params.forOptimization and ge.description,
 								reqStr = tonumber(gemData.reqStr) or 0,
 								reqDex = tonumber(gemData.reqDex) or 0,
 								reqInt = tonumber(gemData.reqInt) or 0,

@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **96 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **98 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (96 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (98 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -265,7 +265,9 @@ uv run poe2brain-mcp
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **96 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **98 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+
+The three optimization previews use a scratch copy of the loaded slot. `max_evals` (`--max-evals`) counts the baseline, candidate builds and verification. A point budget counts refunds plus additions. Attribute requirements always apply. Use `cap_resists` for PoB's elemental caps and `min_life` for a Life floor.
 
 For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-within 3 --json`. Pass a returned node ID to `--path-to` for its allocation order and point cost. The equivalent MCP parameters are `class_region`, `reachable_within` and `path_to`.
 
@@ -306,6 +308,9 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **PoB2** | `poe2_pob_fix_gaps` | `poe2 pob fix-gaps [--slot main] [--target-ele 75] [--target-chaos 60] [--attr-buffer 0] [--max-points 3] --json` | Solve resistance & attribute deficits via unselected quest rewards, overwriteable runes (PoB2-verified), 20% jewellery catalysts, and lowest-point passives. |
 | **PoB2** | `poe2_pob_spirit` | `poe2 pob spirit [--slot main] [--weapon-set 1\|2\|3] [--extra-spirit 0] [--include <csv>] [--exclude <csv>] [--candidates <csv>] [--objective balanced\|dps\|ehp] --json` | Audit Weapon Set 1/2/3 Spirit pools and optimize reservations. Uncalculated pools show `N/A` in text and `null` in JSON. |
 | **PoB2** | `poe2_pob_tree` | `poe2 pob tree [--mode rank-wheels\|prune\|weapon-set\|steiner\|search] [--targets <csv>] [--class-region <class>] [--reachable-within <steps>] [--path-to <name-or-id>] [--slot main] [--stat FullDPS\|TotalEHP] [--top 8] --json` | Search Voronoi class regions, find nearby unallocated passives or route to a node by ID or exact name. Rank wheels, prune leaves, solve Steiner routes or audit Weapon Sets 1–3. |
+| **PoB2** | `poe2_pob_tree(mode="respec", points=4, cap_resists=True, min_life=1500)` | `poe2 pob respec --points 4 --stat CombinedDPS --cap-resists --min-life 1500 --max-evals 25 --json` | Compare greedy and locally improved connected plans for CombinedDPS or TotalEHP. Check ordered refunds, additions, Gold and unmet constraints. |
+| **PoB2** | `poe2_pob_supports(optimize=True, sockets=3)` | `poe2 pob supports --optimize --sockets 3 --max-evals 48 --json` | Search main skill links up to the available support sockets (default 5). Compare DPS, mana cost and requirements. A null best result means no legal set was found. |
+| **PoB2** | `poe2_pob_what_if(optimize_goal="dps", points=4)` | `poe2 pob optimize --goal dps --points 4 --max-evals 64 --json` | Alternate passives, links, equipped runes and gem levels for dps or ehp. Review each step and the combined gain under fixed combat settings. |
 | **PoB2** | `poe2_pob_ablate` | `poe2 pob ablate [--slot main] [--kind all\|node\|gem\|item\|affix\|config] [--equip-slot <slot>] [--top 12] [--pairs <K>] --json` | Non-destructively ablate support gems, gear, individual item affixes, notables (with orphaned path counts), and config toggles, with optional `--pairs K` pairwise synergy analysis. |
 | **PoB2** | `poe2_pob_undo` | `poe2 pob undo [--slot main] --json` | Step backward through the 30-step per-slot PoB2 mutation history (`what-if --apply`, `fix-gaps --apply`, `spirit --apply`, `equip`). |
 | **PoB2** | `poe2_pob_redo` | `poe2 pob redo [--slot main] --json` | Replay the most recently undone mutation on a PoB2 slot and return the refreshed build summary. |

@@ -451,9 +451,30 @@ def execute_pob_supports(
     exclude_lineage_conflicts: bool = False,
     top_n: int = 15,
     check_support: str | None = None,
+    optimize: bool = False,
+    sockets: int = 5,
+    max_evals: int = 48,
 ) -> dict[str, Any]:
     svc = common.get_build_service()
     common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+    if optimize:
+        from poe2brain.pob.optimization import execute_optimization
+
+        if replace_gem_slot or replace_gem or best_swap or check_support or dewater:
+            raise ValueError("Use optimize separately from single-gem checks, swaps and dewater")
+        if group_index is not None:
+            skills = svc.bridge.call("get_build_summary", {"slot": slot})["skills"]
+            if group_index != skills["mainSocketGroup"]:
+                raise ValueError("Support optimization uses the main skill group")
+        return execute_optimization(
+            svc,
+            slot=slot,
+            mode="supports",
+            sockets=sockets,
+            max_evals=max_evals,
+            max_tier=max_tier,
+            include_lineage=include_lineage,
+        )
     report = svc.rank_support_gems(
         slot=slot,
         group_index=group_index,
@@ -510,10 +531,13 @@ def execute_pob_what_if(
     apply: bool = False,
     solve_for: str | None = None,
     target: str | None = None,
+    optimize_goal: Literal["dps", "ehp"] | None = None,
+    points: int = 4,
+    max_evals: int = 64,
 ) -> dict[str, Any]:
     svc = common.get_build_service()
     common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
-    if solve_for is not None or target is not None:
+    if optimize_goal is not None or solve_for is not None or target is not None:
         from poe2brain.pob.what_if import execute_solve_for
 
         if (
@@ -533,7 +557,15 @@ def execute_pob_what_if(
             or include_scenario_matrix
             or apply
         ):
-            raise ValueError("Use solve_for and target separately from build edits or scenarios")
+            raise ValueError("Use solve_for or optimize_goal separately from edits or scenarios")
+        if optimize_goal is not None:
+            from poe2brain.pob.optimization import execute_optimization
+
+            if solve_for is not None or target is not None:
+                raise ValueError("Use optimize_goal separately from solve_for and target")
+            return execute_optimization(
+                svc, slot=slot, mode="joint", goal=optimize_goal, points=points, max_evals=max_evals
+            )
         return execute_solve_for(svc, slot=slot, solve_for=solve_for, target=target)
     if borrow_from_slot:
         common.ensure_pob_slot_loaded(svc, slot=borrow_from_slot, require_existing=True)
@@ -612,10 +644,16 @@ def poe2_pob_supports(
     top_n: int = 15,
     lang: BuildLanguage | None = None,
     check_support: str | None = None,
+    optimize: bool = False,
+    sockets: int = 5,
+    max_evals: int = 48,
 ) -> dict[str, Any]:
-    """Rank supports with Mana/Spirit checks. Diagnose a support by exact name or ID."""
+    """Rank or diagnose supports. Use optimize=true for legal main skill link sets."""
     return common._safe_tool_call(
         lambda: execute_pob_supports(
+            optimize=optimize,
+            sockets=sockets,
+            max_evals=max_evals,
             slot=slot,
             group_index=group_index,
             replace_gem_slot=replace_gem_slot,
@@ -672,12 +710,16 @@ def poe2_pob_what_if(
     solve_for: str | None = None,
     target: str | None = None,
     gem_edits: list[GemEdit] | None = None,
+    optimize_goal: Literal["dps", "ehp"] | None = None,
+    points: int = 4,
+    max_evals: int = 64,
 ) -> dict[str, Any]:
-    """Preview ordered gem edits and build changes. Set apply=true to save.
-    Or solve_for '+# to maximum Life', target 'Life=2000'. Use #*2 for 1:2.
-    """
+    """Preview edits, solve_for a stat target or preview a joint optimize_goal."""
     return common._safe_tool_call(
         lambda: execute_pob_what_if(
+            optimize_goal=optimize_goal,
+            points=points,
+            max_evals=max_evals,
             slot=slot,
             equip_items=equip_items,
             edit_slot=edit_slot,
@@ -980,11 +1022,14 @@ def poe2_pob_spirit(
     )
 
 
+TreeMode = Literal["rank-wheels", "prune", "weapon-set", "steiner", "search", "respec"]
+
+
 def execute_pob_tree(
     *,
-    mode: Literal["rank-wheels", "prune", "weapon-set", "steiner", "search"] = "rank-wheels",
+    mode: TreeMode = "rank-wheels",
     slot: str = "main",
-    stat: str = "FullDPS",
+    stat: str | None = None,
     max_path_dist: int = 10,
     top_n: int = 8,
     max_evals: int = 25,
@@ -992,11 +1037,29 @@ def execute_pob_tree(
     class_region: str | None = None,
     reachable_within: int | None = None,
     path_to: str | int | None = None,
+    points: int = 4,
+    min_life: int | None = None,
+    cap_resists: bool = False,
 ) -> dict[str, Any]:
     from poe2brain.pob.tree_ops import run_tree_tool
 
     svc = common.get_build_service()
     common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+    if mode == "respec":
+        from poe2brain.pob.optimization import execute_optimization
+
+        if stat not in (None, "CombinedDPS", "TotalEHP"):
+            raise ValueError("Use CombinedDPS or TotalEHP for respec")
+        return execute_optimization(
+            svc,
+            slot=slot,
+            mode=mode,
+            points=points,
+            goal="ehp" if stat == "TotalEHP" else "dps",
+            max_evals=max_evals,
+            min_life=min_life,
+            cap_resists=cap_resists,
+        )
     if mode == "search" or any(x is not None for x in (class_region, reachable_within, path_to)):
         return svc._search_tree_nodes(
             slot=slot,
@@ -1009,7 +1072,7 @@ def execute_pob_tree(
         svc,
         mode=mode,
         slot=slot,
-        stat=stat,
+        stat=stat or "FullDPS",
         max_path_dist=max_path_dist,
         top_n=top_n,
         max_evals=max_evals,
@@ -1019,9 +1082,9 @@ def execute_pob_tree(
 
 @common._mcp_tool
 def poe2_pob_tree(
-    mode: Literal["rank-wheels", "prune", "weapon-set", "steiner", "search"] = "rank-wheels",
+    mode: TreeMode = "rank-wheels",
     slot: str = "main",
-    stat: str = "FullDPS",
+    stat: str | None = None,
     max_path_dist: int = 10,
     top_n: int = 8,
     max_evals: int = 25,
@@ -1030,13 +1093,17 @@ def poe2_pob_tree(
     class_region: str | None = None,
     reachable_within: int | None = None,
     path_to: str | int | None = None,
+    points: int = 4,
+    min_life: int | None = None,
+    cap_resists: bool = False,
 ) -> dict[str, Any]:
-    """Rank wheels, prune leaves, solve Steiner paths, analyze weapon sets or search passives.
-    Use path_to with a node ID or name for order and cost.
-    """
+    """Search, rank, prune or route passives. Use respec with CombinedDPS or TotalEHP."""
     return common._safe_tool_call(
         lambda: execute_pob_tree(
             mode=mode,
+            points=points,
+            min_life=min_life,
+            cap_resists=cap_resists,
             slot=slot,
             stat=stat,
             max_path_dist=max_path_dist,
