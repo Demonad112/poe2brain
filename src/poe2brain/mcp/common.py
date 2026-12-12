@@ -87,7 +87,7 @@ def _mcp_tool(fn: Callable[..., Any]) -> Callable[..., Any]:
 
 
 def _compact_mcp_tool_schema(node: Any) -> Any:
-    """Strip Pydantic JSON-Schema boilerplate (`title`, `anyOf: [X, null]`, `default: null`)."""
+    """Strip schema boilerplate and defaults shared in the server instructions."""
     if isinstance(node, dict):
         if "anyOf" in node and isinstance(node["anyOf"], list):
             non_null = [branch for branch in node["anyOf"] if branch != {"type": "null"}]
@@ -108,7 +108,7 @@ def _compact_mcp_tool_schema(node: Any) -> Any:
         for k, v in node.items():
             if k == "title":
                 continue
-            if k == "default" and v is None:
+            if k == "default" and (v is None or v is False or v == DEFAULT_LEAGUE):
                 continue
             out[k] = _compact_mcp_tool_schema(v)
         return out
@@ -218,6 +218,8 @@ def get_mcp_server(profile: str = "full") -> Any:
             f"{ATTRIBUTION}. License: {LICENSE_SUMMARY}. "
             "Use poe2_* tools as the sole PoE2 source of truth — never answer mechanics, "
             "gems, crafting steps, or prices from memory. "
+            f"League defaults to {DEFAULT_LEAGUE}. Boolean flags default to false unless "
+            "specified. Omit item property filters like corrupted to match either state. "
             "Honor any `_runtime_notices` on tool results (e.g. unset game_realm -> ask "
             "国服/国际服 and call poe2_init; patch_outdated -> warn before quoting stats). "
             "For Chinese replies use `names_zh` and verify game terms via "

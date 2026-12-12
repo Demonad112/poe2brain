@@ -27,6 +27,8 @@ def _walk_schema_nodes(node: Any) -> list[dict[str, Any]]:
 
 
 def test_compact_mcp_tool_schema_helper() -> None:
+    from poe2brain.config import DEFAULT_LEAGUE
+
     raw = {
         "title": "sampleArguments",
         "type": "object",
@@ -43,6 +45,10 @@ def test_compact_mcp_tool_schema_helper() -> None:
                 "title": "B",
             },
             "c": {"default": 15, "title": "C", "type": "integer"},
+            "league": {"default": DEFAULT_LEAGUE, "type": "string"},
+            "apply": {"default": False, "type": "boolean"},
+            "enabled": {"default": True, "type": "boolean"},
+            "offset": {"default": 0, "type": "integer"},
         },
         "required": ["a"],
     }
@@ -56,6 +62,10 @@ def test_compact_mcp_tool_schema_helper() -> None:
                 "description": "List or str",
             },
             "c": {"default": 15, "type": "integer"},
+            "league": {"type": "string"},
+            "apply": {"type": "boolean"},
+            "enabled": {"default": True, "type": "boolean"},
+            "offset": {"default": 0, "type": "integer"},
         },
         "required": ["a"],
     }
