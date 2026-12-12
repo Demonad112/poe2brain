@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -150,62 +151,149 @@ def test_rate_limit_unknown_state_and_ban() -> None:
     assert delay.total_seconds() == pytest.approx(21, abs=0.1)
 
 
-def test_official_patch_feed_and_search(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    calls = []
-    listing = "/forum/view-forum/2212"
-    pages = {
-        listing: """
-            <tr><td><a href="/forum/view-thread/500">1.0.0b Hotfix 2</a>
-            <span class="post_date">Dec 12, 2026, 8:01:20 PM</span></td></tr>
-            <tr><td><a href="/forum/view-thread/499">1.0.0a Patch Notes</a>
-            <time datetime="2026-12-11T09:12:44Z"></time></td></tr>
-            <tr><td><a href="/forum/view-thread/201">Read this first</a></td></tr>
-            <a href="/forum/view-forum/2212/page/2">Next</a>""",
-        f"{listing}/page/2": """
-            <tr><td><a href="/forum/view-thread/498">1.0.0 Patch Notes</a>
-            <span class="post_date">Dec 10, 2026</span></td></tr>
-            <tr><td><a href="/forum/view-thread/497">0.5.5 Hotfix</a>
-            <span class="post_date">Nov 20, 2026</span></td><td>Dec 12, 2026</td></tr>""",
-        "/forum/view-thread/500": """
-            <div class="content"><ul><li>Fixed <b>Freezing Trap</b> &amp; its tooltip.</li>
-            <li>Unrelated fix.</li></ul></div><div class="content">Freezing Trap reply</div>""",
-        "/forum/view-thread/499": """
-            <div class="content">Changed Frost Wall.</div>
-            <div class="content">Freezing Trap reply</div>""",
-        "/forum/view-thread/498": """
-            <div class="content"><div>Skills</div><br/>Added Freezing Trap.</div>""",
+@pytest.fixture
+def patch_api(monkeypatch: pytest.MonkeyPatch) -> tuple[dict, list]:
+    fixtures = Path(__file__).parent / "fixtures" / "patch_feed"
+    posts = {
+        post_id: json.loads((fixtures / f"post_{post_id}.json").read_text(encoding="utf-8"))
+        for post_id in (683, 2895)
     }
+    listing = json.loads((fixtures / "listing.json").read_text(encoding="utf-8"))
+    for post in listing["data"]:
+        if post["id"] in posts:
+            post.update(posts[post["id"]]["data"])
+    pages = {0: listing}
+    calls = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.host == "www.pathofexile.com"
-        calls.append(request.url.path)
-        return httpx.Response(200, text=pages[request.url.path])
+        assert request.method == "GET"
+        assert request.url.host == "pathofexile2.com"
+        path = "/internal-api/community/posts"
+        if request.url.path == path:
+            params = request.url.params
+            assert params["limit"] == "40"
+            assert params["sort"] == ""
+            assert params["tags[]"] == "patch-notes"
+            offset = int(params["offset"])
+            calls.append(("listing", offset))
+            return httpx.Response(200, json=pages[offset])
+        post_id = int(request.url.path.removeprefix(f"{path}/"))
+        calls.append(("post", post_id))
+        return httpx.Response(200, json=posts[post_id])
 
     transport = httpx.MockTransport(handler)
     monkeypatch.setattr(
         patch_feed, "Poe2HttpClient", lambda: http.Poe2HttpClient(sync_transport=transport)
     )
-    since = "2026-12-10"
-    feed = _cli("wiki", "patches", "--since", since)
-    assert [r["patch"] for r in feed["results"]] == ["1.0.0b", "1.0.0a", "1.0.0"]
-    assert calls == [listing, f"{listing}/page/2"]
-    search = _cli("wiki", "patches", "--since", since, "freezing trap")
-    assert search["count"] == 2
-    first, second = search["results"]
-    assert first["kind"] == "hotfix"
-    assert first["date"] == "2026-12-12"
-    assert first["url"] == "https://www.pathofexile.com/forum/view-thread/500"
-    assert first["changes"] == ["Fixed Freezing Trap & its tooltip."]
-    assert second["changes"] == ["Added Freezing Trap."]
-    assert second["date"] == since
+    return pages, calls
+
+
+def test_official_patch_feed_and_search(patch_api: tuple[dict, list], tmp_path: Path) -> None:
+    _, calls = patch_api
+    search = _cli("wiki", "patches", "Freezing Trap")
+    assert search["source"] == (
+        "https://pathofexile2.com/internal-api/community/posts"
+        "?limit=40&offset=0&sort=&tags[]=patch-notes"
+    )
+    assert search["count"] == 1
+    assert search["results"] == [
+        {
+            "patch": "1.0.0",
+            "kind": "patch",
+            "title": "Content Update 1.0.0 — Path of Exile 2: Full Release",
+            "url": "https://pathofexile2.com/community/post/683",
+            "date": "2026-12-08",
+            "changes": ["New Class: The Shadow > New Skill: Freezing Trap."],
+        }
+    ]
     assert (tmp_path / "patch_feed" / "notes.sqlite").is_file()
-    version = mcp_server.poe2_search_knowledge("1.0.0a", patch_feed=True, since=since)
-    assert version["count"] == 1
-    assert version["results"][0]["changes"] == ["Changed Frost Wall."]
-    assert len(calls) == 5
-    alias = mcp_server.poe2_search_knowledge("急冻陷阱", patch_feed=True, since=since)
+    alias = mcp_server.poe2_search_knowledge("急冻陷阱", patch_feed=True)
     assert alias["results"] == search["results"]
-    newer = mcp_server.poe2_search_knowledge("Freezing Trap", patch_feed=True, since="2026-12-11")
-    assert newer["results"] == [first]
+    nested = _cli("wiki", "patches", "High Velocity Rounds")
+    assert nested["results"][0]["changes"] == [
+        "Skill Changes > Crossbow Skill Changes > Their mana costs are now as follows: > "
+        "High Velocity Rounds: 7 Mana at gem level 1, 53 at gem level 20."
+    ]
+    assert calls == [("listing", 0)]
+
+
+def test_patch_hotfixes_since_and_version(patch_api: tuple[dict, list]) -> None:
+    pages, calls = patch_api
+    since = "2026-12-12"
+    # Same instant as Hotfix 2 in the listing, expressed west of UTC.
+    pages[0]["data"][2]["createTime"] = "2026-12-11T16:33:27-08:00"
+    feed = _cli("wiki", "patches", "--since", since)
+    assert [r["title"] for r in feed["results"]] == [f"1.0.0 Hotfix {n}" for n in (5, 4, 3, 2)]
+    assert all(r["kind"] == "hotfix" and r["date"] == since for r in feed["results"])
+    shroud = mcp_server.poe2_search_knowledge("Shroud", patch_feed=True, since=since)
+    assert shroud["count"] == 1
+    assert shroud["results"][0] == {
+        **feed["results"][1],
+        "patch": "1.0.0",
+        "url": "https://pathofexile2.com/community/post/2895",
+        "changes": [
+            "Shroud is temporarily not able to kill enemies with Hits, "
+            "and cannot inflict damaging ailments."
+        ],
+    }
+    version = mcp_server.poe2_search_knowledge("1.0.0", patch_feed=True)
+    assert version["count"] == 6
+    assert version["results"][1]["changes"] == [
+        "Reduced the damage Lumerius deals with a number of his abilities in phase 2.",
+        *shroud["results"][0]["changes"],
+    ]
     assert mcp_server.poe2_search_knowledge(patch_feed=True, since="2026-02-30")["error"]
-    assert len(calls) == 5
+    assert calls == [("listing", 0)]
+
+
+@pytest.mark.parametrize("empty_end", [False, True])
+def test_patch_pagination(patch_api: tuple[dict, list], empty_end: bool) -> None:
+    pages, calls = patch_api
+    data = pages[0]["data"]
+    total = 7 if empty_end else 6
+    for offset in range(0, total, 3):
+        rows = data[offset : offset + 3]
+        pages[offset] = {
+            "data": rows,
+            "meta": {
+                "pagination": {
+                    "count": len(rows),
+                    "total": total,
+                    "currentPage": offset // 3 + 1,
+                    "perPage": 3,
+                    "totalPages": 3 if empty_end else 2,
+                }
+            },
+        }
+    result = mcp_server.poe2_search_knowledge("Shroud", patch_feed=True, limit=1)
+    assert result["count"] == 1
+    assert result["results"][0]["title"] == "1.0.0 Hotfix 4"
+    assert _cli("wiki", "patches", "No matching entity")["results"] == []
+    assert calls == [("listing", offset) for offset in pages]
+
+
+def test_patch_cache_refresh(patch_api: tuple[dict, list], monkeypatch: pytest.MonkeyPatch) -> None:
+    pages, calls = patch_api
+    now = 1800000000
+    monkeypatch.setattr(
+        patch_feed, "get_cached_json", partial(http.get_cached_json, now_fn=lambda: now)
+    )
+    release, hotfix = pages[0]["data"][0], pages[0]["data"][4]
+    del release["content"]
+    document = hotfix.pop("content")
+    assert patch_feed.execute_patch_feed("Shroud")["count"] == 2
+    assert calls == [("listing", 0), ("post", 683), ("post", 2895)]
+    calls.clear()
+    now += 899
+    assert patch_feed.execute_patch_feed("Shroud")["count"] == 2
+    assert calls == []
+    now += 2
+    assert patch_feed.execute_patch_feed("Shroud")["count"] == 2
+    assert calls == [("listing", 0)]
+    # Remove the Shroud bullet from the detail response and publish a new revision.
+    hotfix["updateTime"] = "2026-12-12T09:00:00+00:00"
+    document["content"][1]["content"].pop()
+    now += 901
+    assert patch_feed.execute_patch_feed("Shroud")["count"] == 1
+    assert patch_feed.execute_patch_feed("Lumerius")["count"] == 2
+    assert calls == [("listing", 0), ("listing", 0), ("post", 2895)]
