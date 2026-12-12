@@ -208,6 +208,26 @@ def wiki_search_cmd(
     _run_cli(json_output, _compute, _render)
 
 
+@wiki_app.command("patches")
+def wiki_patches_cmd(
+    query: Annotated[str, typer.Argument(help="Entity name or patch version.")] = "",
+    since: Annotated[str | None, typer.Option("--since", help="From YYYY-MM-DD inclusive.")] = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """List official GGG patches and hotfixes or search for an entity's changes."""
+    from poe2brain.knowledge.patch_feed import execute_patch_feed
+
+    def _render(data: dict[str, Any]) -> None:
+        if not data["results"]:
+            typer.echo("No matching patch notes.")
+        for row in data["results"]:
+            typer.echo(f"{row['date'] or '—'}  {row['title']}  {row['url']}")
+            for line in row["changes"]:
+                typer.echo(f"  • {line}")
+
+    _run_cli(json_output, lambda: execute_patch_feed(query, since=since), _render)
+
+
 @wiki_app.command("mechanic")
 def wiki_mechanic_cmd(
     topic: Annotated[

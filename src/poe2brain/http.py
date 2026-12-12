@@ -16,6 +16,7 @@ import webbrowser
 from collections import deque
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode, urlparse
@@ -144,16 +145,18 @@ class RateLimitWindow:
     max_hits: int
     window_seconds: float
     ban_penalty_seconds: float
-    current_hits: int = 0
+    current_hits: int | None = None
     active_ban_seconds: float = 0.0
 
     @property
-    def remaining_hits(self) -> int:
+    def remaining_hits(self) -> int | None:
+        if self.current_hits is None:
+            return None
         return max(0, self.max_hits - self.current_hits)
 
     @property
     def is_exhausted(self) -> bool:
-        return self.current_hits >= self.max_hits or self.active_ban_seconds > 0
+        return self.remaining_hits == 0 or self.active_ban_seconds > 0
 
     def required_delay(
         self,
@@ -163,7 +166,7 @@ class RateLimitWindow:
     ) -> float:
         if self.active_ban_seconds > 0:
             return self.active_ban_seconds + safety_buffer
-        if self.current_hits >= self.max_hits:
+        if self.remaining_hits == 0:
             remaining_window = self.window_seconds
             if window_elapsed_seconds is not None:
                 remaining_window = max(0.0, self.window_seconds - window_elapsed_seconds)
@@ -217,7 +220,7 @@ def parse_rate_limit_headers(headers: Mapping[str, str]) -> list[RateLimitWindow
             elif win_s in state_by_window:
                 cur_hits, active_ban_s = state_by_window[win_s]
             else:
-                cur_hits, active_ban_s = 0, 0.0
+                cur_hits, active_ban_s = None, 0.0
             windows.append(
                 RateLimitWindow(
                     rule=rule,
@@ -275,6 +278,8 @@ def infer_ggg_bucket(url: str, headers: Mapping[str, str] | None = None) -> str:
 class _BucketState:
     windows: list[RateLimitWindow] = field(default_factory=list)
     blocked_until: float = 0.0
+    observed_at: float | None = None
+    observed_clock: float = 0.0
     timestamps: deque[float] = field(default_factory=deque)
 
 
@@ -367,7 +372,7 @@ class GGGRateLimiter:
             for win in windows:
                 if win.active_ban_seconds > 0:
                     delay = max(delay, win.active_ban_seconds + self.safety_buffer)
-                elif win.current_hits >= win.max_hits and win.max_hits > 0:
+                elif win.remaining_hits == 0 and win.max_hits > 0:
                     in_win = [t for t in state.timestamps if ts - t < win.window_seconds]
                     if len(in_win) >= win.max_hits:
                         elapsed = ts - in_win[-win.max_hits]
@@ -383,7 +388,33 @@ class GGGRateLimiter:
 
             if delay > 0:
                 state.blocked_until = max(state.blocked_until, ts + delay)
-            return delay
+            if self is not DEFAULT_GGG_RATE_LIMITER or (not windows and delay == 0):
+                return delay
+
+            # Save only quota data. URLs and request headers can contain private query text.
+            host = urlparse(url).hostname
+            key = f"{host}:{resolved_bucket}"
+            observed = time.time()
+            state.observed_at = observed
+            state.observed_clock = ts
+            data = {
+                "host": host,
+                "bucket": resolved_bucket,
+                "policy": infer_ggg_bucket(url, headers) if url else resolved_bucket,
+                "available": observed + self._pending_delay_locked(state, ts),
+                "windows": [
+                    {
+                        "rule": win.rule,
+                        "seconds": win.window_seconds,
+                        "limit": win.max_hits,
+                        "remaining": win.remaining_hits,
+                    }
+                    for win in windows
+                ],
+            }
+            path = _cache_file_path(key, get_http_cache_dir() / "rate_limits")
+        _write_cache_envelope(path, key, data, observed)
+        return delay
 
     def acquire_sync(self, bucket: str) -> float:
         total_slept = 0.0
@@ -409,8 +440,52 @@ class GGGRateLimiter:
         with self._sync_lock:
             return list(self._bucket(bucket).windows)
 
+    def inspect_limits(self) -> list[dict[str, Any]]:
+        """Merge the last GGG observations with requests made since the response."""
+        now = time.time()
+        rows = []
+        for path in sorted((get_http_cache_dir() / "rate_limits").glob("*.json")):
+            snapshot = _read_cache_envelope(path)
+            if snapshot is None:
+                continue
+            observed, data = snapshot
+            available = data.pop("available")
+            elapsed = now - observed
+            pending = []
+            with self._sync_lock:
+                state = self._buckets.get(data["bucket"])
+                if state and state.observed_at == observed:
+                    ts = self._clock()
+                    available = now + self._pending_delay_locked(state, ts)
+                    elapsed = ts - state.observed_clock
+                    pending = [ts - t for t in state.timestamps if t > state.observed_clock]
+            counts = []
+            for win in data["windows"]:
+                remaining = win["remaining"]
+                if elapsed >= win["seconds"]:
+                    remaining = win["limit"]
+                if remaining is not None:
+                    remaining = max(0, remaining - sum(age < win["seconds"] for age in pending))
+                win["remaining"] = remaining
+                counts.append(remaining)
+            remaining = min(counts) if counts and None not in counts else None
+            next_time = datetime.fromtimestamp(max(now, available), UTC)
+            rows.append(
+                {
+                    **data,
+                    "observed_at": datetime.fromtimestamp(observed, UTC).isoformat(),
+                    "remaining": 0 if available > now else remaining,
+                    "next_available_at": next_time.isoformat(),
+                }
+            )
+        return rows
+
 
 DEFAULT_GGG_RATE_LIMITER = GGGRateLimiter()
+
+
+def execute_rate_limits() -> dict[str, Any]:
+    return {"rate_limits": DEFAULT_GGG_RATE_LIMITER.inspect_limits()}
 
 
 def build_default_headers(extra: Mapping[str, str] | None = None) -> dict[str, str]:

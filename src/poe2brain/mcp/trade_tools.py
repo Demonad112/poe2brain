@@ -182,15 +182,28 @@ def execute_plan_upgrades(
     return {**report.model_dump(mode="json"), "offer_source": source}
 
 
+def execute_price_history(
+    query: str, *, league: str, days: int, category: str | None = None
+) -> dict[str, Any]:
+    require_text_for_socket_query(query)
+    return common.get_economy_service().get_price_history(
+        query, league=league, days=days, category=category
+    )
+
+
 @common._mcp_tool
 def poe2_currency_price(
     query: str,
     league: str = DEFAULT_LEAGUE,
     category: str | None = None,
+    history: bool = False,
+    days: int = 7,
 ) -> dict[str, Any]:
-    """Get live PoE2 CurrencyQuote in {exalted, chaos, divine} (Exalted=1.0) with trend & volume."""
+    """Get a live quote or hourly item/currency history by days (Exalted=1.0)."""
 
     def _run() -> dict[str, Any]:
+        if history:
+            return execute_price_history(query, league=league, days=days, category=category)
         require_text_for_socket_query(query)
         econ = common.get_economy_service()
         rates = econ.get_reference_rates(league)

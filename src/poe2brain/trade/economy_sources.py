@@ -444,8 +444,8 @@ class UniqueMarketQuote(CurrencyQuote):
 
 
 class PriceHistoryPoint(Poe2Model):
-    timestamp: str | int
-    price_exalted: float
+    timestamp: str | int | None
+    price_exalted: float | None
     quantity: float | None = None
 
 
@@ -737,12 +737,10 @@ def parse_scout_item_history(raw: Any) -> list[PriceHistoryPoint]:
     points: list[PriceHistoryPoint] = []
     for entry in rows:
         price = _positive_float(entry.get("Price"))
-        if price is None:
-            continue
         qty = entry.get("Quantity")
         points.append(
             PriceHistoryPoint(
-                timestamp=str(entry.get("Time", "")),
+                timestamp=entry.get("Time"),
                 price_exalted=price,
                 quantity=float(qty) if isinstance(qty, (int, float)) else None,
             )
