@@ -41,7 +41,7 @@ def execute_find_upgrades(
     svc = common.get_build_service()
     if build_source:
         svc.load_build(build_source, slot=slot)
-        common.save_pob_slot_snapshot(svc, slot)
+        common.save_pob_slot_snapshot(svc, slot, new_build=True)
 
     has_build = (not no_pob) and common.ensure_pob_slot_loaded(
         svc, slot=slot, require_existing=False

@@ -2,14 +2,13 @@
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
 from __future__ import annotations
 
-import hashlib
 import sys
 from pathlib import Path
 from typing import Any
 
-from poe2brain.config import get_pob_slot_snapshot_path
 from poe2brain.pob.arguments import coerce_str_list, normalize_pob_objective, parse_config_kv_pairs
 from poe2brain.pob.operations import PobOperations
+from poe2brain.pob.slot_state import _HYDRATED_SLOTS, ensure_pob_slot_loaded, save_pob_slot_snapshot
 
 
 def _mcp() -> Any:
@@ -19,7 +18,6 @@ def _mcp() -> Any:
 
 
 _CLI_LIGHT_SVC: Any = None
-_CLI_HYDRATED_SLOTS: dict[tuple[int, int, str], dict[str, str]] = {}
 
 
 def _close_cli_pob_service() -> None:
@@ -32,7 +30,7 @@ def _close_cli_pob_service() -> None:
             except (OSError, RuntimeError, ValueError):
                 pass
         _CLI_LIGHT_SVC = None
-    _CLI_HYDRATED_SLOTS.clear()
+    _HYDRATED_SLOTS.clear()
 
 
 class _LightPobService(PobOperations):
@@ -124,7 +122,7 @@ def _use_direct_cli_pob() -> bool:
     return "poe2brain.mcp_server" not in sys.modules
 
 
-def _default_get_build_service() -> Any:
+def get_build_service() -> Any:
     if not _use_direct_cli_pob():
         return _mcp().get_build_service()
     global _CLI_LIGHT_SVC
@@ -134,90 +132,6 @@ def _default_get_build_service() -> Any:
     if _CLI_LIGHT_SVC is None or _CLI_LIGHT_SVC.bridge is not bridge:
         _CLI_LIGHT_SVC = _LightPobService(bridge)
     return _CLI_LIGHT_SVC
-
-
-def _cli_slot_bucket(svc: Any) -> dict[str, str]:
-    from poe2brain.config import get_pob_slots_dir
-
-    key = (id(svc.bridge), getattr(svc.bridge, "state_epoch", 0), str(get_pob_slots_dir()))
-    if key not in _CLI_HYDRATED_SLOTS:
-        _CLI_HYDRATED_SLOTS.clear()
-    return _CLI_HYDRATED_SLOTS.setdefault(key, {})
-
-
-def _default_ensure_pob_slot_loaded(
-    svc: Any,
-    slot: str = "main",
-    *,
-    require_existing: bool = True,
-) -> bool:
-    if not _use_direct_cli_pob():
-        return bool(
-            _mcp().ensure_pob_slot_loaded(svc, slot=slot, require_existing=require_existing)
-        )
-    hydrated = _cli_slot_bucket(svc)
-    snap_path = get_pob_slot_snapshot_path(slot)
-    if snap_path.is_file():
-        xml_text = snap_path.read_text(encoding="utf-8")
-        tag = hashlib.sha256(xml_text.encode("utf-8")).hexdigest()
-        if getattr(svc.bridge, "socket_path", None) is not None:
-            state = svc.bridge.call("slot_sync_tag", {"slot": slot})
-            if state.get("exists") and state.get("syncTag") == tag:
-                hydrated[slot] = tag
-                return True
-        elif hydrated.get(slot) == tag:
-            return True
-        svc.bridge.call(
-            "load_build_xml", {"slot": slot, "xml": xml_text, "name": slot, "syncTag": tag}
-        )
-        hydrated[slot] = tag
-        return True
-    if require_existing:
-        raise ValueError(
-            f"No PoB2 build loaded in slot {slot!r}. "
-            f"Load one first via poe2_pob_load / 'poe2 pob load <code_url_or_file> --slot {slot}'."
-        )
-    return False
-
-
-get_build_service = _default_get_build_service
-ensure_pob_slot_loaded = _default_ensure_pob_slot_loaded
-
-
-def save_pob_slot_snapshot(svc: Any, slot: str = "main") -> Path:
-    if not _use_direct_cli_pob():
-        return _mcp().save_pob_slot_snapshot(svc, slot)
-    import os
-    import tempfile
-
-    xml_text = svc.export_build(slot=slot, fmt="xml")
-    tag = hashlib.sha256(xml_text.encode("utf-8")).hexdigest()
-    snap_path = get_pob_slot_snapshot_path(slot)
-    snap_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=snap_path.parent, prefix=".tmp_slot_", suffix=".xml")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(xml_text)
-        os.replace(tmp_name, snap_path)
-    except Exception:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
-    _cli_slot_bucket(svc)[slot] = tag
-    if getattr(svc.bridge, "socket_path", None) is not None:
-        svc.bridge.call("slot_sync_tag", {"slot": slot, "setTag": tag})
-    return snap_path
-
-
-def delete_pob_slot_snapshot(svc: Any, slot: str) -> None:
-    if not _use_direct_cli_pob():
-        _mcp().delete_pob_slot_snapshot(svc, slot)
-        return
-    snap_path = get_pob_slot_snapshot_path(slot)
-    if snap_path.is_file():
-        snap_path.unlink()
-    for bucket in _CLI_HYDRATED_SLOTS.values():
-        bucket.pop(slot, None)
 
 
 def normalize_item_text_for_pob2(raw_text: str) -> str:
@@ -259,26 +173,6 @@ def _resolve_equip_items_arg(equip_items: Any) -> dict[str, str]:
                 rhs_str.replace("\\n", "\n")
             )
     return resolved
-
-
-def poe2_pob_export(slot: str = "main", fmt: str = "code") -> dict[str, Any]:
-    if not _use_direct_cli_pob():
-        return dict(_mcp().poe2_pob_export(slot=slot, fmt=fmt))
-    if fmt in ("xml", "code"):
-        snap_path = get_pob_slot_snapshot_path(slot)
-        if snap_path.is_file():
-            xml_text = snap_path.read_text(encoding="utf-8")
-            if fmt == "xml":
-                return {"slot": slot, "format": fmt, "exported": xml_text}
-            import base64
-            import zlib
-
-            compressed = zlib.compress(xml_text.encode("utf-8"), 9)
-            code = base64.urlsafe_b64encode(compressed).decode("ascii")
-            return {"slot": slot, "format": fmt, "exported": code}
-    svc = get_build_service()
-    ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
-    return {"slot": slot, "format": fmt, "exported": svc.export_build(slot=slot, fmt=fmt)}
 
 
 def execute_pob_ablate(
@@ -456,7 +350,7 @@ def execute_pob_hc_audit(
     svc = get_build_service()
     if source and source.strip():
         svc.load_build(source.strip(), slot=slot)
-        save_pob_slot_snapshot(svc, slot)
+        save_pob_slot_snapshot(svc, slot, new_build=True)
     else:
         ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
     from poe2brain.pob.hc_audit import audit_hc_readiness
@@ -478,39 +372,6 @@ def execute_pob_hc_audit(
 
 def execute_pob_import_character(*args: Any, **kwargs: Any) -> dict[str, Any]:
     return dict(_mcp().execute_pob_import_character(*args, **kwargs))
-
-
-def execute_pob_import_local(
-    *,
-    name_or_path: str | None = None,
-    builds_dir: str | None = None,
-    slot: str = "main",
-    list_only: bool = False,
-) -> dict[str, Any]:
-    if not _use_direct_cli_pob():
-        return dict(
-            _mcp().execute_pob_import_local(
-                name_or_path=name_or_path,
-                builds_dir=builds_dir,
-                slot=slot,
-                list_only=list_only,
-            )
-        )
-    from poe2brain.pob.local_sync import discover_local_pob2_builds, resolve_local_pob2_build
-
-    dir_path = Path(builds_dir).expanduser() if builds_dir else None
-    if list_only:
-        return dict(discover_local_pob2_builds(builds_dir=dir_path).model_dump(mode="json"))
-    target_xml = resolve_local_pob2_build(name_or_path, builds_dir=dir_path)
-    svc = get_build_service()
-    stats = svc.load_build(target_xml, slot=slot, name=target_xml.stem)
-    save_pob_slot_snapshot(svc, slot=slot)
-    return {
-        "slot": slot,
-        "source_path": str(target_xml),
-        "build_name": target_xml.stem,
-        "stats": stats.model_dump(mode="json"),
-    }
 
 
 def execute_pob_radius_jewels(
@@ -867,43 +728,3 @@ def execute_pob_verify(
         level=level,
     )
     return dict(report.model_dump(mode="json"))
-
-
-def _fast_pob_stats(slot: str, *, full: bool, json_output: bool) -> dict[str, Any]:
-    """Direct bridge fast-path for `poe2 pob stats` avoiding full `mcp_server` import cost."""
-    from poe2brain.pob.bridge import get_default_pob2_bridge
-    from poe2brain.pob.slim import project_pob_stats
-    from poe2brain.pob.stats import _to_build_stats
-
-    snap_path = get_pob_slot_snapshot_path(slot)
-    if not snap_path.is_file():
-        raise ValueError(
-            f"No PoB2 build loaded in slot {slot!r}. "
-            f"Load one first via poe2_pob_load / 'poe2 pob load <code_url_or_file> --slot {slot}'."
-        )
-    xml_text = snap_path.read_text(encoding="utf-8")
-    tag = hashlib.sha256(xml_text.encode("utf-8")).hexdigest()
-    bridge = get_default_pob2_bridge()
-    need_load = True
-    if bridge.socket_path is not None:
-        state = bridge.call("slot_sync_tag", {"slot": slot})
-        if state.get("exists") and state.get("syncTag") == tag:
-            need_load = False
-    if need_load:
-        bridge.call(
-            "load_build_xml",
-            {"slot": slot, "xml": xml_text, "name": slot, "syncTag": tag},
-        )
-    summary = bridge.call("get_build_summary", {"slot": slot, "includeItemRaw": False})
-    stats = _to_build_stats(
-        summary.get("stats") or {},
-        character=summary.get("character"),
-        skills=summary.get("skills"),
-        tree=summary.get("tree"),
-        config=summary.get("config"),
-        items=summary.get("items"),
-    )
-    out = stats.model_dump(mode="json")
-    out["slot"] = slot
-    return project_pob_stats(out, full=full) if json_output else out
-

@@ -169,6 +169,8 @@ def _extract_slot_filter_context_fast(s_name: str) -> BuildFilterContext:
 
     snap_path = common.get_pob_slot_snapshot_path(s_name)
     if snap_path.is_file():
+        if snap_path.with_suffix(".source.json").is_file():
+            common.ensure_pob_slot_loaded(common.get_build_service(), s_name)
         xml_text = snap_path.read_text(encoding="utf-8")
         if "<PlayerStat" in xml_text:
             return extract_build_filter_context_from_xml(xml_text)
@@ -209,14 +211,18 @@ def _resolve_build_filter_context(
         target_slot = slot.strip() if (slot and slot.strip() and "," not in slot) else "main"
         fast_xml = _try_decode_pob_source_to_xml_fast(pob.strip())
         if fast_xml is not None and "<PlayerStat" in fast_xml:
-            common._write_pob_slot_xml_atomic(fast_xml, slot=target_slot)
+            from poe2brain.pob.slot_state import write_atomic
+
+            snapshot = common.get_pob_slot_snapshot_path(target_slot)
+            write_atomic(snapshot, fast_xml)
+            snapshot.with_suffix(".source.json").unlink(missing_ok=True)
             for bucket in common._HYDRATED_SLOTS.values():
                 bucket.pop(target_slot, None)
             contexts.append(extract_build_filter_context_from_xml(fast_xml))
         else:
             b_svc = common.get_build_service()
             b_svc.load_build(pob.strip(), slot=target_slot)
-            common.save_pob_slot_snapshot(b_svc, target_slot)
+            common.save_pob_slot_snapshot(b_svc, target_slot, new_build=True)
             contexts.append(extract_build_filter_context(b_svc, slot=target_slot))
         for s_name in extra_slots:
             if s_name == target_slot:

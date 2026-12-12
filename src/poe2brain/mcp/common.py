@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import atexit
 import functools
-import hashlib
 import json
 import logging
 import os
@@ -12,7 +11,6 @@ import signal
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -33,10 +31,11 @@ from poe2brain.config import (
     get_game_realm,
     get_gamedata_db_path,
     get_pob2_paths,
-    get_pob_slot_snapshot_path,
-    get_pob_slots_dir,
     get_preferred_language,
     require_international,
+)
+from poe2brain.config import (
+    get_pob_slot_snapshot_path as get_pob_slot_snapshot_path,
 )
 from poe2brain.models.common import (
     EngineStatus,
@@ -46,6 +45,20 @@ from poe2brain.models.common import (
     parse_unified_budget as parse_unified_budget,
 )
 from poe2brain.pob import arguments
+from poe2brain.pob.slot_state import (
+    _HYDRATED_SLOTS,
+    LocalSaveConflict,
+    slot_events,
+)
+from poe2brain.pob.slot_state import (
+    delete_pob_slot_snapshot as delete_pob_slot_snapshot,
+)
+from poe2brain.pob.slot_state import (
+    ensure_pob_slot_loaded as ensure_pob_slot_loaded,
+)
+from poe2brain.pob.slot_state import (
+    save_pob_slot_snapshot as save_pob_slot_snapshot,
+)
 
 if TYPE_CHECKING:
     from poe2brain.crafting import (
@@ -249,7 +262,6 @@ _BUILD_SVC: BuildService | None = None
 _NINJA_SVC: NinjaBuildsService | None = None
 _FILTER_GEN: FilterGenerator | None = None
 _NEVERSINK_ADAPTER: NeverSinkAdapter | None = None
-_HYDRATED_SLOTS: dict[tuple[int, int, str], dict[str, str]] = {}
 
 
 def get_knowledge_service() -> KnowledgeService:
@@ -414,82 +426,6 @@ def get_arbitrage_scanner() -> ArbitrageScanner:
     return _ARBITRAGE_SCANNER
 
 
-def _slot_hydration_bucket(svc: BuildService) -> dict[str, str]:
-    key = (id(svc.bridge), svc.bridge.state_epoch, str(get_pob_slots_dir()))
-    if key not in _HYDRATED_SLOTS:
-        _HYDRATED_SLOTS.clear()
-    return _HYDRATED_SLOTS.setdefault(key, {})
-
-
-def _write_pob_slot_xml_atomic(xml_text: str, slot: str = "main") -> Path:
-    snap_path = get_pob_slot_snapshot_path(slot)
-    snap_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=snap_path.parent, prefix=".tmp_slot_", suffix=".xml")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(xml_text)
-        os.replace(tmp_name, snap_path)
-    except Exception:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
-    return snap_path
-
-
-def _slot_xml_tag(xml_text: str) -> str:
-    return hashlib.sha256(xml_text.encode("utf-8")).hexdigest()
-
-
-def save_pob_slot_snapshot(svc: BuildService, slot: str = "main") -> Path:
-    xml_text = svc.export_build(slot=slot, fmt="xml")
-    tag = _slot_xml_tag(xml_text)
-    snap_path = _write_pob_slot_xml_atomic(xml_text, slot=slot)
-    _slot_hydration_bucket(svc)[slot] = tag
-    if svc.bridge.socket_path is not None:
-        svc.bridge.call("slot_sync_tag", {"slot": slot, "setTag": tag})
-    return snap_path
-
-
-def delete_pob_slot_snapshot(svc: BuildService | None, slot: str) -> None:
-    snap_path = get_pob_slot_snapshot_path(slot)
-    if snap_path.is_file():
-        snap_path.unlink()
-    for bucket in _HYDRATED_SLOTS.values():
-        bucket.pop(slot, None)
-
-
-def ensure_pob_slot_loaded(
-    svc: BuildService,
-    slot: str = "main",
-    *,
-    require_existing: bool = True,
-) -> bool:
-    hydrated = _slot_hydration_bucket(svc)
-    snap_path = get_pob_slot_snapshot_path(slot)
-    if snap_path.is_file():
-        xml_text = snap_path.read_text(encoding="utf-8")
-        tag = _slot_xml_tag(xml_text)
-        if svc.bridge.socket_path is not None:
-            state = svc.bridge.call("slot_sync_tag", {"slot": slot})
-            if state.get("exists") and state.get("syncTag") == tag:
-                hydrated[slot] = tag
-                return True
-        elif hydrated.get(slot) == tag:
-            return True
-        svc.bridge.call(
-            "load_build_xml", {"slot": slot, "xml": xml_text, "name": slot, "syncTag": tag}
-        )
-        hydrated[slot] = tag
-        return True
-
-    if require_existing:
-        raise ValueError(
-            f"No PoB2 build loaded in slot {slot!r}. "
-            f"Load one first via poe2_pob_load / 'poe2 pob load <code_url_or_file> --slot {slot}'."
-        )
-    return False
-
-
 def normalize_pob_objective(objective: str) -> Literal["FullDPS", "TotalEHP", "balanced"]:
     return arguments.normalize_pob_objective(objective)
 
@@ -566,7 +502,22 @@ def format_domain_error(
 
     eff_lang = lang if lang is not None else get_preferred_language()
     payload: dict[str, Any]
-    if isinstance(exc, BrowserVerificationRequired):
+    if isinstance(exc, LocalSaveConflict):
+        payload = {
+            "ok": False,
+            "error_type": "LocalSaveConflict",
+            "error_code": "POE2_LOCAL_CONFLICT",
+            "error": str(exc),
+            "slot": exc.slot,
+            "source_path": str(exc.path),
+            "diff": exc.diff,
+            "hint": (
+                f"Diff compares slot {exc.slot!r} to the file. Use poe2_pob_import_local "
+                "(reload) or poe2 pob import-local (--reload) on this slot. "
+                "Choose 'keep' to retain slot edits or 'source' to replace them."
+            ),
+        }
+    elif isinstance(exc, BrowserVerificationRequired):
         payload = {
             "ok": False,
             "error_type": "BrowserVerificationRequired",
@@ -765,8 +716,12 @@ def _safe_tool_call(
     from poe2brain.i18n.resolver import _normalize_locale, is_zh_language
 
     eff_lang: BuildLanguage = lang if lang is not None else get_preferred_language()
+    events: list[dict[str, str]] = []
+    token = slot_events.set(events)
     try:
         result = fn()
+        if events:
+            result["local_sync"] = events
         if is_zh_language(eff_lang) and isinstance(result, dict):
             from poe2brain.knowledge.zh_aliases import chinese_build_report
 
@@ -776,6 +731,8 @@ def _safe_tool_call(
         return result
     except Exception as exc:
         return format_domain_error(exc, lang=eff_lang, open_browser=open_browser)
+    finally:
+        slot_events.reset(token)
 
 
 def collect_engine_status() -> EngineStatus:

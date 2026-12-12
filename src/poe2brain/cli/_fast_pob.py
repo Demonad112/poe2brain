@@ -526,6 +526,8 @@ def _fast_pob_stats(
             max_bytes=max_bytes,
         )
 
+    if os.path.isfile(os.path.join(_fast_slots_dir(), f"{slot}.source.json")):
+        return None
     snap_path = os.path.join(_fast_slots_dir(), f"{slot}.xml")
     if not os.path.isfile(snap_path):
         return _emit_fast_error_raw(
@@ -1099,6 +1101,11 @@ def _fast_daemon_cli_pob_exec(
     """Execute a high-level `poe2 pob <command>` RPC directly inside the warm PoB2 daemon."""
     if "poe2brain.mcp_server" in sys.modules or os.name == "nt":
         return None
+    for key in ("slot", "borrow_from"):
+        if args.get(key) and os.path.isfile(
+            os.path.join(_fast_slots_dir(), f"{args[key]}.source.json")
+        ):
+            return None
     # Verify runtime notices can be attached cleanly BEFORE issuing any RPC (prevents
     # double-execution of mutating commands if an update notice requires Typer fallback).
     if _fast_attach_runtime_notices({}) is None:

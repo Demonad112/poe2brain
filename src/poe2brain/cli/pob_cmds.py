@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -22,10 +21,6 @@ from poe2brain.cli.common import (
     console,
 )
 from poe2brain.cli.pob_executors import (
-    _default_ensure_pob_slot_loaded,
-    _default_get_build_service,
-    _fast_pob_stats,
-    delete_pob_slot_snapshot,
     ensure_pob_slot_loaded,
     execute_pob_ablate,
     execute_pob_calc_breakdown,
@@ -33,7 +28,6 @@ from poe2brain.cli.pob_executors import (
     execute_pob_fix_gaps,
     execute_pob_hc_audit,
     execute_pob_import_character,
-    execute_pob_import_local,
     execute_pob_radius_jewels,
     execute_pob_redo,
     execute_pob_spirit,
@@ -46,7 +40,6 @@ from poe2brain.cli.pob_executors import (
     normalize_item_text_for_pob2,
     normalize_pob_objective,
     parse_config_kv_pairs,
-    poe2_pob_export,
     save_pob_slot_snapshot,
 )
 from poe2brain.config import (
@@ -54,6 +47,12 @@ from poe2brain.config import (
     get_pob_slot_snapshot_path,
     get_preferred_language,
 )
+from poe2brain.pob.build_state import (
+    execute_pob_checkpoint,
+    execute_pob_export,
+    execute_pob_variant,
+)
+from poe2brain.pob.slot_state import delete_pob_slot_snapshot
 
 
 def Table(*args: Any, **kwargs: Any) -> Any:
@@ -113,7 +112,7 @@ def pob_load_cmd(
     def _compute() -> dict[str, Any]:
         svc = get_build_service()
         stats = svc.load_build(source, slot=slot, level=level, skill_group=skill_group)
-        snap = save_pob_slot_snapshot(svc, slot)
+        snap = save_pob_slot_snapshot(svc, slot, new_build=True)
         out = stats.model_dump(mode="json")
         out["slot"] = slot
         out["snapshot_path"] = str(snap)
@@ -137,13 +136,6 @@ def pob_stats_cmd(
     """Extract FullDPS, TotalEHP, Life/ES/Mana, Spirit, resistances, Block, and Deflection."""
 
     def _compute() -> dict[str, Any]:
-        if (
-            get_build_service is _default_get_build_service
-            and ensure_pob_slot_loaded is _default_ensure_pob_slot_loaded
-            and "poe2brain.mcp_server" not in sys.modules
-        ):
-            return _fast_pob_stats(slot, full=full, json_output=json_output)
-
         from poe2brain.pob.slim import project_pob_stats
 
         svc = get_build_service()
@@ -191,7 +183,7 @@ def pob_audit_cmd(
         svc = get_build_service()
         if source:
             svc.load_build(source, slot=slot, skill_group=skill_group)
-            save_pob_slot_snapshot(svc, slot)
+            save_pob_slot_snapshot(svc, slot, new_build=True)
         else:
             ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
         audit = svc.audit_build(
@@ -1287,6 +1279,10 @@ def pob_import_local_cmd(
         typer.Option("--dir", help="Override local Path of Building (PoE2)/Builds directory."),
     ] = None,
     slot: Annotated[str, typer.Option("--slot", help="Target PoB2 build slot.")] = "main",
+    reload: Annotated[
+        str | None,
+        typer.Option("--reload", help="Resolve a tracked save conflict: source or keep."),
+    ] = None,
     list_only: Annotated[
         bool,
         typer.Option("--list", help="List detected local PoB2 .xml builds without loading."),
@@ -1297,7 +1293,10 @@ def pob_import_local_cmd(
     """Discover or load saved local Path of Building (PoE2) .xml builds (zero-auth)."""
 
     def _compute() -> dict[str, Any]:
+        from poe2brain.mcp.pob_tools import execute_pob_import_local
+
         return execute_pob_import_local(
+            reload=reload,
             name_or_path=name_or_path,
             builds_dir=str(builds_dir) if builds_dir is not None else None,
             slot=slot,
@@ -1416,9 +1415,7 @@ def pob_export_cmd(
                 f"Unsupported --format {fmt!r}; "
                 "expected code, xml, ggg_json, ggg_build_pack, or learning_html."
             )
-        res = poe2_pob_export(slot=slot, fmt=fmt)  # type: ignore[arg-type]
-        if res.get("ok") is False:
-            raise RuntimeError(res["error"])
+        res = execute_pob_export(get_build_service(), slot, fmt)
         if out_file is not None:
             out_file.parent.mkdir(parents=True, exist_ok=True)
             out_file.write_text(res["exported"], encoding="utf-8")
@@ -1469,8 +1466,13 @@ def pob_equip_cmd(
     _run_cli(json_output, _compute, lambda d: _render_build_stats(d, f"Equipped {equip_slot}"))
 
 
-@pob_app.command("slots")
+slots_app = typer.Typer(invoke_without_command=True)
+pob_app.add_typer(slots_app, name="slots")
+
+
+@slots_app.callback()
 def pob_slots_cmd(
+    ctx: typer.Context,
     clone_from: Annotated[
         str | None, typer.Option("--clone-from", help="Source slot to clone.")
     ] = None,
@@ -1513,7 +1515,12 @@ def pob_slots_cmd(
     ] = "main",
     json_output: JsonOpt = False,
 ) -> None:
-    """List, clone, create, configure, or delete persisted PoB2 build slots."""
+    """Manage PoB2 build slots, checkpoints, tree specs and item sets."""
+    if ctx.invoked_subcommand:
+        ctx.default_map = {
+            ctx.invoked_subcommand: {"slot": target_slot, "json_output": json_output}
+        }
+        return
 
     def _compute() -> dict[str, Any]:
         if delete_slot:
@@ -1540,12 +1547,12 @@ def pob_slots_cmd(
                 level=level,
                 slot=create_slot,
             )
-            save_pob_slot_snapshot(svc, create_slot)
+            save_pob_slot_snapshot(svc, create_slot, new_build=True)
             active_target = create_slot
         elif clone_from and clone_to:
             ensure_pob_slot_loaded(svc, slot=clone_from, require_existing=True)
             svc.clone_slot(clone_from, clone_to, activate=False)
-            save_pob_slot_snapshot(svc, clone_to)
+            save_pob_slot_snapshot(svc, clone_to, new_build=True)
             active_target = clone_to
         else:
             active_target = target_slot
@@ -1588,6 +1595,55 @@ def pob_slots_cmd(
             _render_build_stats(data, "Updated PoB2 Slot")
 
     _run_cli(json_output, _compute, _render)
+
+
+@slots_app.command("checkpoint")
+def pob_checkpoint_cmd(
+    action: Annotated[
+        str, typer.Argument(help="save NAME, list, diff NAME OTHER or restore NAME.")
+    ],
+    name: Annotated[str | None, typer.Argument(help="Checkpoint name.")] = None,
+    other: Annotated[str | None, typer.Argument(help="Second checkpoint for diff.")] = None,
+    slot: Annotated[str, typer.Option("--slot")] = "main",
+    json_output: JsonOpt = False,
+) -> None:
+    """Save, list, diff or restore a slot's named XML checkpoints."""
+    _run_cli(
+        json_output,
+        lambda: execute_pob_checkpoint(get_build_service(), slot, action, name, other),
+        console.print,
+    )
+
+
+@slots_app.command("spec")
+@slots_app.command("itemset")
+def pob_variant_cmd(
+    ctx: typer.Context,
+    action: Annotated[
+        str, typer.Argument(help="list, select TARGET or copy NAME [--from TARGET].")
+    ],
+    value: Annotated[
+        str | None, typer.Argument(help="ID or title to select, or new copy name.")
+    ] = None,
+    source: Annotated[
+        str | None,
+        typer.Option("--from", help="Copy this ID or title instead of the active entry."),
+    ] = None,
+    slot: Annotated[str, typer.Option("--slot")] = "main",
+    json_output: JsonOpt = False,
+) -> None:
+    """List, select or copy a tree spec or item set. Copies start inactive."""
+    _run_cli(
+        json_output,
+        lambda: execute_pob_variant(
+            get_build_service(),
+            slot,
+            **{ctx.info_name: action},
+            target=value if action == "select" else source,
+            name=value if action == "copy" else None,
+        ),
+        console.print,
+    )
 
 
 @pob_app.command("day0-probe")
