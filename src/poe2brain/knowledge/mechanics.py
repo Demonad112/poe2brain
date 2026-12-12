@@ -584,6 +584,18 @@ def _resolve_mechanic_entity(db: GamedataDB, low_topic: str) -> MechanicEntity |
                         for x in json.loads(uniq[col] or "[]")
                     ],
                 )
+            elif db.has_table("granted_skills"):
+                granted = db.query_one(
+                    "SELECT name, description FROM granted_skills WHERE lower(name) = ? "
+                    "AND description != '' ORDER BY skill_id LIKE '%Player' DESC LIMIT 1",
+                    (low_topic,),
+                )
+                if granted is not None:
+                    entity = MechanicEntity(
+                        kind="granted_skill",
+                        name=str(granted["name"]),
+                        text=[str(granted["description"])],
+                    )
     if entity is None:
         return None
     delta = lookup_1_0_delta(entity.name, db=db)
