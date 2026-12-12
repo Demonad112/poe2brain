@@ -598,15 +598,11 @@ class BuildService:
                 tree = None
             pack = build_ggg_milestone_pack(base_doc, class_name=class_name, tree=tree)
             if fmt == "learning_html":
-                from poe2brain.pob.learning_html import render_learning_html
-                from poe2brain.pob.upgrades import _item_fit, _parse_pob_item_mods
+                from poe2brain.pob.learning_html import grade_gear, render_learning_html
 
-                gear = []
-                for item in summary["items"]:
-                    parsed = _parse_pob_item_mods(item["raw"])
-                    fit = _item_fit(ItemUpgradeDiff(equipment_slot=item["slot"]), parsed)
-                    gear.append((item["slot"], item["name"], fit["mods"]))
-                return render_learning_html(self.audit_build(slot=slot), summary, gear, pack)
+                return render_learning_html(
+                    self.audit_build(slot=slot), summary, grade_gear(summary["items"]), pack
+                )
             return json.dumps(pack, indent=2)
         raise ValueError(
             f"Unsupported export format {fmt!r} "

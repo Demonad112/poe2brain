@@ -585,6 +585,12 @@ def _build_typer_app() -> Any:
             "Pillar 2: Headless PoB2 calculation, audit, optimizers, tree, supports, & what-if.",
         ),
         (
+            "guide",
+            "poe2brain.cli.guide_cmds",
+            "guide_app",
+            "Save, compare and share local PoB2 build and crafting guides.",
+        ),
+        (
             "econ",
             "poe2brain.cli.trade_cmds",
             "econ_app",

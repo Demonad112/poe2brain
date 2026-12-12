@@ -1469,8 +1469,45 @@ def pob_equip_cmd(
     _run_cli(json_output, _compute, lambda d: _render_build_stats(d, f"Equipped {equip_slot}"))
 
 
-@pob_app.command("slots")
+slots_app = typer.Typer(help="Manage persisted PoB2 slots or sync them with a local folder.")
+pob_app.add_typer(slots_app, name="slots")
+
+
+@slots_app.command("sync")
+def slots_sync(
+    to: Annotated[
+        Path | None, typer.Option("--to", help="Write to a synced folder or local repo.")
+    ] = None,
+    source: Annotated[
+        Path | None, typer.Option("--from", help="Read from a synced folder or local repo.")
+    ] = None,
+    json_output: JsonOpt = False,
+) -> None:
+    """Sync slots, checkpoints and guides. Keep both versions of conflicting files."""
+    from poe2brain.pob.slot_sync import execute_slots_sync
+
+    def render(result: dict[str, Any]) -> None:
+        typer.echo(f"Sync {result['direction']} {result['folder']}")
+        for transfer in result["copied"]:
+            action = "Updated" if transfer["previous"] else "Copied"
+            typer.echo(f"{action} {transfer['path']} · {transfer['sha256'][:12]}")
+        for path in result["skipped"]:
+            typer.echo(f"Skipped {path} · destination changed")
+        for conflict in result["conflicts"]:
+            typer.echo(f"Conflict in {conflict['path']} · kept the destination unchanged")
+            if "incoming_copy" in conflict:
+                typer.echo(f"Incoming copy · {conflict['incoming_copy']}")
+            if "existing_copy" in conflict:
+                typer.echo(f"Existing copy · {conflict['existing_copy']}")
+        if not any(result[k] for k in ("copied", "conflicts", "skipped")):
+            typer.echo("No changes.")
+
+    _run_cli(json_output, lambda: execute_slots_sync(to=to, source=source), render)
+
+
+@slots_app.callback(invoke_without_command=True)
 def pob_slots_cmd(
+    ctx: typer.Context,
     clone_from: Annotated[
         str | None, typer.Option("--clone-from", help="Source slot to clone.")
     ] = None,
@@ -1514,6 +1551,8 @@ def pob_slots_cmd(
     json_output: JsonOpt = False,
 ) -> None:
     """List, clone, create, configure, or delete persisted PoB2 build slots."""
+    if ctx.invoked_subcommand:
+        return
 
     def _compute() -> dict[str, Any]:
         if delete_slot:
