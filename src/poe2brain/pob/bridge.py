@@ -938,15 +938,22 @@ class Pob2Bridge:
     ) -> Any:
         self._next_id += 1
         req_id = self._next_id
-        frame = json.dumps(
-            {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "method": method,
-                "params": dict(params) if params is not None else {},
-            },
-            ensure_ascii=False,
-        )
+        request = {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "method": method,
+            "params": dict(params) if params is not None else {},
+        }
+        # Resolve taxonomy once on the process talking to Lua, including batched imports.
+        if self._sock is None:
+            for call in request["params"]["calls"] if method == "call_batch" else [request]:
+                if call["method"] in ("load_build_xml", "load_build_code"):
+                    from poe2brain.ninja.xml_inspector import imported_damage_skills
+
+                    args = call["params"]
+                    source = args["xml"] if call["method"] == "load_build_xml" else args["code"]
+                    args["damageSkills"] = imported_damage_skills(source)
+        frame = json.dumps(request, ensure_ascii=False)
 
         if self._sock is not None:
             return self._send_and_recv_socket_locked(method, frame, req_id=req_id, timeout=timeout)

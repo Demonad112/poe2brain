@@ -110,6 +110,18 @@ class InspectedPob2Build:
     passive_notables: list[str] = field(default_factory=list)
     main_skill_supports: list[str] = field(default_factory=list)
 
+    def select_main_skill(self, name: str | None, index: int | None = None) -> None:
+        """Match by gem first because PoB can merge or remove exported grant groups."""
+        group = max(
+            (g for g in self.skill_groups if name in g.active_gems),
+            key=lambda g: (g.index == index, g.is_main_group, len(g.support_gems)),
+            default=None,
+        )
+        self.main_skill = name
+        self.main_skill_supports = list(group.support_gems) if group else []
+        for candidate in self.skill_groups:
+            candidate.is_main_group = candidate is group
+
 
 @dataclass(slots=True)
 class _InspectorCatalog:
@@ -359,6 +371,7 @@ _NON_PRIMARY_GEM_TAGS: frozenset[str] = frozenset(
         "banner",
         "buff",
         "persistent",
+        "reservation",
         "remnant",
         "travel",
         "meta",
@@ -388,10 +401,7 @@ def is_non_primary_skill(
         return True
     if tags and (tags & _NON_PRIMARY_GEM_TAGS):
         return True
-    # Unlisted built-in weapon basic attacks / innate utility actions (not present in `gems` table)
-    if kinds is None and tags is None:
-        return True
-    return False
+    return not tags or tags.isdisjoint({"attack", "spell"})
 
 
 def _select_best_main_skill(
@@ -400,23 +410,111 @@ def _select_best_main_skill(
     active_skills: list[str],
     *,
     cat: _InspectorCatalog | None = None,
+    dps_by_skill: dict[str, float] | None = None,
 ) -> str | None:
-    eff_cat = cat if cat is not None else _load_catalog()
-    if selected_main and not is_non_primary_skill(selected_main, cat=eff_cat):
-        return selected_main
-    # Prefer the enabled skill group with the most support gems whose active skill is primary
-    best_cand: tuple[int, str] | None = None
-    for grp in skill_groups:
-        if grp.active_skill and not is_non_primary_skill(grp.active_skill, cat=eff_cat):
-            score = len(grp.support_gems)
-            if best_cand is None or score > best_cand[0]:
-                best_cand = (score, grp.active_skill)
-    if best_cand is not None:
-        return best_cand[1]
-    for sk in active_skills:
-        if not is_non_primary_skill(sk, cat=eff_cat):
-            return sk
-    return selected_main or (active_skills[0] if active_skills else None)
+    """Prefer a valid export selection, then measured damage, then links if DPS is absent."""
+    cat = cat or _load_catalog()
+    damage = dps_by_skill or {}
+    links: dict[str, int] = {}
+    for group in skill_groups:
+        if group.active_skill:
+            name = group.active_skill
+            links[name] = max(links.get(name, 0), len(group.support_gems))
+    candidates = (
+        name
+        for name in active_skills
+        if not is_non_primary_skill(name, cat=cat) and (name not in damage or damage[name] > 0)
+    )
+    return max(
+        candidates,
+        key=lambda name: (name == selected_main, damage.get(name, 0), links.get(name, 0)),
+        default=None,
+    )
+
+
+def _read_skill_groups(
+    root: ET.Element, cat: _InspectorCatalog
+) -> tuple[list[NinjaSkillGroupSummary], list[str], list[str]]:
+    build = root.find("Build")
+    main_socket_group = (
+        int(build.get("mainSkillIndex") or build.get("mainSocketGroup") or 0)
+        if build is not None
+        else 0
+    )
+    skill_groups: list[NinjaSkillGroupSummary] = []
+    active_skills: list[str] = []
+    support_gems: list[str] = []
+
+    skills_el = root.find("Skills")
+    if skills_el is not None:
+        active_skill_set = skills_el.get("activeSkillSet") or "1"
+        target_skill_set = None
+        for sset in skills_el.findall("SkillSet"):
+            if sset.get("id") == active_skill_set:
+                target_skill_set = sset
+                break
+        if target_skill_set is None:
+            target_skill_set = skills_el.find("SkillSet")
+        skill_elems = (
+            target_skill_set.findall("Skill")
+            if target_skill_set is not None
+            else skills_el.findall("Skill")
+        )
+
+        for g_idx, sk_el in enumerate(skill_elems, start=1):
+            if (sk_el.get("source") or "") == "Explode":
+                continue
+            if sk_el.get("enabled", "true").lower() == "false":
+                continue
+            main_act_raw = sk_el.get("mainActiveSkill") or "1"
+            main_act_idx = int(main_act_raw) if main_act_raw.isdigit() else 1
+
+            grp_actives: list[str] = []
+            grp_supports: list[str] = []
+            for gem_el in sk_el.findall("Gem"):
+                if (gem_el.get("enabled") or "true").lower() == "false":
+                    continue
+                if (gem_el.get("skillId") or "") == "EnemyExplode":
+                    continue
+                g_name = (gem_el.get("nameSpec") or "").strip()
+                if not g_name:
+                    continue
+                if _is_support_gem(gem_el, cat):
+                    if g_name not in grp_supports:
+                        grp_supports.append(g_name)
+                    if g_name not in support_gems:
+                        support_gems.append(g_name)
+                else:
+                    grp_actives.append(g_name)
+                    if g_name not in active_skills:
+                        active_skills.append(g_name)
+
+            primary_active: str | None = None
+            if grp_actives:
+                pick = max(0, min(len(grp_actives) - 1, main_act_idx - 1))
+                primary_active = grp_actives[pick]
+
+            skill_groups.append(
+                NinjaSkillGroupSummary(
+                    index=g_idx,
+                    is_main_group=g_idx == main_socket_group,
+                    slot=sk_el.get("slot") or None,
+                    active_skill=primary_active,
+                    active_gems=grp_actives,
+                    support_gems=grp_supports,
+                )
+            )
+
+    return skill_groups, active_skills, support_gems
+
+
+def imported_damage_skills(code_or_xml: str) -> dict[str, bool]:
+    """Map eligible exported gems to whether they were selected before PoB remaps groups."""
+    cat = _load_catalog()
+    root = ET.fromstring(decode_pob2_code_to_xml(code_or_xml))
+    groups, names, _ = _read_skill_groups(root, cat)
+    selected = next((g.active_skill for g in groups if g.is_main_group), None)
+    return {name: name == selected for name in names if not is_non_primary_skill(name, cat=cat)}
 
 
 def inspect_pob2_xml_or_code(
@@ -459,10 +557,6 @@ def inspect_pob2_xml_or_code(
     raw_asc = (build_el.get("ascendClassName") if build_el is not None else None) or ""
     ascendancy_name = raw_asc if (raw_asc and raw_asc != "None") else None
     level = int((build_el.get("level") if build_el is not None else None) or 1)
-    main_socket_group = int(
-        (build_el.get("mainSocketGroup") if build_el is not None else None) or 1
-    )
-
     xml_stats: dict[str, float] = {}
     if build_el is not None:
         for ps in build_el.findall("PlayerStat"):
@@ -610,93 +704,23 @@ def inspect_pob2_xml_or_code(
             if p_notable and p_notable not in passive_notables:
                 passive_notables.append(p_notable)
 
-    skill_groups: list[NinjaSkillGroupSummary] = []
-    active_skills: list[str] = []
-    support_gems: list[str] = []
-    main_skill: str | None = None
-
-    skills_el = root.find("Skills")
-    if skills_el is not None:
-        active_skill_set = skills_el.get("activeSkillSet") or "1"
-        target_skill_set = None
-        for sset in skills_el.findall("SkillSet"):
-            if sset.get("id") == active_skill_set:
-                target_skill_set = sset
-                break
-        if target_skill_set is None:
-            target_skill_set = skills_el.find("SkillSet")
-        skill_elems = (
-            target_skill_set.findall("Skill")
-            if target_skill_set is not None
-            else skills_el.findall("Skill")
-        )
-
-        for g_idx, sk_el in enumerate(skill_elems, start=1):
-            if (sk_el.get("source") or "") == "Explode":
-                continue
-            if sk_el.get("enabled", "true").lower() == "false":
-                continue
-            is_main_grp = g_idx == main_socket_group
-            main_act_raw = sk_el.get("mainActiveSkill") or "1"
-            main_act_idx = int(main_act_raw) if main_act_raw.isdigit() else 1
-
-            grp_actives: list[str] = []
-            grp_supports: list[str] = []
-            for gem_el in sk_el.findall("Gem"):
-                if (gem_el.get("enabled") or "true").lower() == "false":
-                    continue
-                if (gem_el.get("skillId") or "") == "EnemyExplode":
-                    continue
-                g_name = (gem_el.get("nameSpec") or "").strip()
-                if not g_name:
-                    continue
-                if _is_support_gem(gem_el, cat):
-                    if g_name not in grp_supports:
-                        grp_supports.append(g_name)
-                    if g_name not in support_gems:
-                        support_gems.append(g_name)
-                else:
-                    grp_actives.append(g_name)
-                    if g_name not in active_skills:
-                        active_skills.append(g_name)
-
-            primary_active: str | None = None
-            if grp_actives:
-                pick = max(0, min(len(grp_actives) - 1, main_act_idx - 1))
-                primary_active = grp_actives[pick]
-                if is_main_grp and primary_active:
-                    main_skill = primary_active
-
-            skill_groups.append(
-                NinjaSkillGroupSummary(
-                    index=g_idx,
-                    is_main_group=is_main_grp,
-                    slot=sk_el.get("slot") or None,
-                    active_skill=primary_active,
-                    active_gems=grp_actives,
-                    support_gems=grp_supports,
-                )
-            )
-
-    main_skill = _select_best_main_skill(main_skill, skill_groups, active_skills, cat=cat)
-    main_skill_supports: list[str] = []
-    if main_skill:
-        ms_low = main_skill.strip().lower()
-        for grp in skill_groups:
-            grp_match = (grp.active_skill and grp.active_skill.strip().lower() == ms_low) or any(
-                ag.strip().lower() == ms_low for ag in grp.active_gems
-            )
-            if grp_match:
-                for sg in grp.support_gems:
-                    if sg not in main_skill_supports:
-                        main_skill_supports.append(sg)
-    if not main_skill_supports:
-        for grp in skill_groups:
-            if grp.is_main_group:
-                main_skill_supports = list(grp.support_gems)
-                break
-
-    return InspectedPob2Build(
+    skill_groups, active_skills, support_gems = _read_skill_groups(root, cat)
+    selected = next((g.active_skill for g in skill_groups if g.is_main_group), None)
+    damage: dict[str, float] = {}
+    for entry in root.findall("Build/FullDPSSkill"):
+        name = re.sub(r"^[\d.]+x ", "", entry.get("stat", ""))
+        try:
+            value = float(entry.get("value", ""))
+        except ValueError:
+            continue
+        damage[name] = damage.get(name, 0) + value
+    # PlayerStat describes only the exported group. FullDPS is a build-wide roll-up.
+    if selected and ("CombinedDPS" in xml_stats or "TotalDPS" in xml_stats):
+        damage[selected] = max(combined_dps, total_dps)
+    main_skill = _select_best_main_skill(
+        selected, skill_groups, active_skills, cat=cat, dps_by_skill=damage
+    )
+    inspected = InspectedPob2Build(
         tree_version=tree_version,
         class_name=class_name,
         ascendancy_name=ascendancy_name,
@@ -710,7 +734,6 @@ def inspect_pob2_xml_or_code(
         ascendancy_notables=ascendancy_notables,
         class_notables=class_notables,
         passive_notables=passive_notables,
-        main_skill_supports=main_skill_supports,
         anoints=anoints,
         equipped_items=equipped_items,
         skill_groups=skill_groups,
@@ -725,6 +748,8 @@ def inspect_pob2_xml_or_code(
         mana=round(mana, 2),
         spirit=spirit,
     )
+    inspected.select_main_skill(main_skill)
+    return inspected
 
 
 _HEATMAP_CACHE: dict[str, tuple[list[dict[str, object]], list[str], list[str], list[str]]] = {}

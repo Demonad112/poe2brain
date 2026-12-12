@@ -336,7 +336,7 @@ return function(ctx)
 			if params.skillGroup then
 				ctx.selectImportedSkillGroup(params.skillGroup)
 			elseif not (ctx.build.savers.Poe2Brain and ctx.build.savers.Poe2Brain.confirmed) then
-				ctx.autoResolveMainSocketGroupIfZeroDps()
+				ctx.resolveImportedSkillGroup(params.damageSkills)
 			end
 		end, "Could not load PoB2 build", params.syncTag)
 	end
@@ -370,6 +370,7 @@ return function(ctx)
 			xml = xmlText,
 			name = params.name,
 			skillGroup = params.skillGroup,
+			damageSkills = params.damageSkills,
 		})
 	end
 

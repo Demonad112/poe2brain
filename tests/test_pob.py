@@ -1822,3 +1822,45 @@ def test_block_chances_and_hc_charm_coverage() -> None:
     stats.keystones.append("Oasis")
     summary, charms = check(3)
     assert "Oasis" in summary and charms == []
+
+
+def test_import_respects_positive_selected_group_and_ignores_full_dps(
+    build_service: BuildService,
+) -> None:
+    xml = """<PathOfBuilding2><Build level="80" targetVersion="0_1" mainSocketGroup="2"/>
+        <Skills><SkillSet id="1">
+            <Skill enabled="true" includeInFullDPS="true">
+                <Gem nameSpec="Arc" level="20" quality="0" enabled="true"/>
+            </Skill>
+            <Skill enabled="true">
+                <Gem nameSpec="Spark" level="1" quality="0" enabled="true"/>
+            </Skill>
+            <Skill enabled="true">
+                <Gem nameSpec="Ice Shot" level="15" quality="0" enabled="true"/>
+            </Skill>
+        </SkillSet></Skills></PathOfBuilding2>"""
+    selected = build_service.load_build(xml, slot="selected_damage")
+    assert (selected.main_skill, selected.calculated_skill_group) == ("Spark", 2)
+    assert 0 < selected.player_skill_dps < selected.full_dps
+
+    # No bow is equipped. Ice Shot contributes nothing even with a positive FullDPS.
+    zero = build_service.load_build(
+        xml.replace('mainSocketGroup="2"', 'mainSocketGroup="3"'), slot="zero_damage"
+    )
+    assert (zero.main_skill, zero.calculated_skill_group) == ("Arc", 1)
+    assert zero.source_main_skill == "Ice Shot"
+    utility = build_service.load_build(
+        """<PathOfBuilding2><Build level="80" targetVersion="0_1" mainSocketGroup="1"/>
+        <Skills><SkillSet id="1">
+            <Skill enabled="true">
+                <Gem nameSpec="Wind Dancer" level="15" quality="0" enabled="true"/>
+            </Skill>
+            <Skill enabled="true">
+                <Gem nameSpec="Despair" level="15" quality="0" enabled="true"/>
+            </Skill>
+        </SkillSet></Skills></PathOfBuilding2>""",
+        slot="utility_only",
+    )
+    assert utility.source_main_skill == "Wind Dancer"
+    assert utility.main_skill is None
+    assert utility.calculated_skill_group is None

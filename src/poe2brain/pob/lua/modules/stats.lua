@@ -145,11 +145,12 @@ return function(ctx)
 		end
 		local res = {}
 		if env then
-			res.CalculatedSkillGroup = env.mainSocketGroup
-			res.CalculatedWeaponSet = env.weaponSet
-			if env.player and env.player.mainSkill and env.player.mainSkill.activeEffect and env.player.mainSkill.activeEffect.grantedEffect then
+			local group = build.skillsTab.socketGroupList[env.mainSocketGroup]
+			if group and not group.noDamageSkill then
+				res.CalculatedSkillGroup = env.mainSocketGroup
 				res.CalculatedSkillName = env.player.mainSkill.activeEffect.grantedEffect.name
 			end
+			res.CalculatedWeaponSet = env.weaponSet
 			res.SpiritCalculated = env.weaponSet ~= nil and type(out.Spirit) == "number"
 				and type(out.SpiritReserved) == "number" and type(out.SpiritUnreserved) == "number"
 		end

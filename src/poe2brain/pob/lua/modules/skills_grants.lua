@@ -620,39 +620,43 @@ return function(ctx)
 		end
 	end
 
-	local function autoResolveMainSocketGroupIfZeroDps()
+	local function resolveImportedSkillGroup(damageSkills)
 		local build = ctx.build
-		if not build or not build.skillsTab or not build.calcsTab then
-			return
+		local current = ctx.extractStatsTable()
+		-- An explicitly selected minion has its own damage output.
+		if (current.MinionSkillDPS or 0) > 0 then return end
+
+		local groups = build.skillsTab.socketGroupList
+		local main = groups[build.mainSocketGroup]
+		if not main then return end
+		local function candidate(group)
+			local active = group.enabled and group.displaySkillList[group.mainActiveSkill or 1]
+			if active then
+				return damageSkills[active.activeEffect.srcInstance.nameSpec]
+			end
 		end
-		local curStats = ctx.extractStatsTable()
-		if (curStats.EffectiveDPS or 0) > 0 then
-			return
-		end
-		local groups = build.skillsTab.socketGroupList or {}
-		if #groups <= 1 then
-			return
-		end
-		local okCalc, calcFunc = pcall(function()
-			return build.calcsTab:GetMiscCalculator()
-		end)
-		if not okCalc or type(calcFunc) ~= "function" then
-			return
-		end
-		local bestIdx = nil
-		local bestDps = 0
-		for idx, grp in ipairs(groups) do
-			if grp and grp.enabled ~= false and grp.source ~= "Explode" and type(grp.gemList) == "table" and #grp.gemList > 0 then
-				local okRun, candOut = pcall(calcFunc, { mainSocketGroup = idx })
-				if okRun and type(candOut) == "table" then
-					local st = ctx.extractStatsTable(candOut)
-					local d = tonumber(st.EffectiveDPS) or 0
-					if d > bestDps then
-						bestDps = d
-						bestIdx = idx
-					end
+		if candidate(main) and current.PlayerSkillDPS > 0 then return end
+
+		-- FullDPS sums all included groups, even for a zero-DPS main skill.
+		local calc = build.calcsTab:GetMiscCalculator()
+		local bestIdx, bestDps = nil, 0
+		for idx, group in ipairs(groups) do
+			local selected = candidate(group)
+			if selected ~= nil then
+				local ok, out = pcall(calc, { mainSocketGroup = idx }, false)
+				local dps = ok and safeNum(out[ctx.actorDpsStat(out)], 0) or 0
+				if selected and dps > 0 then
+					bestIdx = idx
+					break
+				elseif dps > bestDps then
+					bestIdx, bestDps = idx, dps
 				end
 			end
+		end
+		-- PoB needs a socket index even if the export only contained utility gems.
+		-- Keep explicit item/passive grants inspectable on standalone grant imports.
+		if not bestIdx and not (main.source and #groups == 1) then
+			main.noDamageSkill = true
 		end
 		if bestIdx and bestIdx ~= build.mainSocketGroup then
 			if not (build.savers.Poe2Brain and build.savers.Poe2Brain.sourceSocketGroup) then
@@ -847,5 +851,5 @@ return function(ctx)
 	ctx.extractSpiritReservations = extractSpiritReservations
 	ctx.extractSkillsInfo = extractSkillsInfo
 	ctx.selectImportedSkillGroup = selectImportedSkillGroup
-	ctx.autoResolveMainSocketGroupIfZeroDps = autoResolveMainSocketGroupIfZeroDps
+	ctx.resolveImportedSkillGroup = resolveImportedSkillGroup
 end
