@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **96 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **98 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (96 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (98 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -265,7 +265,7 @@ uv run poe2brain-mcp
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **96 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **98 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
 
 For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-within 3 --json`. Pass a returned node ID to `--path-to` for its allocation order and point cost. The equivalent MCP parameters are `class_region`, `reachable_within` and `path_to`.
 
@@ -293,6 +293,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **PoB2** | `poe2_pob_audit` | `poe2 pob audit [<code_url_or_file>] [--slot main] [--full] --json` | Compare raw and sustainable Pinnacle stats and review `bottlenecks`. Use `full=True` or `--full` for `defense_layers`, split into Avoidance, Mitigation and Recovery. |
 | **PoB2** | `poe2_pob_compare` | `poe2 pob compare [--slot-a early] [--slot-b main] [--dewater] [--target-checklist] --json` | Compare two PoB2 slots across DPS/EHP, gear/uniques, skills, passives, and Gold respec, or run `target_checklist=True` (`--target-checklist`) for guide-vs-character per-slot stat coverage, config diff, and single-slot ROI. |
 | **PoB2** | `poe2_pob_hc_audit` | `poe2 pob hc-audit [<code_url_or_file>] [--slot main] [--top-nodes 5] [--client-log PATH] [--death-recap TEXT] --json` | Audit Max Hits, ES bypass, charms and defensive respecs. Read-only `Client.txt` analysis reports session duration, zones and deaths. Pass pasted text to `poe2_pob_hc_audit(client_log=..., death_recap=...)` to add Death Recap details to the latest death. |
+| **PoB2** | `poe2_pob_hc_audit(boss="Xesht")` | `poe2 pob boss-check Xesht [--slot main] --json` | Compare named pinnacle or map boss attacks with sustainable max hits. `boss_check` separates HC slam targets and PoB what-if paths ranked by point cost from actual hits. Unverified damage, life, survival and kill time stay null. |
 | **PoB2** | `poe2_pob_eval_item` | `poe2 pob eval-item --equip-slot "<slot>" --item-text "<text>" [--slot main] --json` | Preview a swap, including `Charm 6` or `Weapon 1 Set 3`. Item Fit grades it as an upgrade, sidegrade or downgrade (`item_fit.verdict`) alongside DPS, EHP and Spirit deltas. |
 | **PoB2** | `poe2_pob_stat_weights` | `poe2 pob weights --equip-slot "<slot>" [--objective balanced\|dps\|ehp] [--slot main] --json` | Compute marginal PoB2 stat weights (`SlotStatWeights`) and unauthenticated-safe `trade2` filter JSON. |
 | **PoB2** | `poe2_pob_suggest_nodes` | `poe2 pob nodes [--mode perPoint\|total\|anoint\|megalomaniac] [--slot main] [--top 10] --json` | Rank reachable passive notables (`perPoint`/`total`), Amulet anoints (`anoint`), or `Megalomaniac` 2–3 notable combos + clickable `trade2` URL (`megalomaniac`). |
@@ -314,6 +315,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **Economy** | `poe2_market_scan` | `poe2 econ scan [--category <cat>] [--min-volume-divine 5.0] [--league "<league>"] --json` | High-liquidity exchange movers, numeraire-normalized cross-source spreads, chanceable Uniques, and snapshot `fetched_at` / `data_age_seconds`. |
 | **Economy** | `poe2_boss_ev` | `poe2 econ bosses [--encounter <id>] [--league "<league>"] --json` | Live Pinnacle Boss & Trial entry costs vs chase unique drops (Arbiter, Xesht, Simulacrum, King in the Mists, Olroth, Sekhema, Trialmaster) with jackpot ratios & variable-roll notes. |
 | **Economy** | `poe2_farming_strategy` | `poe2 econ farming [--stage day1\|early\|mid\|endgame] [--budget 100\|5d] [--focus balanced\|steady\|jackpot\|speed] [--slot main] --json` | Rank PoE2 league-start & Atlas farming loops (Fortress Rush, Expedition, Ritual+Wildwood, Breach, Sekhema, Chaos, Delirium, Boss Rush, Negative-IIR) with live prices, Atlas Masters (`Jado`/`Hilda`/`Doryani`), Tablets, IIR guidance, and optional PoB2 build-fit scoring. |
+| **PoB2** | `poe2_farming_strategy(map_tier=15)` | `poe2 pob map-check --tier 15 [--slot main] --json` | Offline check with tier-specific Waystone rolls and Tablet rules. PoB enemy level supplies reference normal hits to kill and normal/standard boss incoming hits. Destination level, magic/rare scaling and unique life stay null. |
 | **Economy** | `poe2_scan_arbitrage` | `poe2 econ arbitrage [--budget 500\|5d] [--gold <g>] [--ladder-target-divine <d>] [--min-volume-divine 2.0] [--live-books/--no-live-books] --json` | Executable PoE2 conversions, Alva spreads, order books, `profit_ex_per_10k_gold`, trap warnings, or multi-rung capital & Gold compounding ladder. |
 | **Trade** | `poe2_parse_item` | `poe2 trade parse [--file <path> \| --text "<ctrl_c>"] --json` | Parse PoE2 `Ctrl+C` / `Ctrl+Alt+C` text into `ParsedItem` and PoB2 `Item.lua` text. |
 | **Trade** | `poe2_price_check` | `poe2 trade check [--file <path> \| --text "<ctrl_c>"] [--include-whisper] [--league "<league>"] --json` | 3-tier price check using buyout listings by default and exchange quotes with price-fixer outlier warnings. |
