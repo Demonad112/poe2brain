@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **96 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **100 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (96 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (100 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -265,7 +265,7 @@ uv run poe2brain-mcp
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **96 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **100 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
 
 For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-within 3 --json`. Pass a returned node ID to `--path-to` for its allocation order and point cost. The equivalent MCP parameters are `class_region`, `reachable_within` and `path_to`.
 
@@ -301,6 +301,9 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **PoB2** | `poe2_pob_supports` | `poe2 pob supports [--slot main] [--group <idx>] [--replace-slot <n>] [--replace-gem "<name>"] [--max-tier <1..5>] [--lineage/--no-lineage] [--check-support NAME] [--top 15] --json` | Rank supports by DPS/EHP, Mana, Spirit and Lineage conflicts. Use `poe2_pob_supports(check_support="Rapid Attacks I")` and inspect `support_check.failed_requirement` to explain an incompatibility. |
 | **PoB2** | `poe2_pob_radius_jewels` | `poe2 pob radius-jewels [--jewel "<jewel>"] [--slot main] [--stat FullDPS] [--max-dist 10] [--top 10] --json` | Rank Passive Tree Jewel Sockets × radius rings (`Controlled Metamorphosis` / `Against the Darkness`) by per-point gain & travel points saved. |
 | **PoB2** | `poe2_pob_what_if` | `poe2 pob what-if [--slot main] [--equip "Slot=TextOrPath"] [--edit-slot "<slot>" --add-mod "<line>" --remove-mod "<sub>" --set-quality 20] [--alloc-node <id>] [--dealloc-node <id>] [--config k=v] [--borrow-from <ref> --borrow-slot "<slot>"] [--scenario-matrix] [--apply] --json` | Transactional multi-change PoB2 hypothesis sandbox (`WhatIfReport`) with per-piece attribution, 3-scenario matrix, and automatic rollback. |
+| **PoB2** | `poe2_pob_what_if` | `poe2 pob preset save boss --slot ref`, `list`, `preview boss`, `apply boss` | Save combat settings with `preset_save="boss"`, list with `preset_list=true`, or preview DPS/EHP on the target with `preset_apply="boss"`. Add `apply=true` to persist. |
+| **PoB2** | `poe2_pob_export` | `poe2 pob export --format leveling_order --out order.json` | `fmt="leveling_order"` ranks connected paths by PoB DPS per point, then EHP, using target gear and gems. Includes quest area levels, trial rewards and equip requirements. |
+| **PoB2** | `poe2_pob_compare` | `poe2 pob compare --peers CODE1 --peers CODE2 --slot-b main` | Supply `peers=[...]` (codes or URLs) or a local `peer_filter={"skill":"Spark"}` (`--peers '{"skill":"Spark"}'`). Test the five most frequent missing supports, uniques, keystones and notables by DPS gain. |
 | **PoB2** | `poe2_pob_import_local` | `poe2 pob import-local [<name_or_path>] [--dir <builds_dir>] [--slot main] [--list] --json` | Discover or load saved local Path of Building (PoE2) `.xml` builds directly (zero-auth Day-1 sync on Windows/macOS/Linux). |
 | **PoB2** | `poe2_pob_import_character` | `poe2 pob import-character [<character_name>] [--realm poe2] [--slot main] [--list] --json` | Import a direct WeGame `#/share/…` link, PoE2DB character page, PoB code, or GGG OAuth character. |
 | **PoB2** | `poe2_pob_fix_gaps` | `poe2 pob fix-gaps [--slot main] [--target-ele 75] [--target-chaos 60] [--attr-buffer 0] [--max-points 3] --json` | Solve resistance & attribute deficits via unselected quest rewards, overwriteable runes (PoB2-verified), 20% jewellery catalysts, and lowest-point passives. |
@@ -321,6 +324,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **Trade** | `poe2_trade_link` | `poe2 trade link [--preset triple_flat_ring] [--category ring] [--stat ...] [--any-stat ... --min-any 3] [--weight ...] [--exclude ...] [--max-price 5d] [--want/--have ...] [--live/--offline] --json` | Auto-generate verified Trade2 search or bulk exchange URLs for any item/stat/tier/crafting/endgame scenario with composable AND/COUNT/WEIGHT/NOT groups, stat lookup, and presets. |
 | **Trade** | `poe2_find_upgrades` | `poe2 trade upgrades --equip-slot "<slot>" [--max-exalted 50] [--min-spirit 0] [--include-whisper] [--normalize-topoff/--no-normalize-topoff] [--slot main] --json` | Query live `trade2` for slot upgrades, evaluate raw & craft-topped-off (`20%` Quality + Greater Runes) stats in PoB2, and rank by true all-in ROI. |
 | **Trade** | `poe2_plan_upgrades` | `poe2 trade plan --budget 25 --budget 100 --equip-slot Gloves --equip-slot Boots --slot main --json` | Compare complete gear combinations at each Exalted budget. Supply a JSON offer array in either realm, or sample international buyouts. [Offer format and replay](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
+| **Trade** | `poe2_plan_upgrades` | `poe2 trade plan --offers owned.json --floor Life=4000 --floor FireResist=75 --json` | Use `slot`, `listing_id` and pasted `item_text` per owned item. Omit price and budget for owned-only plans. `floors={"Life":4000,"FireResist":75}` replaces resistance/EHP non-regression. Check `floor_checks` for violations and the fewest-slot repair. |
 | **Crafting** | `poe2_craft_odds` | `poe2 craft odds --base "<base>" --ilvl 82 [--lever "<lever>"] [--target "<mod>"] [--omen "<omen>"] [--item-text "<ctrl_c>"] [--protect-existing/--no-protect-existing] --json` | Exact conditional mod-pool hit odds (`CraftActionEval`) with live currency pricing and mid-craft collateral protection. |
 | **Crafting** | `poe2_craft_plan` | `poe2 craft plan --base "<base>" --ilvl 82 --target "<mod>"... [--flex "<M:mod1\|mod2>"] [--jackpot "<mod:ex>"] [--buy-exalted <p>] [--sims 3000] --json` | Optimal state-conditional MDP / Hypergraph SSP v2 policy + Monte Carlo cost (`expected_cost_exalted`, `p50`/`p80`/`p95`), jackpot credits, and `trade_vs_craft`. |
 | **Crafting** | `poe2_scan_craft_profit` | `poe2 craft profit [--budget all\|low\|mid\|high] [--live-trade/--no-live-trade] [--league "<league>"] --json` | Rank profitable PoE2 crafts with sanitized live inputs, `p50`/`p80` drawdowns, live `securable` exits, `competition_level`, and `niche_score`. |

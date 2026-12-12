@@ -738,11 +738,14 @@ def trade_upgrades_cmd(
 @trade_app.command("plan")
 def trade_plan_cmd(
     budget: Annotated[
-        list[str],
-        typer.Option("--budget", help="Exalted or Divine ('500d') budget. Repeat for each cap."),
-    ],
+        list[str] | None,
+        typer.Option("--budget", help="Exalted or Divine budget. Optional for owned items."),
+    ] = None,
+    floor: Annotated[
+        list[str] | None, typer.Option("--floor", help="Minimum PoB stat, e.g. Life=4000. Repeat.")
+    ] = None,
     offers: Annotated[
-        Path | None, typer.Option("--offers", help="File containing a JSON array of priced offers.")
+        Path | None, typer.Option("--offers", help="JSON array. Omit price_exalted for owned gear.")
     ] = None,
     equip_slot: Annotated[
         list[str] | None,
@@ -763,11 +766,18 @@ def trade_plan_cmd(
         supplied = (
             TypeAdapter(list[BudgetOffer]).validate_json(offers.read_bytes()) if offers else None
         )
+        floors = {}
+        for entry in floor or []:
+            stat, sep, minimum = entry.replace(">=", "=").partition("=")
+            if not sep:
+                raise ValueError("Expected --floor Stat=value")
+            floors[stat.strip()] = float(minimum)
         return execute_plan_upgrades(
             slot=slot,
             offers=supplied,
             equip_slots=equip_slot,
             budgets=budget,
+            floors=floors or None,
             objective=objective,
             league=league,
         )
@@ -786,6 +796,11 @@ def trade_plan_cmd(
                 )
         else:
             console.print(f"{data['offers_received']} supplied offers")
+        for check in data["floor_checks"]:
+            if check["best_stats"] is None:
+                console.print(f"No feasible combination at {check['budget_exalted']:g} Ex.")
+            if check["binding_constraints"]:
+                console.print(check)
         for plan in data["plans"]:
             console.print(
                 f"[bold]{plan['budget_exalted']:g} Ex budget[/bold]  "
@@ -797,7 +812,8 @@ def trade_plan_cmd(
                 console.print("  Keep the current equipment.")
             for pick in plan["picks"]:
                 fee = f", {pick['gold_fee']:,} Gold" if pick["gold_fee"] is not None else ""
-                price = f"{pick['price_exalted']:g} Ex"
+                cost = pick["price_exalted"]
+                price = f"{cost:g} Ex" if cost is not None else "owned"
                 if pick["price_amount"] is not None and pick["price_currency"] not in (
                     None,
                     "exalted",

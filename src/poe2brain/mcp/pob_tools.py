@@ -299,8 +299,27 @@ def execute_pob_compare(
     dewater: bool = False,
     attribute: bool = False,
     target_checklist: bool = False,
+    peers: list[str] | None = None,
+    peer_filter: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     svc = common.get_build_service()
+    if peers is not None or peer_filter is not None:
+        from poe2brain.pob.peers import compare_peers, local_peers
+
+        if peers is not None and peer_filter is not None:
+            raise ValueError("Choose peers or peer_filter")
+        common.ensure_pob_slot_loaded(svc, slot=slot_b, require_existing=True)
+        if peer_filter is not None:
+            records = local_peers(**peer_filter)
+        else:
+            records = []
+            for source in peers:
+                if source.strip().lower().startswith(("https://", "http://")):
+                    peer = common.get_ninja_service().fetch_character(source, load_into_pob=False)
+                    records.append({"pob_code": peer.pob_code, "notes": peer.notes})
+                else:
+                    records.append({"pob_code": source})
+        return compare_peers(svc, slot_b, records)
     common.ensure_pob_slot_loaded(svc, slot=slot_a, require_existing=True)
     common.ensure_pob_slot_loaded(svc, slot=slot_b, require_existing=True)
     if dewater and attribute and hasattr(svc, "_reuse_dewatered_stats"):
@@ -379,8 +398,12 @@ def poe2_pob_compare(
     attribute: bool = False,
     target_checklist: bool = False,
     lang: BuildLanguage | None = None,
+    peers: list[str] | None = None,
+    peer_filter: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Compare two loaded PoB2 slots across DPS/EHP, gear, skills, passives, and Gold respec."""
+    """Compare two slots or test the five most common missing changes on slot_b
+    using peers (codes/URLs) or a local Ninja peer_filter.
+    """
     return common._safe_tool_call(
         lambda: execute_pob_compare(
             slot_a=slot_a,
@@ -388,6 +411,8 @@ def poe2_pob_compare(
             dewater=dewater,
             attribute=attribute,
             target_checklist=target_checklist,
+            peers=peers,
+            peer_filter=peer_filter,
         ),
         lang=lang,
     )
@@ -510,9 +535,24 @@ def execute_pob_what_if(
     apply: bool = False,
     solve_for: str | None = None,
     target: str | None = None,
+    preset_save: str | None = None,
+    preset_apply: str | None = None,
+    preset_list: bool = False,
 ) -> dict[str, Any]:
+    from poe2brain.pob.what_if import combat_preset_diff, combat_presets, save_combat_preset
+
+    if sum((preset_save is not None, preset_apply is not None, preset_list)) > 1:
+        raise ValueError("Choose one preset action")
+    if preset_list:
+        return {"presets": sorted(combat_presets())}
     svc = common.get_build_service()
     common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+    if preset_save is not None:
+        return save_combat_preset(svc, slot, preset_save)
+    if preset_apply is not None:
+        set_config = combat_preset_diff(svc, slot, preset_apply) | common.parse_config_kv_pairs(
+            set_config
+        )
     if solve_for is not None or target is not None:
         from poe2brain.pob.what_if import execute_solve_for
 
@@ -575,6 +615,8 @@ def execute_pob_what_if(
     )
     if apply and report.applied:
         common.save_pob_slot_snapshot(svc, slot)
+    if preset_apply is not None:
+        return {**report.model_dump(mode="json"), "preset": preset_apply, "config_diff": set_config}
     return report.model_dump(mode="json")
 
 
@@ -672,13 +714,18 @@ def poe2_pob_what_if(
     solve_for: str | None = None,
     target: str | None = None,
     gem_edits: list[GemEdit] | None = None,
+    preset_save: str | None = None,
+    preset_apply: str | None = None,
+    preset_list: bool = False,
 ) -> dict[str, Any]:
-    """Preview ordered gem edits and build changes. Set apply=true to save.
-    Or solve_for '+# to maximum Life', target 'Life=2000'. Use #*2 for 1:2.
-    """
+    """Preview edits or preset_apply. Use apply=true to persist.
+    Name combat settings with preset_save, preset_list to list, or solve_for with target."""
     return common._safe_tool_call(
         lambda: execute_pob_what_if(
             slot=slot,
+            preset_save=preset_save,
+            preset_apply=preset_apply,
+            preset_list=preset_list,
             equip_items=equip_items,
             edit_slot=edit_slot,
             add_mod_lines=add_mod_lines,
@@ -846,7 +893,9 @@ def poe2_pob_import_character(
 @common._mcp_tool
 def poe2_pob_export(
     slot: str = "main",
-    fmt: Literal["code", "xml", "ggg_json", "ggg_build_pack", "learning_html"] = "code",
+    fmt: Literal[
+        "code", "xml", "ggg_json", "ggg_build_pack", "leveling_order", "learning_html"
+    ] = "code",
 ) -> dict[str, Any]:
     """Export PoB2 code, XML, GGG JSON, leveling milestones or an offline learning_html guide."""
 

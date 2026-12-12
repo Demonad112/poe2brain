@@ -72,6 +72,9 @@ class BudgetPlan(Poe2Model):
     )
 
 
+type Assignment = tuple[Fraction, list[BudgetPick], BuildStats]
+
+
 class BudgetPlanReport(Poe2Model):
     slot: str
     objective: BudgetObjective
@@ -94,6 +97,7 @@ class BudgetPlanReport(Poe2Model):
     )
     baseline: BuildStats
     plans: list[BudgetPlan]
+    floor_checks: list[dict[str, Any]] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -110,7 +114,7 @@ def _assignments(
             return
         yield from visit(index + 1, cost)
         for offer in groups[index]:
-            total = cost + Fraction(str(offer.price_exalted))
+            total = cost + Fraction(str(offer.price_exalted or 0))
             if total > ceiling or offer.listing_id in listing_ids:
                 continue
             chosen.append(offer)
@@ -122,7 +126,7 @@ def _assignments(
     yield from visit(0, Fraction(0))
 
 
-def _rejection(before: BuildStats, after: BuildStats) -> str | None:
+def _rejection(before: BuildStats, after: BuildStats, *, custom_floors: bool = False) -> str | None:
     if before.main_skill and after.main_skill != before.main_skill:
         return "main_skill"
     if before.mana_payable and not after.mana_payable:
@@ -136,6 +140,8 @@ def _rejection(before: BuildStats, after: BuildStats) -> str | None:
         return "attribute_requirement"
     if after.spirit_unreserved < min(0, before.spirit_unreserved):
         return "spirit_requirement"
+    if custom_floors:
+        return None
     resist_pairs = (
         (after.fire_resist, before.fire_resist, "fire"),
         (after.cold_resist, before.cold_resist, "cold"),
@@ -150,18 +156,85 @@ def _rejection(before: BuildStats, after: BuildStats) -> str | None:
     return None
 
 
+def _floor_check(
+    ceiling: Fraction,
+    ranked: list[Assignment],
+    floors: dict[str, float],
+    measurements: dict[tuple[tuple[str, str], ...], dict[str, float | None]],
+) -> tuple[dict[str, Any], list[Assignment]]:
+    def values(row: Assignment) -> dict[str, float | None]:
+        return measurements[tuple((p.slot, p.listing_id) for p in row[1])]
+
+    def placements(row: Assignment) -> dict[str, str]:
+        return {p.slot: p.listing_id for p in row[1]}
+
+    def failures(row: Assignment) -> list[dict[str, Any]]:
+        return [
+            {"stat": stat, "minimum": floors[stat], "actual": actual}
+            for stat, actual in values(row).items()
+            if actual is None or actual < floors[stat]
+        ]
+
+    raw = ranked[0]
+    start = placements(raw)
+    binding = failures(raw)
+    valid = [row for row in ranked if not failures(row)]
+    repair = None
+    if binding and valid:
+        # Ranked order breaks equal-distance ties by the planner's objective.
+        def changes(row: Assignment) -> list[dict[str, str | None]]:
+            end = placements(row)
+            return [
+                {"slot": slot, "from": start.get(slot), "to": end.get(slot)}
+                for slot in sorted(start.keys() | end.keys())
+                if start.get(slot) != end.get(slot)
+            ]
+
+        owned = [
+            row
+            for row in valid
+            if all(p.price_exalted is None or start.get(p.slot) == p.listing_id for p in row[1])
+        ]
+        if owned:
+            closest = min(owned, key=lambda row: len(changes(row)))
+            repair = {
+                "substitutions": changes(closest),
+                "stats": values(closest),
+                "effective_dps": closest[2].effective_dps,
+                "total_ehp": closest[2].total_ehp,
+            }
+    return {
+        "budget_exalted": float(ceiling),
+        "floors": floors,
+        "raw_best": {
+            "items": start,
+            "stats": values(raw),
+            "effective_dps": raw[2].effective_dps,
+            "total_ehp": raw[2].total_ehp,
+        },
+        "binding_constraints": binding,
+        "repair": repair,
+        "best_stats": values(valid[0]) if valid else None,
+    }, valid
+
+
 def plan_budget_upgrades(
     svc: BuildService,
     *,
     slot: str,
     offers: Sequence[BudgetOffer],
-    budgets: Sequence[float],
+    budgets: Sequence[float] = (),
+    floors: dict[str, float] | None = None,
     objective: BudgetObjective = "dps",
 ) -> BudgetPlanReport:
     """Evaluate every affordable assignment from the supplied offers on a copy of the build."""
     if objective not in ("dps", "defence"):
         raise ValueError("objective must be 'dps' or 'defence'")
-    if not budgets or any(not math.isfinite(value) or value <= 0 for value in budgets):
+    if floors and not all(math.isfinite(v) for v in floors.values()):
+        raise ValueError("Stat floors must be finite")
+    if not budgets and offers and all(o.price_exalted is None for o in offers):
+        budgets = [0]
+    elif not budgets or any(not math.isfinite(value) or value <= 0 for value in budgets):
         raise ValueError("budgets must contain positive, finite Exalted ceilings")
     ceilings = [Fraction(str(value)) for value in budgets]
     maximum = max(ceilings)
@@ -176,7 +249,7 @@ def plan_budget_upgrades(
             raise ValueError(f"Conflicting offers for {offer.slot!r} listing {offer.listing_id!r}")
     by_slot: dict[str, list[BudgetOffer]] = defaultdict(list)
     for key, offer in sorted(distinct.items()):
-        if Fraction(str(offer.price_exalted)) <= maximum:
+        if Fraction(str(offer.price_exalted or 0)) <= maximum:
             by_slot[key[0]].append(offer)
     if len(by_slot) > MAX_BUDGET_SLOTS:
         raise ValueError(f"Supply offers for at most {MAX_BUDGET_SLOTS} affordable equipment slots")
@@ -187,7 +260,7 @@ def plan_budget_upgrades(
     assignments: list[tuple[Fraction, tuple[BudgetOffer, ...]]] | None = []
     for cost, selection in _assignments(slot_groups, maximum):
         if len(assignments) == MAX_BUDGET_COMBINATIONS:
-            if len(by_slot) <= 4:
+            if floors or len(by_slot) <= 4:
                 raise ValueError(
                     f"More than {MAX_BUDGET_COMBINATIONS} affordable purchase combinations. "
                     "Narrow the supplied offers or budget."
@@ -235,6 +308,14 @@ def plan_budget_upgrades(
         feasible: list[tuple[Fraction, list[BudgetPick], BuildStats]] = [
             (Fraction(0), [], baseline)
         ]
+
+        measurements = {}
+        if floors:
+            base = baseline_summary["stats"]
+            for stat in floors:
+                if stat not in base or type(base[stat]) not in (float, int, type(None)):
+                    raise ValueError(f"Unknown or non-numeric PoB stat {stat!r}")
+            measurements[()] = {stat: base[stat] for stat in floors}
 
         def _make_pick(
             offer: BudgetOffer,
@@ -290,7 +371,7 @@ def plan_budget_upgrades(
                 config=baseline_config,
                 items=_items_after(selection),
             )
-            if reason := _rejection(baseline, after):
+            if reason := _rejection(baseline, after, custom_floors=bool(floors)):
                 rejected[reason] += 1
                 return None, reason, after
             picks = [
@@ -301,6 +382,10 @@ def plan_budget_upgrades(
                 )
                 for offer in selection
             ]
+            if floors:
+                measurements[tuple((p.slot, p.listing_id) for p in picks)] = {
+                    stat: result["stats"].get(stat) for stat in floors
+                }
             return (cost, picks, after), None, after
 
         def _eval_selection(
@@ -309,7 +394,7 @@ def plan_budget_upgrades(
             row, _, _ = _eval_selection_raw(cost, selection)
             return row
 
-        if assignments is not None and len(assignments) <= 8:
+        if assignments is not None and (floors or len(assignments) <= 8):
             for cost, selection in assignments:
                 if row := _eval_selection(cost, selection):
                     feasible.append(row)
@@ -534,7 +619,7 @@ def plan_budget_upgrades(
                 for prev_cost, prev_sel, _, _ in beam:
                     used_ids = {o.listing_id for o in prev_sel}
                     for offer in group[:4]:
-                        total = prev_cost + Fraction(str(offer.price_exalted))
+                        total = prev_cost + Fraction(str(offer.price_exalted or 0))
                         if total > maximum or offer.listing_id in used_ids:
                             continue
                         next_sel = (*prev_sel, offer)
@@ -564,12 +649,19 @@ def plan_budget_upgrades(
                 pass
 
     plans = []
+    floor_checks = []
     for ceiling in ceilings:
-        affordable = [entry for entry in feasible if entry[0] <= ceiling]
-        spent, picks, after = max(
-            affordable,
+        affordable = sorted(
+            (entry for entry in feasible if entry[0] <= ceiling),
             key=lambda entry: (metric_value(entry[2]), -entry[0], secondary_value(entry[2])),
+            reverse=True,
         )
+        if floors:
+            check, affordable = _floor_check(ceiling, affordable, floors, measurements)
+            floor_checks.append(check)
+            if not affordable:
+                continue
+        spent, picks, after = affordable[0]
         plans.append(
             BudgetPlan(
                 budget_exalted=float(ceiling),
@@ -592,7 +684,7 @@ def plan_budget_upgrades(
             "budget upgrade DPS/EHP and resistance constraints may be inaccurate until "
             "all equipped slots have valid item text."
         )
-    return BudgetPlanReport(
+    report = BudgetPlanReport(
         slot=slot,
         objective=objective,
         baseline=baseline,
@@ -601,5 +693,13 @@ def plan_budget_upgrades(
         combinations_evaluated=evaluated_count,
         rejection_counts=dict(rejected),
         plans=plans,
+        floor_checks=floor_checks,
         warnings=report_warnings,
     )
+    if floors:
+        report.constraints = (
+            *report.constraints[:3],
+            "Explicit stat floors replace resistance and EHP non-regression.",
+            report.constraints[-1],
+        )
+    return report

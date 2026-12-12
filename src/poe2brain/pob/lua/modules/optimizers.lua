@@ -1176,7 +1176,7 @@ return function(ctx)
 			local supports = {}
 			for gemId, gemData in pairs(build.data.gems or {}) do
 				local ge = gemData.grantedEffect
-				if ge and ge.support then
+				if ge and ge.support and (not params.supportNames or params.supportNames[gemData.name]) then
 					local isLineage = isLineageGem(gemData)
 					local sTier = tonumber(gemData.Tier) or 0
 					local isKalguuran = isKalguuranSupport(gemData)
@@ -2262,11 +2262,39 @@ return function(ctx)
 		}
 	end
 
+	-- Use the loaded tree version, including transformed nodes and jewel-granted access.
+	methods.leveling_graph = function(params)
+		ctx.ensureSlot(ctx.normalizeSlotName(params, "slot"), false)
+		local spec = ctx.build.spec
+		spec:BuildAllDependsAndPaths()
+		local nodes = {}
+		for id, node in pairs(spec.allocNodes) do
+			local links, grants = {}, {}
+			for _, other in ipairs(node.linked) do
+				if other.alloc and spec:CanPathThroughAllocMode(other.allocMode or 0, node) then
+					links[#links + 1] = other.id
+				end
+			end
+			for _, source in ipairs(node.intuitiveLeapLikesAffecting) do
+				grants[#grants + 1] = source.id
+			end
+			nodes[#nodes + 1] = {
+				id = id, name = node.dn, type = node.type, links = links, grants = grants,
+				ascendancy = node.ascendancyName ~= nil, weaponSet = node.allocMode or 0,
+				freeEntry = node.isFreeAllocate or false,
+				free = node.isFreeAllocate or node.isMultipleChoiceOption or false,
+			}
+		end
+		return { nodes = nodes }
+	end
+
 	methods.diff_passive_nodes = function(params)
 		local slotName = ctx.normalizeSlotName(params, "slot")
 		ctx.ensureSlot(slotName, false)
 		local build = ctx.build
-		build.spec:BuildAllDependsAndPaths()
+		if params.includePath or params.includeDependents then
+			build.spec:BuildAllDependsAndPaths()
+		end
 		local calcFunc, baseOut = build.calcsTab:GetMiscCalculator()
 
 		local addSet = {}
