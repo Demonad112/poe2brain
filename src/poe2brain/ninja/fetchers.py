@@ -1178,12 +1178,13 @@ def fetch_character(
     assert pob_code is not None
     xml_text = decode_pob2_code_to_xml(pob_code)
     insp = inspect_pob2_xml_or_code(xml_text)
-    if (
+    export_incomplete = bool(
         source_kind in _LIVE_CAMPAIGN_SOURCES
         and (insp.level or 0) >= _CAMPAIGN_DONE_LEVEL
         and insp.active_skills
         and all(is_non_primary_skill(sk) for sk in insp.active_skills)
-    ):
+    )
+    if export_incomplete:
         notes.insert(
             0,
             "export_missing_main_skill: The poe.ninja PoB export for this level "
@@ -1219,6 +1220,7 @@ def fetch_character(
         and resolved_char
         and source_kind != "poeninja_archived_corpus"
         and resolved_tm is None
+        and not export_incomplete
     ):
         rec_league = resolved_league or league
         rec_mode, _ = _league_family_specs(rec_league)

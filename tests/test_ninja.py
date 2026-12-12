@@ -1249,5 +1249,6 @@ def test_character_export_without_damage_skills_is_flagged(tmp_path: Path) -> No
         min_uncached_char_interval_seconds=0.0,
     ) as svc:
         imp = svc.fetch_character("acct-1234", "UtilityOnly")
+        assert svc.build_store.find_character("acct-1234", "UtilityOnly") is None
     assert imp.notes and imp.notes[0].startswith("export_missing_main_skill:")
     assert "Herald of Ice" in imp.notes[0]
