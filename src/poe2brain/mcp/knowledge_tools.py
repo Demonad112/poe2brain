@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -41,10 +41,14 @@ def poe2_init(
 
 
 @common._mcp_tool
-def poe2_status() -> dict[str, Any]:
-    """Verify synced PoE2 patch, default league, SQLite DB, headless PoB2, and update freshness."""
+def poe2_status(plan_for: str | None = None) -> dict[str, Any]:
+    """Check engine readiness, or plan_for a question to list tool calls and missing inputs."""
 
     def _run() -> dict[str, Any]:
+        if plan_for is not None:
+            from poe2brain.mcp.planner import execute_plan
+
+            return execute_plan(plan_for)
         status = common.collect_engine_status()
         upd = status.update
         if upd and upd.should_notify and upd.latest_version and not upd.patch_outdated:
@@ -101,13 +105,17 @@ def poe2_search_knowledge(
     category: str | None = None,
     limit: int = 12,
     queries: list[str] | None = None,
+    source: Literal["sqlite", "wiki"] = "sqlite",
 ) -> dict[str, Any]:
-    """FTS5 + exact search across PoE2 mechanics, keywords, gems, uniques, bases & beasts.
-
-    Batch up to 12 searches with `queries=[...]`.
-    """
+    """Search synced PoE2 data (batch up to 12). Use source='wiki' for a community page."""
 
     def _run() -> dict[str, Any]:
+        if source == "wiki":
+            from poe2brain.knowledge.community import execute_community_wiki
+
+            if queries is not None or category:
+                raise ValueError("Wiki lookup takes a single query without a category.")
+            return execute_community_wiki(query)
         if queries is not None:
             cleaned = [str(q).strip() for q in queries if str(q).strip()]
             if not cleaned:

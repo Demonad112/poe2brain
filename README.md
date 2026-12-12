@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **96 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **98 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (96 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (98 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -265,7 +265,7 @@ uv run poe2brain-mcp
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **96 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **98 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
 
 For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-within 3 --json`. Pass a returned node ID to `--path-to` for its allocation order and point cost. The equivalent MCP parameters are `class_region`, `reachable_within` and `path_to`.
 
@@ -275,8 +275,8 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | Pillar | MCP Tool (`poe2brain`) | CLI Command (`uv run ...`) | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Setup** | `poe2_init` | `poe2 init <realm> --json` | Save the player’s realm for the CLI and MCP. |
-| **Health** | `poe2_status` | `poe2 version --json` | Verify synced PoE2 `1.0.0` gamedata patch, default league, SQLite DB, native `1_0` tree version, and headless PoB2 readiness. |
-| **Knowledge** | `poe2_search_knowledge` | `poe2 wiki search "<query>" [--category <cat>] [--limit 12] --json` | FTS5 + exact search (or MCP batch `queries=[...]` up to 12/call) across 918 GGG `KeywordPopups`, 116 mechanics cards for 1.0.0.2, 1,352 gems (1,107 live), 528 uniques (528 live), 4,071 live bases, 318 augments, 318 levers, and 882 runeforge recipes. |
+| **Health** | `poe2_status` | `poe2 version --json` or `poe2 plan "Upgrade my boots for 30 ex" --json` | Use `plan_for="Upgrade my boots for 30 ex"` to list ordered calls, arguments and missing inputs without executing them. Verify synced PoE2 `1.0.0` gamedata patch, default league, SQLite DB, native `1_0` tree version, and headless PoB2 readiness. |
+| **Knowledge** | `poe2_search_knowledge` | `poe2 wiki search "<query>" [--category <cat>] [--limit 12] --json` or `poe2 wiki community "Spirit" --json` | Use `source="wiki", query="Spirit"` for a community extract, URL and revision timestamp (1h cache). Keep it separate from GGG data. FTS5 + exact search (or MCP batch `queries=[...]` up to 12/call) across 918 GGG `KeywordPopups`, 116 mechanics cards for 1.0.0.2, 1,352 gems (1,107 live), 528 uniques (528 live), 4,071 live bases, 318 augments, 318 levers, and 882 runeforge recipes. |
 | **Knowledge** | `poe2_explain_mechanic` | `poe2 wiki mechanic "<topic>" --json` | Authoritative `MechanicFact` (`poe1_trap`, `poe2_live_rule`, `formula_expr`) + official GGG keyword popups (supports MCP batch `topics=[...]`). |
 | **Knowledge** | `poe2_inspect_gem` | `poe2 wiki gem "<name>" --json` | Active, Spirit, Meta, Tiered Support (`I`/`II`/`III`), and `lineage_support` (`max_copies_per_char=1`) gem inspection. |
 | **Knowledge** | `poe2_inspect_base` | `poe2 wiki base "<name>" [--ilvl 82] --json` | Base properties, implicits, `display_tier=1` affixes at `ilvl`, and PoE1 / stale `Expert ` trap warnings. |
@@ -291,7 +291,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **PoB2** | `poe2_pob_export` | `poe2 pob export --slot main --format learning_html --out guide.html` | `poe2_pob_export(fmt="learning_html")` returns a self-contained interactive guide to skills, gear, defenses and leveling. Other formats include `code`, `xml`, `ggg_json` and the five-milestone `ggg_build_pack`. |
 | **PoB2** | `poe2_pob_stats` | `poe2 pob stats [--slot main] --json` | Extract `FullDPS`, `TotalEHP`, `Life`, `ES`, `Mana`, `Spirit`, resists, `chaos_immune`, Max Hits, `movement_speed_mod`, `attack_cast_speed`, crit, `Block`, `Deflection`, `Evasion`, `Armour`. |
 | **PoB2** | `poe2_pob_audit` | `poe2 pob audit [<code_url_or_file>] [--slot main] [--full] --json` | Compare raw and sustainable Pinnacle stats and review `bottlenecks`. Use `full=True` or `--full` for `defense_layers`, split into Avoidance, Mitigation and Recovery. |
-| **PoB2** | `poe2_pob_compare` | `poe2 pob compare [--slot-a early] [--slot-b main] [--dewater] [--target-checklist] --json` | Compare two PoB2 slots across DPS/EHP, gear/uniques, skills, passives, and Gold respec, or run `target_checklist=True` (`--target-checklist`) for guide-vs-character per-slot stat coverage, config diff, and single-slot ROI. |
+| **PoB2** | `poe2_pob_compare` | `poe2 pob compare [--slot-a early] [--slot-b main] [--dewater] [--target-checklist] [--guide-text FILE] --json` | Pass `guide_text="Use Ice Shot"` or a UTF-8 file to check English and Chinese names against `slot_a` (default `main` for prose). Review confidence and `ambiguous_lines`. Compare two PoB2 slots across DPS/EHP, gear/uniques, skills, passives, and Gold respec, or run `target_checklist=True` (`--target-checklist`) for guide-vs-character per-slot stat coverage, config diff, and single-slot ROI. |
 | **PoB2** | `poe2_pob_hc_audit` | `poe2 pob hc-audit [<code_url_or_file>] [--slot main] [--top-nodes 5] [--client-log PATH] [--death-recap TEXT] --json` | Audit Max Hits, ES bypass, charms and defensive respecs. Read-only `Client.txt` analysis reports session duration, zones and deaths. Pass pasted text to `poe2_pob_hc_audit(client_log=..., death_recap=...)` to add Death Recap details to the latest death. |
 | **PoB2** | `poe2_pob_eval_item` | `poe2 pob eval-item --equip-slot "<slot>" --item-text "<text>" [--slot main] --json` | Preview a swap, including `Charm 6` or `Weapon 1 Set 3`. Item Fit grades it as an upgrade, sidegrade or downgrade (`item_fit.verdict`) alongside DPS, EHP and Spirit deltas. |
 | **PoB2** | `poe2_pob_stat_weights` | `poe2 pob weights --equip-slot "<slot>" [--objective balanced\|dps\|ehp] [--slot main] --json` | Compute marginal PoB2 stat weights (`SlotStatWeights`) and unauthenticated-safe `trade2` filter JSON. |

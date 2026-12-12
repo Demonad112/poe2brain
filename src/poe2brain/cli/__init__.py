@@ -642,6 +642,13 @@ def _build_typer_app() -> Any:
 
     lazy_top_commands: tuple[tuple[str, str, str, str, bool], ...] = (
         (
+            "plan",
+            "poe2brain.cli.setup_cmds",
+            "plan_cmd",
+            "Plan PoE2 tool calls and show missing inputs for a question.",
+            False,
+        ),
+        (
             "init",
             "poe2brain.cli.setup_cmds",
             "init_cmd",

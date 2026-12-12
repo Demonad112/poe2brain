@@ -169,6 +169,23 @@ wiki_app = typer.Typer(
 )
 
 
+@wiki_app.command("community")
+def wiki_community_cmd(query: str, json_output: JsonOpt = False) -> None:
+    """Look up a community PoE2 Wiki page by title or search query."""
+    from poe2brain.knowledge.community import execute_community_wiki
+
+    def _render(data: dict[str, Any]) -> None:
+        console.print(data["source_label"])
+        if data["title"] is None:
+            console.print("No matching page.")
+            return
+        console.print(data["title"], data["url"], markup=False)
+        console.print("Revision", data["revision_timestamp"] or "N/A")
+        console.print(data["extract"] or "No extract available.", markup=False)
+
+    _run_cli(json_output, lambda: execute_community_wiki(query), _render)
+
+
 @wiki_app.command("search")
 def wiki_search_cmd(
     query: Annotated[str, typer.Argument(help="Search query across PoE2 gamedata.")],

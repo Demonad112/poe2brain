@@ -46,6 +46,7 @@ from poe2brain.pob.bridge import (
 )
 from poe2brain.pob.fix_gaps import GapFixReport
 from poe2brain.pob.fix_gaps import fix_build_gaps as _fix_build_gaps
+from poe2brain.pob.guide_text import GuideTextSpec
 from poe2brain.pob.hc_audit import (
     _evaluate_hc_rip_risks as _evaluate_hc_rip_risks,
 )
@@ -838,7 +839,7 @@ class BuildService:
     def compare_target_checklist(
         self,
         slot_a: str,
-        slot_b: str,
+        slot_b: str | GuideTextSpec,
         *,
         dewater: bool = False,
     ) -> dict[str, Any]:

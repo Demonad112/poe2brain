@@ -39,6 +39,23 @@ def run_bootstrap_script(*args: Any, **kwargs: Any) -> dict[str, Any]:
     return _impl(*args, **kwargs)
 
 
+def plan_cmd(question: str, json_output: JsonOpt = False) -> None:
+    """Plan PoE2 tool calls for a question without executing them."""
+    import json
+
+    from poe2brain.mcp.planner import execute_plan
+
+    def _render(data: dict[str, Any]) -> None:
+        console.print(data["intent"])
+        for i, step in enumerate(data["steps"], 1):
+            args = json.dumps(step["arguments"], ensure_ascii=False)
+            console.print(f"{i}. {step['tool']} {args}", markup=False)
+            if step["missing_inputs"]:
+                console.print("   Needs " + ", ".join(step["missing_inputs"]))
+
+    _run_cli(json_output, lambda: execute_plan(question), _render, include_runtime_notices=False)
+
+
 def init_cmd(
     realm: Annotated[
         GameRealm | None, typer.Argument(help="Game realm: cn (国服) or international (国际服).")

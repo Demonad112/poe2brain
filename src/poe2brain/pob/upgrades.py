@@ -30,6 +30,7 @@ from poe2brain.pob.slots import EQUIPMENT_SLOTS, normalize_slot_name
 
 if TYPE_CHECKING:
     from poe2brain.models.items import ParsedItem, ParsedMod
+    from poe2brain.pob.guide_text import GuideTextSpec
     from poe2brain.pob.service import BuildService
 
 
@@ -641,6 +642,14 @@ def estimate_gold_respec_cost(
     )
 
 
+def _clean_item_title(it: Mapping[str, Any]) -> str:
+    raw_nm = str(it.get("title") or it.get("name") or "").strip()
+    base_nm = str(it.get("baseName") or "").strip()
+    if raw_nm and base_nm and raw_nm.endswith(f", {base_nm}"):
+        return raw_nm[: -(len(base_nm) + 2)].strip()
+    return raw_nm or base_nm
+
+
 def compare_slots(
     service: BuildService,
     slot_a: str,
@@ -706,13 +715,6 @@ def compare_slots(
         if isinstance(it, Mapping) and it.get("slot")
     }
     all_eq_slots = list(dict.fromkeys([*items_a.keys(), *items_b.keys()]))
-
-    def _clean_item_title(it: Mapping[str, Any]) -> str:
-        raw_nm = str(it.get("title") or it.get("name") or "").strip()
-        base_nm = str(it.get("baseName") or "").strip()
-        if raw_nm and base_nm and raw_nm.endswith(f", {base_nm}"):
-            return raw_nm[: -(len(base_nm) + 2)].strip()
-        return raw_nm or base_nm
 
     def _item_lines(item: Mapping[str, Any]) -> list[str]:
         return [line for line in item["raw"].splitlines() if not line.startswith("Unique ID:")]
@@ -1716,7 +1718,7 @@ def _extract_item_stat_families(raw_text: str) -> list[str]:
 def build_target_checklist(
     service: BuildService,
     slot_a: str,
-    slot_b: str,
+    slot_b: str | GuideTextSpec,
     *,
     dewater: bool = False,
 ) -> dict[str, Any]:
@@ -1729,12 +1731,9 @@ def build_target_checklist(
     - `mutation_roi` (ranked single-slot PoB2 DPS/EHP delta swapping `slot_b`'s item onto `slot_a`).
     """
     insp_a = service.inspect_build(slot_a, include_item_raw=True)
-    insp_b = service.inspect_build(slot_b, include_item_raw=True)
     stats_a: BuildStats = insp_a["stats"]
-    stats_b: BuildStats = insp_b["stats"]
     if dewater:
         stats_a = service.audit_build(slot_a, apply_dewater=False).sustainable_pinnacle_stats
-        stats_b = service.audit_build(slot_b, apply_dewater=False).sustainable_pinnacle_stats
 
     # 1. Hard warnings FIRST (current character defects before tuning DPS)
     hard_warnings: list[dict[str, Any]] = []
@@ -1783,6 +1782,47 @@ def build_target_checklist(
                 "message": f"Spirit over-reserved ({stats_a.spirit_unreserved:+d} unreserved).",
             }
         )
+
+    current = {
+        "current_slot": slot_a,
+        "hard_warnings": hard_warnings,
+        "current_dps": round(stats_a.full_dps or stats_a.effective_dps, 2),
+        "current_ehp": round(stats_a.total_ehp, 2),
+    }
+    if isinstance(slot_b, dict):
+        build = insp_a["stats"]
+        present = {
+            "gem": {
+                gem["name"]
+                for group in insp_a["skills"]["socketGroups"] if group["enabled"]
+                for gem in group["gems"] if gem["enabled"]
+            },
+            "unique": {
+                _clean_item_title(item) for item in insp_a["items"] if item["rarity"] == "UNIQUE"
+            },
+            "keystone": set(build.keystones),
+            "notable": set(build.notables + build.ascendancy_notables),
+            "ascendancy": {build.ascendancy_name},
+        }
+        return {
+            **current,
+            "target_slot": None,
+            "target_dps": None,
+            "target_ehp": None,
+            "slot_stat_coverage": None,
+            "config_diff": None,
+            "mutation_roi": None,
+            "requirements": [
+                {**req, "met": req["name"] in present[req["kind"]]}
+                for req in slot_b["requirements"]
+            ],
+            "ambiguous_lines": slot_b["ambiguous_lines"],
+        }
+
+    insp_b = service.inspect_build(slot_b, include_item_raw=True)
+    stats_b: BuildStats = insp_b["stats"]
+    if dewater:
+        stats_b = service.audit_build(slot_b, apply_dewater=False).sustainable_pinnacle_stats
 
     # 2. Per-slot target stat coverage
     items_a = {
@@ -1919,14 +1959,11 @@ def build_target_checklist(
             mutation_roi = []
 
     return {
-        "current_slot": slot_a,
+        **current,
         "target_slot": slot_b,
-        "hard_warnings": hard_warnings,
         "slot_stat_coverage": slot_stat_coverage,
         "config_diff": config_diff,
         "mutation_roi": mutation_roi,
         "target_dps": round(stats_b.full_dps or stats_b.effective_dps, 2),
-        "current_dps": round(stats_a.full_dps or stats_a.effective_dps, 2),
         "target_ehp": round(stats_b.total_ehp, 2),
-        "current_ehp": round(stats_a.total_ehp, 2),
     }
