@@ -425,11 +425,18 @@ def _spirit_text(value: int | None, *, signed: bool = False) -> str:
 @pob_app.command("eval-item")
 def pob_eval_item_cmd(
     equip_slot: Annotated[
-        str,
+        str | None,
         typer.Option(
             "--equip-slot", help="PoB2 equipment slot (e.g. 'Weapon 1', 'Body Armour', 'Ring 1')."
         ),
-    ],
+    ] = None,
+    rank_uniques: Annotated[
+        str | None, typer.Option("--rank-uniques", help="Rank up to 60 live uniques for this slot.")
+    ] = None,
+    metric: Annotated[
+        str, typer.Option("--metric", help="Rank by CombinedDPS, TotalEHP or a resist delta.")
+    ] = "CombinedDPS",
+    limit: Annotated[int, typer.Option("--limit", help="Number of ranked uniques.")] = 10,
     item_text: Annotated[
         str | None, typer.Option("--item-text", help="Candidate PoB2 or Ctrl+C item text.")
     ] = None,
@@ -443,13 +450,23 @@ def pob_eval_item_cmd(
     slot: Annotated[str, typer.Option("--slot", help="Named PoB2 build slot.")] = "main",
     json_output: JsonOpt = False,
 ) -> None:
-    """Evaluate a candidate item non-destructively via PoB2 GetMiscCalculator()."""
+    """Preview an item swap or rank live uniques for an equipment slot."""
 
     def _compute() -> dict[str, Any]:
         from poe2brain.pob.cn import normalize_item_text_for_pob2 as normalize_cn_item_text
 
         svc = get_build_service()
         ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+        if rank_uniques is not None:
+            from poe2brain.pob.upgrades import execute_rank_uniques
+
+            if equip_slot or file_path or item_text or price_exalted is not None:
+                raise ValueError("Use --rank-uniques separately from a single item swap")
+            return execute_rank_uniques(
+                svc, slot=slot, rank_uniques_slot=rank_uniques, metric=metric, limit=limit
+            )
+        if not equip_slot:
+            raise ValueError("Provide --equip-slot or --rank-uniques")
         raw_txt = _read_item_input(file_path=file_path, text=item_text)
         assert raw_txt is not None
         pob_txt = normalize_item_text_for_pob2(normalize_cn_item_text(raw_txt))
@@ -462,6 +479,16 @@ def pob_eval_item_cmd(
         return diff.model_dump(mode="json")
 
     def _render(data: dict[str, Any]) -> None:
+        if rank_uniques is not None:
+            table = Table(title=f"{data['equipment_slot']} uniques")
+            for column in ("Name", f"Δ {metric}", "Attribute shortfalls"):
+                table.add_column(column)
+            for row in data["ranked"]:
+                gaps = ", ".join(f"{key} {n}" for key, n in row["attribute_violations"].items())
+                table.add_row(row["name"], f"{row['delta'][metric]:+,.2f}", gaps)
+            console.print(table)
+            console.print(f"{len(data['unmodeled'])} of {data['candidate_count']} unmodeled")
+            return
         console.print(
             f"[bold cyan]Item Swap ({data['equipment_slot']})[/bold cyan]: "
             f"Effective DPS {data['full_dps_before']:,.1f} -> {data['full_dps_after']:,.1f} "
@@ -1008,6 +1035,13 @@ def pob_radius_jewels_cmd(
 @pob_app.command("what-if")
 def pob_what_if_cmd(
     slot: Annotated[str, typer.Option("--slot", help="Target PoB2 build slot.")] = "main",
+    solve_for: Annotated[
+        str | None,
+        typer.Option("--solve-for", help="Modifier with # (0..2000). Use #*2 for a 1:2 roll."),
+    ] = None,
+    target: Annotated[
+        str | None, typer.Option("--target", help="Minimum PoB stat, e.g. FireResist=75.")
+    ] = None,
     equip: Annotated[
         list[str] | None,
         typer.Option(
@@ -1099,12 +1133,9 @@ def pob_what_if_cmd(
     """Run compound PoB2 what-if simulations (multi-slot, mod edits, passives, level, borrow)."""
 
     def _compute() -> dict[str, Any]:
-        return execute_pob_what_if(
+        changes = dict(
             slot=slot,
             equip_items=equip,
-            equip_slot=equip_slot,
-            item_text=item_text,
-            item_file=str(item_file) if item_file is not None else None,
             edit_slot=edit_slot,
             add_mod_lines=add_mod,
             remove_mod_substrings=remove_mod,
@@ -1119,8 +1150,26 @@ def pob_what_if_cmd(
             include_scenario_matrix=scenario_matrix,
             apply=apply,
         )
+        if solve_for is not None or target is not None:
+            from poe2brain.mcp.pob_tools import execute_pob_what_if as execute_what_if
+
+            if equip_slot or item_text or item_file:
+                raise ValueError("Use --solve-for separately from an item swap")
+            return execute_what_if(**changes, solve_for=solve_for, target=target)
+        return execute_pob_what_if(
+            **changes, equip_slot=equip_slot, item_text=item_text, item_file=item_file
+        )
 
     def _render(data: dict[str, Any]) -> None:
+        if solve_for is not None:
+            stat = data["stat"]
+            before, after = data["before_stats"][stat], data["after_stats"][stat]
+            needed = data["value_needed"]
+            label = data["modifier"] if needed else "Already met"
+            if needed is None:
+                label = f"Unreachable within 0..{data['max_value']}"
+            console.print(f"{label} | {stat} {before} -> {after} | {data['evaluations']} probes")
+            return
         base_st = data["baseline_stats"]
         after_st = data["after_stats"]
         before = base_st["spirit_unreserved"]

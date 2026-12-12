@@ -64,6 +64,8 @@ _READ_ONLY_RPC_METHODS: frozenset[str] = frozenset(
         "snapshot_all_slots",
         "switch_slot",
         "simulate_what_if_fast",
+        "solve_for",
+        "eval_uniques",
         "ablate_slots_batch",
         "dewater_export_snapshot",
         "dewater_export_pair",

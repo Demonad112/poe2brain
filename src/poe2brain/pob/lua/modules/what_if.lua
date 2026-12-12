@@ -788,6 +788,61 @@ return function(ctx)
 		end
 	end
 
+	methods.solve_for = function(params)
+		ctx.ensureSlot(params.slot, false)
+		local original = ctx.getActiveCustomModsText()
+		local stat, target = params.stat, params.threshold
+		local function stats(output)
+			local result = {}
+			for _, key in ipairs({ "Life", "FireResist", "TotalEHP", "CombinedDPS", stat }) do
+				result[key] = ctx.safeNum(output[key], dkjson.null)
+			end
+			return result
+		end
+		local before = stats(ctx.build.calcsTab.mainOutput)
+		local limit = 2000
+		local result = { before_stats = before, after_stats = before, evaluations = 0,
+			value_needed = dkjson.null, modifier = dkjson.null, max_value = limit }
+		if before[stat] == dkjson.null then return result end
+		if before[stat] >= target then
+			result.value_needed = 0
+			return result
+		end
+
+		local snap = captureFastCowState(ctx.build, { touchConfig = true })
+		local ok, err = pcall(function()
+			-- The upper sentinel means unreachable. 2001 outcomes need at most 11 probes.
+			local lo, hi = 0, limit + 1
+			while hi - lo > 1 do
+				local n = math.floor((lo + hi) / 2)
+				local line = params.prefix .. n
+				if params.middle then
+					line = line .. params.middle .. math.floor(n * params.ratio + 0.5)
+				end
+				line = line .. params.suffix
+				applyConfigValuesInPlace(ctx.build, { customMods = original .. "\n" .. line })
+				wipeTable(GlobalCache.cachedData.CALCULATOR)
+				local env = ctx.build.calcsTab.calcs.buildOutput(ctx.build, "CALCULATOR")
+				local after = stats(env.player.output)
+				result.evaluations = result.evaluations + 1
+				if after[stat] == dkjson.null then
+					result.after_stats = after
+					result.value_needed, result.modifier = dkjson.null, dkjson.null
+					return
+				elseif after[stat] >= target then
+					hi = n
+					result.value_needed, result.modifier, result.after_stats = n, line, after
+				else
+					lo = n
+					if n == limit then result.after_stats = after end
+				end
+			end
+		end)
+		restoreFastCowState(ctx.build, snap)
+		if not ok then error(err, 0) end
+		return result
+	end
+
 	methods.simulate_what_if_fast = function(params)
 		params = params or {}
 		local slotName = ctx.normalizeSlotName(params, "slot")
