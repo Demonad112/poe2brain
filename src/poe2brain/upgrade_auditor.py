@@ -45,6 +45,7 @@ from poe2brain.pob.cn import normalize_export_item_modifiers
 from poe2brain.pob.service import BuildService, _to_build_stats
 from poe2brain.pob.upgrades import (
     LiveUpgradeCandidate,
+    _balanced_gain,
     _classify_topoff_slot_profile,
     _synthesize_topoff_pob_item_text,
     _to_item_upgrade_diff,
@@ -893,7 +894,7 @@ def _priority_gain_score(
         return max(0.0, 1.0 * ehp_pct + 0.15 * max(-5.0, dps_pct) + 0.45 * res_bonus)
     if dps_pct <= 0.1 and ehp_pct <= 0.1 and res_bonus <= 0:
         return 0.0
-    return max(0.0, 0.65 * dps_pct + 0.50 * ehp_pct + 0.30 * res_bonus)
+    return max(0.0, _balanced_gain(dps_pct, ehp_pct, res_bonus))
 
 
 def _is_safe_upgrade(

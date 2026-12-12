@@ -386,6 +386,24 @@ return function(ctx)
 				}
 				if includeRaw then
 					entry.raw = item:BuildRaw()
+					-- Follow Item:BuildRaw order. Multi-line mods cannot be ablated one line at a time.
+					local index = 0
+					for _, group in ipairs({ item.runeModLines, item.enchantModLines,
+						item.classRequirementModLines, item.implicitModLines, item.explicitModLines }) do
+						for _, mod in ipairs(group) do
+							local _, breaks = mod.line:gsub("\n", "")
+							if breaks > 0 or mod.extra or mod.disabled or not item:CheckModLineVariant(mod) then
+								entry.unmodeledLines = entry.unmodeledLines or {}
+								for n = index + 1, index + breaks + 1 do
+									table.insert(entry.unmodeledLines, n)
+								end
+							elseif mod.range and mod.line:find("%(%-?[%d%.]+%-%-?[%d%.]+%)") then
+								entry.rolledLines = entry.rolledLines or {}
+								entry.rolledLines[tostring(index + 1)] = itemLib.applyRange(mod.line, mod.range)
+							end
+							index = index + breaks + 1
+						end
+					end
 				end
 				equipped[#equipped + 1] = entry
 			end

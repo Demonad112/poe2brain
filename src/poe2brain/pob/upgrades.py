@@ -29,7 +29,7 @@ from poe2brain.pob.cn import normalize_item_text_for_pob2
 from poe2brain.pob.slots import EQUIPMENT_SLOTS, normalize_slot_name
 
 if TYPE_CHECKING:
-    from poe2brain.models.items import ParsedItem
+    from poe2brain.models.items import ParsedItem, ParsedMod
     from poe2brain.pob.service import BuildService
 
 
@@ -970,6 +970,26 @@ def _parse_pob_item_mods(text: str) -> ParsedItem | None:
     return parse_clipboard_item("\n".join(sections))
 
 
+def _mod_fit(mod: ParsedMod) -> dict[str, Any]:
+    # The parser may select the nearest SQLite row even when no tier fits.
+    matches = len(mod.values) == len(mod.roll_ranges) and all(
+        bounds.min <= value <= bounds.max
+        for value, bounds in zip(mod.values, mod.roll_ranges, strict=True)
+    )
+    return {
+        "text": mod.raw_text,
+        "affix_side": mod.affix_side,
+        "values": mod.values,
+        "display_tier": mod.display_tier if matches else None,
+        "roll_ranges": [r.model_dump() for r in mod.roll_ranges]
+        if matches and mod.roll_ranges
+        else None,
+        "roll_min": mod.roll_min if matches else None,
+        "roll_max": mod.roll_max if matches else None,
+        "roll_percentile": mod.roll_percentile if matches else None,
+    }
+
+
 def _item_fit(diff: ItemUpgradeDiff, item: ParsedItem | None) -> dict[str, Any]:
     """Mixed DPS/EHP changes are sidegrades. A broken requirement overrides gains."""
     changes = {"DPS": diff.full_dps_pct, "EHP": diff.total_ehp_pct}
@@ -987,25 +1007,7 @@ def _item_fit(diff: ItemUpgradeDiff, item: ParsedItem | None) -> dict[str, Any]:
     for mod in item.mods if item else ():
         if mod.domain in {"explicit", "fractured", "crafted", "desecrated"} and not mod.affix_side:
             known_sides = False
-        # The parser may select the nearest SQLite row even when no tier fits.
-        matches = len(mod.values) == len(mod.roll_ranges) and all(
-            bounds.min <= value <= bounds.max
-            for value, bounds in zip(mod.values, mod.roll_ranges, strict=True)
-        )
-        mods.append(
-            {
-                "text": mod.raw_text,
-                "affix_side": mod.affix_side,
-                "values": mod.values,
-                "display_tier": mod.display_tier if matches else None,
-                "roll_ranges": [r.model_dump() for r in mod.roll_ranges]
-                if matches and mod.roll_ranges
-                else None,
-                "roll_min": mod.roll_min if matches else None,
-                "roll_max": mod.roll_max if matches else None,
-                "roll_percentile": mod.roll_percentile if matches else None,
-            }
-        )
+        mods.append(_mod_fit(mod))
     return {
         "mod_count": len(mods) if item else None,
         "prefix_count": item.prefix_count if item and known_sides else None,
@@ -1053,6 +1055,11 @@ diff_item = eval_item
 _RESISTS = ("FireResist", "ColdResist", "LightningResist", "ChaosResist")
 _RANK_METRICS = ("CombinedDPS", "TotalEHP", *_RESISTS)
 _ATTRIBUTES = ("Str", "Dex", "Int")
+
+
+def _balanced_gain(dps_pct: float, ehp_pct: float, resist_bonus: float) -> float:
+    """Signed gain using the upgrade auditor's balanced slot weights."""
+    return 0.65 * dps_pct + 0.50 * ehp_pct + 0.30 * resist_bonus
 
 
 def _unique_categories(slot: str) -> tuple[str, ...]:
