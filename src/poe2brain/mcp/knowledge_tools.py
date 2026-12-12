@@ -41,8 +41,8 @@ def poe2_init(
 
 
 @common._mcp_tool
-def poe2_status() -> dict[str, Any]:
-    """Verify synced PoE2 patch, default league, SQLite DB, headless PoB2, and update freshness."""
+def poe2_status(rate_limits: bool = False) -> dict[str, Any]:
+    """Check patch, league, SQLite, PoB2 and updates. Set rate_limits for observed GGG quotas."""
 
     def _run() -> dict[str, Any]:
         status = common.collect_engine_status()
@@ -51,7 +51,12 @@ def poe2_status() -> dict[str, Any]:
             from poe2brain.setup.updater import mark_update_notified
 
             mark_update_notified(upd.latest_version)
-        return status.model_dump(mode="json")
+        result = status.model_dump(mode="json")
+        if rate_limits:
+            from poe2brain.http import execute_rate_limits
+
+            result.update(execute_rate_limits())
+        return result
 
     return common._safe_tool_call(_run, include_runtime_notices=False)
 
@@ -101,11 +106,17 @@ def poe2_search_knowledge(
     category: str | None = None,
     limit: int = 12,
     queries: list[str] | None = None,
+    patch_feed: bool = False,
+    since: str | None = None,
 ) -> dict[str, Any]:
-    """FTS5 + exact search across PoE2 mechanics, keywords, gems, uniques, bases & beasts.
+    """Search PoE2 data (batch up to 12 queries) or GGG patch_feed by entity since YYYY-MM-DD."""
 
-    Batch up to 12 searches with `queries=[...]`.
-    """
+    def _search(term: str, count: int) -> dict[str, Any]:
+        if patch_feed:
+            from poe2brain.knowledge.patch_feed import execute_patch_feed
+
+            return execute_patch_feed(term, since=since, limit=count)
+        return _run_single_knowledge_search(term, category=category, limit=count)
 
     def _run() -> dict[str, Any]:
         if queries is not None:
@@ -113,10 +124,7 @@ def poe2_search_knowledge(
             if not cleaned:
                 raise ValueError("Provide at least one non-empty query in `queries`.")
             per_limit = max(1, min(int(limit), 6))
-            items = [
-                _run_single_knowledge_search(q, category=category, limit=per_limit)
-                for q in cleaned[:_MAX_BATCH_KNOWLEDGE_QUERIES]
-            ]
+            items = [_search(q, per_limit) for q in cleaned[:_MAX_BATCH_KNOWLEDGE_QUERIES]]
             return {
                 "batch": True,
                 "category": category,
@@ -124,7 +132,7 @@ def poe2_search_knowledge(
                 "truncated": len(cleaned) > _MAX_BATCH_KNOWLEDGE_QUERIES,
                 "queries": items,
             }
-        return _run_single_knowledge_search(query, category=category, limit=limit)
+        return _search(query, limit)
 
     return common._safe_tool_call(_run)
 

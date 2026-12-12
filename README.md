@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **96 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **99 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (96 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (99 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -265,7 +265,7 @@ uv run poe2brain-mcp
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **96 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **99 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
 
 For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-within 3 --json`. Pass a returned node ID to `--path-to` for its allocation order and point cost. The equivalent MCP parameters are `class_region`, `reachable_within` and `path_to`.
 
@@ -276,7 +276,9 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | :--- | :--- | :--- | :--- |
 | **Setup** | `poe2_init` | `poe2 init <realm> --json` | Save the player’s realm for the CLI and MCP. |
 | **Health** | `poe2_status` | `poe2 version --json` | Verify synced PoE2 `1.0.0` gamedata patch, default league, SQLite DB, native `1_0` tree version, and headless PoB2 readiness. |
+| **Health** | `poe2_status(rate_limits=True)` | `poe2 econ rate-limits --json` | Inspect remaining requests and next available UTC time by GGG host and policy, using the latest observed headers. |
 | **Knowledge** | `poe2_search_knowledge` | `poe2 wiki search "<query>" [--category <cat>] [--limit 12] --json` | FTS5 + exact search (or MCP batch `queries=[...]` up to 12/call) across 918 GGG `KeywordPopups`, 116 mechanics cards for 1.0.0.2, 1,352 gems (1,107 live), 528 uniques (528 live), 4,071 live bases, 318 augments, 318 levers, and 882 runeforge recipes. |
+| **Knowledge** | `poe2_search_knowledge(patch_feed=True, since="2026-12-10")` | `poe2 wiki patches [--since YYYY-MM-DD] [query] --json` | List official patches and hotfixes or search for an entity such as `Freezing Trap`. Matches include dates and GGG links. The start date is inclusive. |
 | **Knowledge** | `poe2_explain_mechanic` | `poe2 wiki mechanic "<topic>" --json` | Authoritative `MechanicFact` (`poe1_trap`, `poe2_live_rule`, `formula_expr`) + official GGG keyword popups (supports MCP batch `topics=[...]`). |
 | **Knowledge** | `poe2_inspect_gem` | `poe2 wiki gem "<name>" --json` | Active, Spirit, Meta, Tiered Support (`I`/`II`/`III`), and `lineage_support` (`max_copies_per_char=1`) gem inspection. |
 | **Knowledge** | `poe2_inspect_base` | `poe2 wiki base "<name>" [--ilvl 82] --json` | Base properties, implicits, `display_tier=1` affixes at `ilvl`, and PoE1 / stale `Expert ` trap warnings. |
@@ -311,6 +313,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **PoB2** | `poe2_pob_redo` | `poe2 pob redo [--slot main] --json` | Replay the most recently undone mutation on a PoB2 slot and return the refreshed build summary. |
 | **PoB2** | `poe2_pob_verify` | `poe2 pob verify --expect up\|down\|flat [--metric dps\|ehp] [--slot main] [--fail-on-mismatch] [--equip-slot <slot> --item-file <path>] [--config k=v] [--level N] --json` | Run a non-destructive CoW `what-if` assertion checking whether DPS or EHP moved `up`, `down`, or `flat` (`±0.05%` tolerance) with automatic rollback. |
 | **Economy** | `poe2_currency_price` | `poe2 econ price "<query>" [--league "<league>"] --json` | Live `CurrencyQuote` normalized to `{exalted, chaos, divine}` (`Exalted = 1.0`) with 7d trend, volume, and freshness (`fetched_at` & `data_age_seconds`). |
+| **Economy** | `poe2_currency_price("Divine Orb", history=True, days=7)` | `poe2 econ history "<item>" [--days 7] [--league "<league>"] --json` | Read hourly poe2scout item or currency prices with source, league and timestamps. Exalted Orb = 1.0. |
 | **Economy** | `poe2_market_scan` | `poe2 econ scan [--category <cat>] [--min-volume-divine 5.0] [--league "<league>"] --json` | High-liquidity exchange movers, numeraire-normalized cross-source spreads, chanceable Uniques, and snapshot `fetched_at` / `data_age_seconds`. |
 | **Economy** | `poe2_boss_ev` | `poe2 econ bosses [--encounter <id>] [--league "<league>"] --json` | Live Pinnacle Boss & Trial entry costs vs chase unique drops (Arbiter, Xesht, Simulacrum, King in the Mists, Olroth, Sekhema, Trialmaster) with jackpot ratios & variable-roll notes. |
 | **Economy** | `poe2_farming_strategy` | `poe2 econ farming [--stage day1\|early\|mid\|endgame] [--budget 100\|5d] [--focus balanced\|steady\|jackpot\|speed] [--slot main] --json` | Rank PoE2 league-start & Atlas farming loops (Fortress Rush, Expedition, Ritual+Wildwood, Breach, Sekhema, Chaos, Delirium, Boss Rush, Negative-IIR) with live prices, Atlas Masters (`Jado`/`Hilda`/`Doryani`), Tablets, IIR guidance, and optional PoB2 build-fit scoring. |

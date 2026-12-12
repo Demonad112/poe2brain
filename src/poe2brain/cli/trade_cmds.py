@@ -121,6 +121,47 @@ def econ_price_cmd(
     _run_cli(json_output, _compute, _render)
 
 
+@econ_app.command("history")
+def econ_history_cmd(
+    item: Annotated[str, typer.Argument(help="Item name, currency slug, or Scout item ID.")],
+    days: Annotated[int, typer.Option("--days", help="Days of hourly logs.")] = 7,
+    league: Annotated[str, typer.Option("--league", help="PoE2 league name.")] = DEFAULT_LEAGUE,
+    json_output: JsonOpt = False,
+) -> None:
+    """Show item or currency price history in Exalted Orbs."""
+    from poe2brain.mcp.trade_tools import execute_price_history
+
+    def _render(data: dict[str, Any]) -> None:
+        table = Table(title=f"{item} | {data['league']} | {data['source']}")
+        table.add_column("Timestamp")
+        table.add_column("Exalted")
+        table.add_column("Quantity")
+        for point in data["history"]:
+            values = (point["timestamp"], point["price_exalted"], point["quantity"])
+            table.add_row(*(str(value) if value is not None else "—" for value in values))
+        console.print(table)
+
+    _run_cli(json_output, lambda: execute_price_history(item, league=league, days=days), _render)
+
+
+@econ_app.command("rate-limits")
+def econ_rate_limits_cmd(json_output: JsonOpt = False) -> None:
+    """Inspect observed GGG quotas and next available times without making requests."""
+    from poe2brain.http import execute_rate_limits
+
+    def _render(data: dict[str, Any]) -> None:
+        if not data["rate_limits"]:
+            console.print("No GGG rate limits observed.")
+        for row in data["rate_limits"]:
+            remaining = row["remaining"] if row["remaining"] is not None else "unknown"
+            console.print(
+                f"{row['host']} / {row['policy']}  {remaining} remaining  "
+                f"next available {row['next_available_at']}"
+            )
+
+    _run_cli(json_output, execute_rate_limits, _render, suppress_update_notice=True)
+
+
 @econ_app.command("rates")
 def econ_rates_cmd(
     league: Annotated[str, typer.Option("--league", help="PoE2 league name.")] = DEFAULT_LEAGUE,

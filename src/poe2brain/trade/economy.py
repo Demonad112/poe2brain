@@ -59,10 +59,10 @@ from poe2brain.trade.economy_sources import (
     _is_placeholder_item_name,  # noqa: F401
     _LeagueSnapshot,
     _matches_category,
-    _MergedMarketEntry,  # noqa: F401
+    _MergedMarketEntry,
     _normalize_category_filter,
     _pick_exalted_price,  # noqa: F401
-    _positive_float,  # noqa: F401
+    _positive_float,
     build_ninja_url,
     build_scout_url,
     crafting_prices_ex,
@@ -542,6 +542,65 @@ class EconomyService:
         )
         return parse_scout_uniques_by_category(raw, category=category, league=league, rates=rates)
 
+    def get_price_history(
+        self, query: str, league: str, *, days: int, category: str | None = None
+    ) -> dict[str, Any]:
+        """Read hourly Scout logs without requiring a current market quote."""
+        from poe2brain.knowledge.zh_aliases import translate_zh_query
+
+        if days < 1:
+            raise ValueError("days must be positive.")
+        league = normalize_league_name(league)
+        text = translate_zh_query(query.strip())
+        entry = None if text.isdigit() else self._scout_entry(text, league)
+        if not text.isdigit() and (
+            entry is None
+            or not _matches_category(entry.category, _normalize_category_filter(category))
+        ):
+            raise KeyError(f"No poe2scout item found for {query!r} in {league!r}.")
+        limit = days * 24
+        source = "poe2scout_item_history"
+        if entry and entry.category == "currency" and entry.id != "exalted":
+            rows = self.get_pair_history(entry.id, "exalted", league=league, limit=limit)
+            if rows:
+                source = rows[0].get("source", "poe2scout_pair_history")
+            points = [
+                PriceHistoryPoint(
+                    timestamp=row.get("timestamp", row.get("Time")),
+                    price_exalted=_positive_float(
+                        row.get("relative_price", row.get("RelativePrice", row.get("Price")))
+                    ),
+                    quantity=row.get("quantity", row.get("Quantity")),
+                )
+                for row in rows
+            ]
+        else:
+            points = self.get_item_history(
+                entry.id if entry else text, league=league, log_count=limit
+            )
+        cutoff = self._now_fn() - days * 86400
+        history = []
+        for point in points[:limit]:
+            stamp = point.timestamp
+            if isinstance(stamp, str):
+                dt = datetime.fromisoformat(stamp)
+                stamp = (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).timestamp()
+            if stamp is not None and stamp < cutoff:
+                continue
+            row = point.model_dump(mode="json")
+            if entry and entry.id == "exalted" and point.price_exalted is not None:
+                row["price_exalted"] = 1.0
+            history.append(row)
+        return {
+            "query": query,
+            "name": entry.name if entry else None,
+            "league": league,
+            "days": days,
+            "source": source,
+            "reference_rates": {"exalted": 1.0},
+            "history": history,
+        }
+
     def get_item_history(
         self,
         item_id_or_query: int | str,
@@ -603,12 +662,14 @@ class EconomyService:
             currency_two, league=league, log_count=limit, force_refresh=force_refresh
         )
         by_hour_two = {
-            str(pt.timestamp)[:13]: pt.price_exalted for pt in hist_two if pt.price_exalted > 0
+            str(pt.timestamp)[:13]: pt.price_exalted
+            for pt in hist_two
+            if pt.timestamp is not None and pt.price_exalted is not None
         }
         derived: list[dict[str, Any]] = []
         for pt in hist_one:
             denom = by_hour_two.get(str(pt.timestamp)[:13])
-            if denom and denom > 0:
+            if denom and pt.price_exalted is not None:
                 derived.append(
                     {
                         "timestamp": pt.timestamp,
@@ -991,15 +1052,9 @@ class EconomyService:
         if text.isdigit():
             return int(text)
 
-        snap = self._ensure_snapshot(league, force_refresh=False)
-        api_id: str | None = None
-        for cand in _candidate_alias_slugs(text):
-            cid = snap.alias_to_id.get(cand) or (cand if cand in snap.entries_by_id else None)
-            if cid:
-                api_id = cid
-                break
-
-        if api_id:
+        entry = self._scout_entry(text, league)
+        if entry:
+            api_id = entry.id
             enc_league = quote(league, safe="")
             try:
                 raw_curr = self._cached_get(
@@ -1023,18 +1078,22 @@ class EconomyService:
         if text.isdigit():
             return int(text)
 
-        snap = self._ensure_snapshot(league, force_refresh=False)
-        for cand in _candidate_alias_slugs(text):
-            cid = snap.alias_to_id.get(cand) or (cand if cand in snap.entries_by_id else None)
-            if cid and snap.entries_by_id[cid].item_id is not None:
-                return int(snap.entries_by_id[cid].item_id)  # type: ignore[arg-type]
-
-        norm = normalize_market_slug(text)
-        for entry in snap.entries_by_id.values():
-            if entry.item_id is not None and normalize_market_slug(entry.name) == norm:
-                return entry.item_id
-
+        entry = self._scout_entry(text, league)
+        if entry and entry.item_id is not None:
+            return entry.item_id
         raise KeyError(f"Could not resolve poe2scout ItemId for {item_id_or_query!r} in {league!r}")
+
+    def _scout_entry(self, text: str, league: str) -> _MergedMarketEntry | None:
+        snap = self._ensure_snapshot(league)
+        for cand in _candidate_alias_slugs(text):
+            entry = snap.entries_by_id.get(snap.alias_to_id.get(cand, cand))
+            if entry:
+                return entry
+        norm = normalize_market_slug(text)
+        return next(
+            (e for e in snap.entries_by_id.values() if normalize_market_slug(e.name) == norm),
+            None,
+        )
 
     def _try_load_remote_snapshot(self, league: str) -> _LeagueSnapshot | None:
         base_cache = self.cache_dir if self.cache_dir is not None else get_http_cache_dir()
