@@ -788,6 +788,130 @@ return function(ctx)
 		end
 	end
 
+	-- Trials use the same CoW tree and equipment operations as what-if. Only a
+	-- selected step is materialized, always on the caller's disposable slot.
+	methods.optimization_trial = function(params)
+		local entry = ctx.ensureSlot(params.slot, false)
+		local build = ctx.build
+		local skills = build.skillsTab
+		local change = params.change
+		local group = skills.socketGroupList[change.group]
+		local original = group and group.gemList
+		local slots = {}
+		for name in pairs(change.items or {}) do slots[#slots + 1] = name end
+		local snap = captureFastCowState(build, {
+			touchTree = change.added ~= nil, touchItems = #slots > 0, itemSlots = slots,
+		})
+		local function measure()
+			if change.added then
+				applyNodesInPlace(build, change.removed, change.added)
+			end
+			for name, raw in pairs(change.items or {}) do
+				local item = new("Item"):Item(raw)
+				if params.keep then
+					build.itemsTab:AddItem(item, true)
+					build.itemsTab.slots[name]:SetSelItemId(item.id)
+				else
+					applyTempEquipItem(build, snap, name, item)
+				end
+			end
+			if group then
+				local gems, existing = {}, {}
+				for idx, g in ipairs(original) do
+					if change.supports and g.gemData and g.gemData.grantedEffect.support then
+						existing[g.gemData.id] = g
+					else
+						local gem = copyTable(g, true)
+						if idx == change.index then gem.level = change.level end
+						gems[#gems + 1] = gem
+					end
+				end
+				for _, id in ipairs(change.supports or {}) do
+					local gd = build.data.gems[id]
+					local gem = existing[id] and copyTable(existing[id], true) or {
+						gemId = id, level = skills:ProcessGemLevel(gd), quality = 0,
+						count = 1, enableGlobal1 = true, enableGlobal2 = true,
+					}
+					gem.enabled = true
+					gems[#gems + 1] = gem
+				end
+				group.gemList = gems
+				skills:ProcessSocketGroup(group)
+			end
+			local env
+			if params.keep then
+				ctx.finalizeSlotMutation(entry)
+				env = build.calcsTab.mainEnv
+			else
+				-- CalcSetup populates gem.supportEffect (used for colour requirements)
+				-- only in MAIN mode. Clear cached skill outputs between link sets.
+				wipeGlobalCache()
+				env = build.calcsTab.calcs.buildOutput(build, "MAIN")
+			end
+			local out = env.player.output
+			-- Keep PoB's effective attribute requirements, including Adaptive
+			-- Capability. Read measured values directly so absent outputs stay null.
+			local requirements = ctx.extractStatsTable(out, nil, env)
+			local stats = { ReqStr = requirements.ReqStr, ReqDex = requirements.ReqDex,
+				ReqInt = requirements.ReqInt }
+			for _, key in ipairs({
+				"CombinedDPS", "TotalEHP", "Life", "SpiritUnreserved", "Str", "Dex", "Int",
+				"ManaCost", "ManaUnreserved", "ManaPerSecondCost", "ManaRegenRecovery",
+				"FireResist", "ColdResist", "LightningResist",
+				"MissingFireResist", "MissingColdResist", "MissingLightningResist",
+			}) do
+				stats[key] = ctx.safeNum(out[key], dkjson.null)
+			end
+			if change.supports then
+				local applied = {}
+				for _, effect in ipairs(env.player.mainSkill.effectList) do
+					if effect.gemData and not effect.superseded then applied[effect.gemData.id] = true end
+				end
+				for i, gem in ipairs(group.gemList) do
+					local gd = gem.gemData
+					if gd and gd.grantedEffect.support then
+						if not applied[gd.id] or gem.reqLevel > build.characterLevel then
+							return { rejected = "inactive_support" }
+						end
+						local check = ctx.checkSocketRequirements(build, group, i, gd)
+						if check.status == "kalguuran_limit" then return { rejected = check.status } end
+					end
+				end
+			end
+			return { stats = stats, tree = change.added and ctx.extractTreeInfo() }
+		end
+		local ok, result = pcall(measure)
+		if not params.keep then
+			if group then group.gemList = original end
+			restoreFastCowState(build, snap)
+		end
+		if not ok then error(result, 0) end
+		return result
+	end
+
+	methods.gem_level_options = function(params)
+		ctx.ensureSlot(params.slot, false)
+		local build = ctx.build
+		local rows = {}
+		for i, group in ipairs(build.skillsTab.socketGroupList) do
+			if group.enabled and not group.source then
+				for j, gem in ipairs(group.gemList) do
+					local gd = gem.gemData
+					if gd and gem.enabled and not gem.fromItem and not gd.grantedEffect.support then
+						for level = gd.naturalMaxLevel, gem.level + 1, -1 do
+							local data = gd.grantedEffect.levels[level]
+							if data and data.levelRequirement <= build.characterLevel then
+								rows[#rows + 1] = { group = i, index = j, name = gd.name,
+									before = gem.level, level = level }
+							end
+						end
+					end
+				end
+			end
+		end
+		return { options = rows }
+	end
+
 	methods.solve_for = function(params)
 		ctx.ensureSlot(params.slot, false)
 		local original = ctx.getActiveCustomModsText()

@@ -1599,7 +1599,7 @@ class _RuneAugmentCatalog:
         return _RUNE_CHAOS_NAME, gain, line
 
 
-def optimize_rune_sockets(
+def _plan_rune_sockets(
     service: BuildService,
     slot: str = "main",
     *,
@@ -1609,13 +1609,19 @@ def optimize_rune_sockets(
     offline_prices: bool = False,
     equip_slot: str | None = None,
     rewrite_item_runes: Callable[[str, Sequence[str], Sequence[str]], str] | None = None,
-) -> RuneOptimizationReport:
-    """Solve Resist Tetris & optimal Armour/Weapon Rune/Soul Core socket allocation in PoB2."""
+) -> tuple[
+    RuneOptimizationReport,
+    dict[str, str],
+    dict[str, str] | None,
+    Mapping[str, Any] | None,
+    Mapping[str, Any],
+]:
+    """Plan socket replacements separately from the full-build PoB verification."""
     from poe2brain.knowledge.db import GamedataDB
 
     sync_overlay = getattr(service, "_sync_bridge_patch_overlay", None)
     if callable(sync_overlay):
-        sync_overlay()
+        sync_overlay(slot=slot)
 
     target_equip_slot = _normalize_rune_equip_slot(equip_slot) if equip_slot is not None else None
     rewrite_fn = rewrite_item_runes or _rewrite_item_runes
@@ -2136,16 +2142,6 @@ def optimize_rune_sockets(
                 except Exception as exc:
                     notes.append(f"Single-slot rune ranking skipped: {exc}")
 
-    # Verify exact NET DPS/EHP/Resist outcome inside PoB2 by replacing overwriteable
-    # Rune lines on equipped gear (preserving locked Socket-bound runes).
-    dps_delta = 0.0
-    ehp_delta = 0.0
-    res_after = {
-        "fire": round(stats.fire_resist, 1),
-        "cold": round(stats.cold_resist, 1),
-        "lightning": round(stats.lightning_resist, 1),
-        "chaos": round(stats.chaos_resist, 1),
-    }
     new_runes_by_slot: dict[str, list[str]] = {}
     for rec in recs:
         new_runes_by_slot.setdefault(rec.equipment_slot, []).extend(
@@ -2177,6 +2173,89 @@ def optimize_rune_sockets(
     ):
         reused_single_after = single_slot_batch_after[recs[0].augment_name]
 
+    if any(v > 0 for v in remaining_deficits.values()):
+        uncapped = ", ".join(
+            f"{k.title()} (-{v:.0f}%)" for k, v in remaining_deficits.items() if v > 0
+        )
+        notes.append(
+            f"Remaining resist gaps after socket cap ({uncapped}): add 1 Ring/Boots resist "
+            "roll or Artificer's Orb sockets on un-socketed gear."
+        )
+    notes.append(
+        "In PoE2 1.0.0, standard Runes & Soul Cores can be freely overwritten in sockets; "
+        "Socket-Bound Runes (Aldur's Legacy, Astrid's Creativity) cannot be overwritten or "
+        "socketed into Martial Artist Runic Meridian Tattoos; Vision Runes are no longer "
+        "obtainable; Soul Core of Quipolatl is Limited to 1."
+    )
+
+    priced_recs = [r for r in recs if r.total_cost_exalted is not None]
+    est_total_cost: float | None = (
+        round(running_cost, 2) if (recs and len(priced_recs) == len(recs)) else None
+    )
+    if recs and est_total_cost is None:
+        notes.append(
+            "Rune cost estimate unavailable (offline mode or unquoted augments; omitted rather "
+            "than defaulting missing prices to 0.0)."
+        )
+
+    if cn:
+        notes.append("国服符文价格未接入；推荐基于本地 PoB2 配装。")
+    report = RuneOptimizationReport(
+        slot_name=slot,
+        equip_slot=target_equip_slot,
+        objective=objective,
+        league=None if cn else league,
+        total_available_sockets=armour_socks + weapon_socks,
+        armour_sockets=armour_socks,
+        weapon_sockets=weapon_socks,
+        resist_deficits_before=res_deficits,
+        recommendations=recs,
+        slot_candidates=slot_candidates,
+        estimated_total_cost_exalted=est_total_cost,
+        notes=notes,
+    )
+    return report, modified_equip, fallback_cfg, reused_single_after, summary
+
+
+def optimize_rune_sockets(
+    service: BuildService,
+    slot: str = "main",
+    *,
+    objective: Literal["balanced", "dps", "ehp", "spirit", "rarity"] = "balanced",
+    max_budget_exalted: float | None = None,
+    league: str = DEFAULT_LEAGUE,
+    offline_prices: bool = False,
+    equip_slot: str | None = None,
+    rewrite_item_runes: Callable[[str, Sequence[str], Sequence[str]], str] | None = None,
+) -> RuneOptimizationReport:
+    """Solve Resist Tetris & optimal Armour/Weapon Rune/Soul Core socket allocation in PoB2."""
+    report, modified_equip, fallback_cfg, reused_single_after, summary = _plan_rune_sockets(
+        service,
+        slot,
+        objective=objective,
+        max_budget_exalted=max_budget_exalted,
+        league=league,
+        offline_prices=offline_prices,
+        equip_slot=equip_slot,
+        rewrite_item_runes=rewrite_item_runes,
+    )
+    stats = _to_build_stats(
+        summary["stats"],
+        character=summary.get("character"),
+        skills=summary.get("skills"),
+        tree=summary.get("tree"),
+        config=summary.get("config"),
+    )
+    # Verify exact NET DPS/EHP/Resist outcome inside PoB2 by replacing overwriteable
+    # Rune lines on equipped gear (preserving locked Socket-bound runes).
+    dps_delta = 0.0
+    ehp_delta = 0.0
+    res_after = {
+        "fire": round(stats.fire_resist, 1),
+        "cold": round(stats.cold_resist, 1),
+        "lightning": round(stats.lightning_resist, 1),
+        "chaos": round(stats.chaos_resist, 1),
+    }
     if reused_single_after is not None:
         after = _to_build_stats(
             reused_single_after,
@@ -2246,52 +2325,12 @@ def optimize_rune_sockets(
                 "chaos": round(after.chaos_resist, 1),
             }
         except Exception as exc:
-            notes.append(f"PoB2 delta verification skipped: {exc}")
+            report.notes.append(f"PoB2 delta verification skipped: {exc}")
 
-    if any(v > 0 for v in remaining_deficits.values()):
-        uncapped = ", ".join(
-            f"{k.title()} (-{v:.0f}%)" for k, v in remaining_deficits.items() if v > 0
-        )
-        notes.append(
-            f"Remaining resist gaps after socket cap ({uncapped}): add 1 Ring/Boots resist "
-            "roll or Artificer's Orb sockets on un-socketed gear."
-        )
-    notes.append(
-        "In PoE2 1.0.0, standard Runes & Soul Cores can be freely overwritten in sockets; "
-        "Socket-Bound Runes (Aldur's Legacy, Astrid's Creativity) cannot be overwritten or "
-        "socketed into Martial Artist Runic Meridian Tattoos; Vision Runes are no longer "
-        "obtainable; Soul Core of Quipolatl is Limited to 1."
-    )
-
-    priced_recs = [r for r in recs if r.total_cost_exalted is not None]
-    est_total_cost: float | None = (
-        round(running_cost, 2) if (recs and len(priced_recs) == len(recs)) else None
-    )
-    if recs and est_total_cost is None:
-        notes.append(
-            "Rune cost estimate unavailable (offline mode or unquoted augments; omitted rather "
-            "than defaulting missing prices to 0.0)."
-        )
-
-    if cn:
-        notes.append("国服符文价格未接入；推荐基于本地 PoB2 配装。")
-    return RuneOptimizationReport(
-        slot_name=slot,
-        equip_slot=target_equip_slot,
-        objective=objective,
-        league=None if cn else league,
-        total_available_sockets=armour_socks + weapon_socks,
-        armour_sockets=armour_socks,
-        weapon_sockets=weapon_socks,
-        resist_deficits_before=res_deficits,
-        recommendations=recs,
-        slot_candidates=slot_candidates,
-        estimated_total_cost_exalted=est_total_cost,
-        pob_verified_dps_delta=round(dps_delta, 2),
-        pob_verified_ehp_delta=round(ehp_delta, 2),
-        pob_verified_resists_after=res_after,
-        notes=notes,
-    )
+    report.pob_verified_dps_delta = round(dps_delta, 2)
+    report.pob_verified_ehp_delta = round(ehp_delta, 2)
+    report.pob_verified_resists_after = res_after
+    return report
 
 
 def build_trade2_weighted_filter(
