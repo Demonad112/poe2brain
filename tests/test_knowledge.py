@@ -551,3 +551,18 @@ def test_infusion_verification_obeys_limit(service: KnowledgeService) -> None:
     report = service.verify_mechanics("infusion", limit=1)
     assert report.checked_cards == 1
     assert [card.slug for card in report.cards] == ["elemental_infusions"]
+
+
+def test_explain_mechanic_resolves_skill_and_keystone_entities(service: KnowledgeService) -> None:
+    trap = service.explain_mechanic("Freezing Trap", limit=3)
+    assert trap.entity is not None and trap.entity.kind == "active_gem"
+    assert "freezing_trap_and_concussive_trap_1_0" in [f.slug for f in trap.facts]
+    assert "Freeze" in [k.term for k in trap.keywords]
+
+    cyclone = service.explain_mechanic("Cyclone", limit=3)
+    assert cyclone.entity is not None and "channelling" in cyclone.entity.tags
+    assert all("runeforg" not in f.slug and "anvil" not in f.slug for f in cyclone.facts)
+
+    keystone = service.explain_mechanic("Chaos Inoculation", limit=3)
+    assert keystone.entity is not None and keystone.entity.kind == "keystone"
+    assert keystone.facts[0].slug == "keystone_chaos_inoculation"

@@ -512,12 +512,108 @@ class KeywordEntry(Poe2Model):
     definition: str
 
 
+class MechanicEntity(Poe2Model):
+    kind: str
+    name: str
+    tags: list[str] = Field(default_factory=list)
+    text: list[str] = Field(default_factory=list)
+    patch_1_0: str | None = None
+
+
 class MechanicExplanation(Poe2Model):
     topic: str
     patch: str = POE2_PATCH
+    entity: MechanicEntity | None = None
     facts: list[MechanicFact] = Field(default_factory=list)
     keywords: list[KeywordEntry] = Field(default_factory=list)
     trap_warnings: list[str] = Field(default_factory=list)
+
+
+_GENERIC_KW_WORDS: frozenset[str] = frozenset(
+    {"damage", "hit", "hits", "skill", "skills", "attack", "attacks", "spell", "effect", "area"}
+)
+
+
+def _resolve_mechanic_entity(db: GamedataDB, low_topic: str) -> MechanicEntity | None:
+    """Resolve an exact gem, passive or unique name so skill/keystone topics rank by mechanics."""
+    from poe2brain.knowledge.patch_deltas import lookup_1_0_delta
+
+    entity: MechanicEntity | None = None
+    if not all(db.has_table(t) for t in ("gems", "passive_nodes", "uniques")):
+        return None
+    gem = db.query_one(
+        "SELECT name, gem_kind, tags_json, description FROM gems "
+        "WHERE lower(name) = ? AND is_live_poe2 = 1 LIMIT 1",
+        (low_topic,),
+    )
+    if gem is not None:
+        tags = [str(t) for t in json.loads(gem["tags_json"] or "[]") if t not in GEM_GENERIC_TAGS]
+        entity = MechanicEntity(
+            kind=f"{gem['gem_kind']}_gem",
+            name=str(gem["name"]),
+            tags=tags,
+            text=[str(gem["description"])] if gem["description"] else [],
+        )
+    else:
+        node = db.query_one(
+            "SELECT name, node_type, stats_json FROM passive_nodes WHERE lower(name) = ? "
+            "ORDER BY is_keystone DESC, is_notable DESC, is_ascendancy DESC LIMIT 1",
+            (low_topic,),
+        )
+        if node is not None:
+            stats = [str(x) for x in json.loads(node["stats_json"] or "[]")]
+            entity = MechanicEntity(
+                kind=str(node["node_type"]),
+                name=str(node["name"]),
+                text=[x for x in stats if x.strip().lower() != low_topic],
+            )
+        else:
+            uniq = db.query_one(
+                "SELECT name, base_type, implicits_json, explicits_json FROM uniques "
+                "WHERE lower(name) = ? AND is_live_poe2 = 1 LIMIT 1",
+                (low_topic,),
+            )
+            if uniq is not None:
+                entity = MechanicEntity(
+                    kind="unique",
+                    name=str(uniq["name"]),
+                    tags=[str(uniq["base_type"])],
+                    text=[
+                        str(x)
+                        for col in ("implicits_json", "explicits_json")
+                        for x in json.loads(uniq[col] or "[]")
+                    ],
+                )
+    if entity is None:
+        return None
+    delta = lookup_1_0_delta(entity.name, db=db)
+    if delta is not None and delta.name.lower() == entity.name.lower():
+        entity.patch_1_0 = f"{delta.change_type}: {delta.summary}"
+    return entity
+
+
+def _entity_keyword_rows(db: GamedataDB, entity: MechanicEntity) -> list[sqlite3.Row]:
+    hay = " ".join(entity.text).lower()
+    if not hay:
+        return []
+    hits: list[tuple[int, sqlite3.Row]] = []
+    for row in db.query_all("SELECT * FROM keywords"):
+        term = str(row["term"]).lower()
+        if len(term) < 4 or term == entity.name.lower():
+            continue
+        pos = hay.find(term)
+        if pos >= 0 and re.search(rf"\b{re.escape(term)}", hay):
+            hits.append((pos, row))
+    hits.sort(key=lambda h: (h[0], -len(str(h[1]["term"]))))
+    seen: set[str] = set()
+    out: list[sqlite3.Row] = []
+    for _pos, row in hits:
+        term = str(row["term"]).lower()
+        if any(term in s or s in term for s in seen):
+            continue
+        seen.add(term)
+        out.append(row)
+    return out
 
 
 def extract_query_tokens(query: str) -> list[str]:
@@ -669,8 +765,39 @@ def explain_mechanic(
         if pts > 0:
             fact_scores[slug] = pts
 
+    entity = _resolve_mechanic_entity(db, low_raw)
+    entity_kw_rows = _entity_keyword_rows(db, entity) if entity is not None else []
+    if entity is not None:
+        name_low = entity.name.lower()
+        kw_terms = {str(r["term"]).lower() for r in entity_kw_rows}
+        tag_terms = {t.lower().replace("_", " ") for t in entity.tags}
+        entity_scores: dict[str, float] = {}
+        for row in all_facts:
+            tags = {str(x).lower() for x in json.loads(row["tags_json"])}
+            body = f"{row['title']} {row['poe2_live_rule']}".lower()
+            pts = 120.0 if name_low in tags else (40.0 if name_low in body else 0.0)
+            for t in tags:
+                if t in kw_terms:
+                    pts += 30.0 if " " in t else 15.0
+                elif t not in _GENERIC_KW_WORDS and any(t in k.split() for k in kw_terms):
+                    pts += 15.0
+                elif t in tag_terms:
+                    pts += 8.0
+            if pts >= 15.0:
+                entity_scores[str(row["slug"])] = pts
+        if entity_scores:
+            floor = max(entity_scores.values()) * 0.5
+            entity_scores = {k: v for k, v in entity_scores.items() if v >= floor}
+        fact_scores = {
+            slug: entity_scores.get(slug, 0.0) + (score if slug in exact_tag_slugs else 0.0)
+            for slug, score in fact_scores.items()
+            if slug in entity_scores or slug in exact_tag_slugs
+        }
+        for slug, pts in entity_scores.items():
+            fact_scores.setdefault(slug, pts)
+
     for expr, weight in ((and_expr, 18.0), (or_expr, 6.0)):
-        if not expr:
+        if not expr or entity is not None:
             continue
         fts_rows = db.query_all(
             """
@@ -729,6 +856,7 @@ def explain_mechanic(
     if compact:
         return MechanicExplanation(
             topic=q_raw,
+            entity=entity,
             facts=facts,
             keywords=[],
             trap_warnings=[],
@@ -741,9 +869,11 @@ def explain_mechanic(
     )
     for r in exact_kw:
         kw_scores[str(r["id"])] = (50.0, r)
+    for rank, r in enumerate(entity_kw_rows):
+        kw_scores.setdefault(str(r["id"]), (45.0 - rank, r))
 
     for expr, bonus in ((and_expr, 15.0), (or_expr, 4.0)):
-        if not expr or len(kw_scores) >= limit:
+        if not expr or len(kw_scores) >= limit or entity is not None:
             continue
         kw_fts = db.query_all(
             """
@@ -780,6 +910,7 @@ def explain_mechanic(
 
     return MechanicExplanation(
         topic=q_raw,
+        entity=entity,
         facts=facts,
         keywords=keywords,
         trap_warnings=trap_warnings,
