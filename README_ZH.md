@@ -296,6 +296,10 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 - 载入游侠角色后，运行 `poe2 pob tree --class-region Ranger --reachable-within 3 --json` 查找游侠起点所在 Voronoi 区域内三步可达的未分配天赋。用 `--path-to` 指定节点 ID 或完整名称，查看加点顺序和点数。对应的 `poe2_pob_tree` 参数为 `class_region`、`reachable_within`、`path_to`。
 - 通过机制查询和角色体检核对 Stealth、Valour、Stance、Traps、Runic Ward 和 Shadowcloak。做装前可查阅 Forgemarks、Bloodmarks 和 Potent Liquid Contempt 的同步规则。
 
+每次运行 `poe2 guide save Spark --slot main --notes "刷图配置"`，都会在缓存目录的 `guides/Spark/<版本号>/` 下新增 JSON 和独立 HTML，包含技能与辅助、装备、天赋与天赋树链接、属性和五个练级阶段。用 `--craft plan.json` 加入做装计划的 `policy_steps` 或练习记录的 `steps`。
+
+一台电脑运行 `poe2 pob slots sync --to ~/Dropbox/Builds`，另一台运行 `poe2 pob slots sync --from ~/Dropbox/Builds`。也可指定本地 Git 仓库并自行推送。仅同步存档、检查点和指南到 `PATH/poe2brain/`，存档版本按 SHA-256 保存为 XML 检查点。上次同步的共同哈希保存在用户配置目录下的 `poe2brain/slots_sync.json`。仅目标端有改动时跳过，两端改动冲突时保留两份并报告路径。选好版本后让两端内容一致再同步。同步不会传播删除操作，也不处理凭据。
+
 <details>
 <summary><strong>点击展开：全部 61 个 MCP 工具与 CLI 命令一览</strong></summary>
 
@@ -313,6 +317,9 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | **请求限额** | `poe2_status(rate_limits=True)` | `poe2 econ rate-limits --json` | 按 GGG 主机和限流策略查看最近响应头中的剩余请求数及下次可用时间（UTC） |
 | **补丁记录** | `poe2_search_knowledge(patch_feed=True, since="2026-12-10")` | `poe2 wiki patches [--since YYYY-MM-DD] [关键词] --json` | 列出官方补丁和热修，或按实体名（如「急冻陷阱」）检索改动，返回日期及 GGG 原帖链接，含起始日 |
 | **无头 PoB2 (23)** | `poe2_pob_load/export/stats/audit/ablate/compare/hc_audit/eval_item/stat_weights/suggest_nodes/optimize_runes/calc_breakdown/supports/radius_jewels/what_if/verify/import_local/import_character/fix_gaps/spirit/tree/undo/redo` | `poe2 pob load/export/stats/audit/ablate/compare/hc-audit/eval-item/weights/nodes/runes/calc-breakdown/supports/radius-jewels/what-if/verify/import-local/import-character/fix-gaps/spirit/tree/undo/redo/daemon` | `poe2 pob compare --guide-text FILE`（UTF-8）或 `guide_text="使用冰霜射击"` 将中英文攻略与 `slot_a`（默认 `main`）核对，显示置信度并单列歧义行。原生 `1_0` 天赋树、离线 GGG/PoE2DB 天赋链接与旧 `0_5` 存档迁移、真实攻坚体检（抗性反转/无视抗性反协同、神谕必爆 50%）、`--target-checklist` 攻略对照 ROI、`--format ggg_build_pack` 剧情到终局 5 阶段开荒包、全量消融/验证与零成本配平 |
+| **版本指南** | `poe2_pob_export(fmt="guide", guide_name="Spark", notes="刷图")` | `poe2 guide save NAME [--slot main] [--notes TEXT] [--craft FILE]` | 保存新版本。MCP 用 `craft` 传入做装计划或练习记录对象。 |
+| **指南对比与分享** | `poe2_pob_export(fmt="guide", guide_name="Spark", revision=1, diff=2)` | `poe2 guide list [NAME]`、`show NAME [--rev A]`、`diff NAME [--rev A --rev B]`、`export NAME [--rev A] --out FILE` | 默认对比最近两版的技能、装备、天赋和属性。导出为新的 .html 或 .json 文件。MCP 的 `guide_action` 支持 `list`、`show`、`diff`、`html` 和 `save`。 |
+| **存档同步** | `poe2_pob_export(sync_to="~/Builds")`、`poe2_pob_import_local(sync_from="~/Builds")` | `poe2 pob slots sync --to PATH` 或 `--from PATH` | 与本地目录同步国服及国际服存档、XML/JSON 检查点和各版指南。 |
 | **本地存档** | `poe2_pob_import_local` | `poe2 pob import-local [路径或名称] [--slot main] [--reload source\|keep] --json` | 仅文件变更时，下次访问自动刷新并返回 `local_sync`。两边都改过时，先查看从槽位到文件的属性、技能和装备差异。用 `reload="source"` 重新载入，或用 `reload="keep"` 保留槽位修改。两种选择都不会改写原文件。 |
 | **槽位检查点** | `poe2_pob_undo` | `poe2 pob slots checkpoint save NAME\|list\|diff NAME OTHER\|restore NAME [--slot main] --json` | 用 `checkpoint="save", name="base"` 保存 XML 和 DPS、EHP、生命、抗性。用 `"list"` 查看，`"diff"` 配合 `name` 和 `other` 比较，`"restore"` 配合 `name` 恢复。恢复前自动保存 `pre_restore` 检查点，支持撤销和重做。 |
 | **天赋与装备方案** | `poe2_pob_stats` | `poe2 pob slots spec` 或 `poe2 pob slots itemset` 后接 `list\|select TARGET\|copy NAME [--from TARGET] [--slot main] --json` | 将 `spec` 或 `itemset` 设为 `"list"`、`"select"` 或 `"copy"`。用编号或完整名称指定 `target`。默认复制当前方案，副本需手动选中。导出 XML 和分享码时保留全部方案。 |

@@ -954,9 +954,15 @@ def poe2_pob_import_local(
     list_only: bool = False,
     lang: BuildLanguage | None = None,
     reload: Literal["source", "keep"] | None = None,
+    sync_from: str | None = None,
 ) -> dict[str, Any]:
-    """Track local PoB2 XML. File changes reload on access.
-    Resolve conflicts with reload=source (replace slot) or keep (retain edits)."""
+    """Track local XML and auto-reload file changes. Resolve conflicts with reload=source or keep.
+    Use sync_from to import slots, checkpoints and guides."""
+    if sync_from is not None:
+        from poe2brain.pob.slot_sync import execute_slots_sync
+
+        return common._safe_tool_call(lambda: execute_slots_sync(source=Path(sync_from)), lang=lang)
+
     return common._safe_tool_call(
         lambda: execute_pob_import_local(
             name_or_path=name_or_path,
@@ -996,16 +1002,65 @@ def poe2_pob_import_character(
     )
 
 
+def execute_guide(
+    action: str,
+    name: str | None = None,
+    *,
+    slot: str = "main",
+    revision: int | None = None,
+    diff: int | None = None,
+    notes: str | None = None,
+    craft: dict[str, Any] | None = None,
+    out: Path | None = None,
+) -> dict[str, Any]:
+    from poe2brain.pob.guides import read_guide, save_guide
+
+    if action == "save":
+        if not name:
+            raise ValueError("A guide name is required.")
+        svc = common.get_build_service()
+        common.ensure_pob_slot_loaded(svc, slot)
+        return save_guide(svc, slot, name, notes, craft)
+    return read_guide(action, name, revision=revision, diff=diff, out=out)
+
+
 @common._mcp_tool
 def poe2_pob_export(
     slot: str = "main",
     fmt: Literal[
-        "code", "xml", "ggg_json", "ggg_build_pack", "leveling_order", "learning_html"
+        "code", "xml", "ggg_json", "ggg_build_pack", "leveling_order", "learning_html", "guide"
     ] = "code",
+    guide_name: str | None = None,
+    guide_action: Literal["save", "list", "show", "diff", "html"] | None = None,
+    revision: int | None = None,
+    diff: int | None = None,
+    notes: str | None = None,
+    craft: dict[str, Any] | None = None,
+    sync_to: str | None = None,
 ) -> dict[str, Any]:
-    """Export PoB2 code, XML, GGG JSON, leveling milestones or an offline learning_html guide."""
+    """Export PoB2 or sync_to a folder. For guides, revision reads and diff compares."""
 
-    return common._safe_tool_call(lambda: execute_pob_export(common.get_build_service(), slot, fmt))
+    def _run() -> dict[str, Any]:
+        if sync_to is not None:
+            from poe2brain.pob.slot_sync import execute_slots_sync
+
+            return execute_slots_sync(to=Path(sync_to))
+        if fmt == "guide":
+            action = guide_action
+            if action is None:
+                action = "diff" if diff is not None else "show" if revision is not None else "save"
+            return execute_guide(
+                action,
+                guide_name,
+                slot=slot,
+                revision=revision,
+                diff=diff,
+                notes=notes,
+                craft=craft,
+            )
+        return execute_pob_export(common.get_build_service(), slot, fmt)
+
+    return common._safe_tool_call(_run)
 
 
 def execute_pob_fix_gaps(

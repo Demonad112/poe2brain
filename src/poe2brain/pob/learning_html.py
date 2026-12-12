@@ -204,6 +204,18 @@ def _passives(audit: DewateredAudit, tree: dict[str, Any]) -> str:
     )
 
 
+def grade_gear(items: list[dict[str, Any]]) -> list[tuple[str, str, list[dict[str, Any]]]]:
+    from poe2brain.models.builds import ItemUpgradeDiff
+    from poe2brain.pob.upgrades import _item_fit, _parse_pob_item_mods
+
+    gear = []
+    for item in items:
+        parsed = _parse_pob_item_mods(item["raw"])
+        fit = _item_fit(ItemUpgradeDiff(equipment_slot=item["slot"]), parsed)
+        gear.append((item["slot"], item["name"], fit["mods"]))
+    return gear
+
+
 def _gear(gear: list[tuple[str, str, list[dict[str, Any]]]]) -> str:
     cards = []
     for slot, name, mods in gear:
@@ -217,11 +229,23 @@ def _gear(gear: list[tuple[str, str, list[dict[str, Any]]]]) -> str:
     return "".join(cards) or _card("Equipment", "None reported")
 
 
+def _craft_step(step: str | dict[str, Any]) -> str:
+    if isinstance(step, str):
+        return step
+    return " · ".join(
+        f"{key.replace('_', ' ').capitalize()} — {value if value is not None else 'Unavailable'}"
+        for key, value in step.items()
+        if key != "step_index"
+    )
+
+
 def render_learning_html(
     audit: DewateredAudit,
     summary: dict[str, Any],
     gear: list[tuple[str, str, list[dict[str, Any]]]],
     pack: dict[str, Any],
+    *,
+    guide: dict[str, Any] | None = None,
 ) -> str:
     """Render a complete guide without I/O or any external assets."""
     raw = audit.raw_stats
@@ -272,6 +296,15 @@ def render_learning_html(
         ),
         _section("Leveling milestones", _card("Act 1 → Endgame", _list(milestones, ordered=True))),
     ]
+    if guide:
+        title = f"{_text(guide['name'])} · Revision {guide['revision']}"
+        intro = _card("Passive tree", _text(guide["tree_url"]))
+        if guide["notes"]:
+            intro += _card("Author notes", _text(guide["notes"]).replace("\n", "<br>"))
+        if guide["craft_steps"]:
+            steps = (_craft_step(step) for step in guide["craft_steps"])
+            intro += _card("Crafting steps", _list(steps, ordered=True))
+        sections.insert(0, _section(title, intro))
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
