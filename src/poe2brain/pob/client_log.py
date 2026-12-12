@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 from collections import deque
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from typing import Any
 
@@ -17,12 +18,8 @@ _ZONE = re.compile(r"You have entered (.+?)\.?")
 _DEATH = re.compile(r"You (?:(?:have )?died|(?:have been|were) (?:slain|killed)(?: by .+)?)[.!]?")
 
 
-def parse_client_log(text: str) -> dict[str, Any]:
-    """Use the observed time span. Only whole system messages can change zone or death state."""
-    start = end = None
-    zones: deque[str] = deque(maxlen=10)
-    deaths = []
-    for line in text.splitlines():
+def _records(lines: Iterable[str]) -> Iterator[tuple[datetime, str | None]]:
+    for line in lines:
         record = _RECORD.fullmatch(line.strip())
         if not record:
             continue
@@ -30,11 +27,26 @@ def parse_client_log(text: str) -> dict[str, Any]:
             timestamp = datetime.fromisoformat(record[1].replace("/", "-"))
         except ValueError:
             continue
+        yield timestamp, record[3] if record[2].startswith("INFO Client") else None
+
+
+def zone_entries(lines: Iterable[str]) -> Iterator[tuple[datetime, str]]:
+    """Yield timestamped system zone entries without retaining chat or other log data."""
+    for timestamp, message in _records(lines):
+        if message and (entered := _ZONE.fullmatch(message)):
+            yield timestamp, entered[1]
+
+
+def parse_client_log(text: str) -> dict[str, Any]:
+    """Use the observed time span. Only whole system messages can change zone or death state."""
+    start = end = None
+    zones: deque[str] = deque(maxlen=10)
+    deaths = []
+    for timestamp, message in _records(text.splitlines()):
         start = start or timestamp
         end = timestamp
-        if not record[2].startswith("INFO Client"):
+        if not message:
             continue
-        message = record[3]
         if entered := _ZONE.fullmatch(message):
             zones.append(entered[1])
         elif _DEATH.fullmatch(message):

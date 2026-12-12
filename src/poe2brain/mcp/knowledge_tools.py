@@ -113,9 +113,13 @@ def poe2_search_knowledge(
     patch_feed: bool = False,
     since: str | None = None,
     source: Literal["sqlite", "wiki"] = "sqlite",
+    campaign: bool = False,
+    act: int | None = None,
+    client_log: str | None = None,
+    class_name: str | None = None,
 ) -> dict[str, Any]:
-    """Search synced data (up to 12 queries), GGG patch_feed since YYYY-MM-DD
-    or a community page with source='wiki'."""
+    """Search synced data (up to 12 queries), patch_feed or source='wiki'.
+    Set campaign=true for routes by act or status from pasted client_log."""
 
     def _search(term: str, count: int) -> dict[str, Any]:
         if patch_feed:
@@ -131,6 +135,13 @@ def poe2_search_knowledge(
             if queries is not None or category:
                 raise ValueError("Wiki lookup takes a single query without a category.")
             return execute_community_wiki(query)
+        if campaign:
+            from poe2brain.knowledge.campaign import execute_campaign_route, execute_campaign_status
+
+            db = common.get_knowledge_service().db
+            if client_log is not None:
+                return execute_campaign_status(db, client_log.splitlines(), class_name)
+            return execute_campaign_route(db, act)
         if queries is not None:
             cleaned = [str(q).strip() for q in queries if str(q).strip()]
             if not cleaned:
@@ -697,7 +708,7 @@ def execute_tablet_plan(
 
 @common._mcp_tool
 def poe2_tablet_plan(
-    mode: TabletToolMode = "plan",
+    mode: TabletToolMode | Literal["atlas"] = "plan",
     goal: str = "currency",
     slots: int = 3,
     budget: TabletBudget = "mid",
@@ -709,8 +720,27 @@ def poe2_tablet_plan(
     avoid: list[str] | str | None = None,
     preset: str | None = None,
     max_chars: int = 50,
+    subtree: str | None = None,
+    mechanics: list[str] | None = None,
+    targets: list[str | int] | None = None,
+    points: int | None = None,
 ) -> dict[str, Any]:
-    """Plan, inspect, or compile stash regexes for PoE2 Precursor Tablets."""
+    """Plan, inspect or regex Tablets. mode=atlas lists nodes, searches mechanics and biomes,
+    routes to targets or plans within points.
+    """
+    if mode == "atlas":
+        from poe2brain.knowledge.atlas import execute_atlas, load_atlas_nodes
+
+        return common._safe_tool_call(
+            lambda: execute_atlas(
+                load_atlas_nodes(common.get_knowledge_service().db),
+                subtree=subtree,
+                mechanics=mechanics or (),
+                targets=targets or (),
+                points=points,
+            )
+        )
+
     return common._safe_tool_call(
         lambda: execute_tablet_plan(
             mode=mode,

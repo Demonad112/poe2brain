@@ -379,6 +379,9 @@ def econ_farming_cmd(
     force_refresh: Annotated[
         bool, typer.Option("--refresh", help="Force live economy refresh.")
     ] = False,
+    atlas_points: Annotated[
+        int | None, typer.Option(min=0, help="Plan Atlas passives for each farming loop.")
+    ] = None,
     json_output: JsonOpt = False,
 ) -> None:
     """Rank PoE2 league-start & Atlas farming loops with live prices & optional PoB2 fit."""
@@ -393,6 +396,7 @@ def econ_farming_cmd(
             slot=slot,
             league=league,
             force_refresh=force_refresh,
+            atlas_points=atlas_points,
         )
 
     def _render(data: dict[str, Any]) -> None:
@@ -433,6 +437,10 @@ def econ_farming_cmd(
                 s["variance"],
             )
         console.print(table)
+        for strategy in data["strategies"]:
+            if plan := strategy.get("atlas_plan"):
+                names = " → ".join(node["name"] for node in plan["nodes"])
+                console.print(f"#{strategy['rank']} ({plan['point_cost']} pts) {names}")
 
     _run_cli(json_output, _compute, _render)
 

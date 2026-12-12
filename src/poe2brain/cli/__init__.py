@@ -570,6 +570,12 @@ def _build_typer_app() -> Any:
 
     lazy_subapps: tuple[tuple[str, str, str, str], ...] = (
         (
+            "campaign",
+            "poe2brain.cli.campaign_cmds",
+            "campaign_app",
+            "Browse campaign objectives and track progress from Client.txt.",
+        ),
+        (
             "wiki",
             "poe2brain.cli.wiki_cmds",
             "wiki_app",
@@ -713,6 +719,13 @@ def _build_typer_app() -> Any:
             "register_web_commands",
             "Audit a PoB2 build for ranked Top 3 DPS/EHP-per-Divine upgrades & HTML share card.",
             True,
+        ),
+        (
+            "overlay",
+            "poe2brain.cli.campaign_cmds",
+            "overlay_cmd",
+            "Open the always-on-top campaign companion.",
+            False,
         ),
         (
             "web",

@@ -346,6 +346,7 @@ def execute_farming_strategy(
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
     map_tier: int | None = None,
+    atlas_points: int | None = None,
 ) -> dict[str, Any]:
     if map_tier is not None:
         from poe2brain.pob.encounters import map_check
@@ -393,6 +394,7 @@ def execute_farming_strategy(
         build_stats=b_stats,
         slot_name=slot,
         force_refresh=force_refresh,
+        atlas_points=atlas_points,
     )
 
 
@@ -405,9 +407,10 @@ def poe2_farming_strategy(
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
     map_tier: int | None = None,
+    atlas_points: int | None = None,
 ) -> dict[str, Any]:
-    """Rank Atlas farming loops with live prices and build fit, or set map_tier for an offline
-    PoB2 map check by rarity."""
+    """Rank farming loops with live prices, PoB2 fit and optional atlas_points for passives.
+    Set map_tier for an offline map check by rarity."""
     return common._safe_tool_call(
         lambda: execute_farming_strategy(
             stage=stage,
@@ -417,6 +420,7 @@ def poe2_farming_strategy(
             league=league,
             force_refresh=force_refresh,
             map_tier=map_tier,
+            atlas_points=atlas_points,
         )
     )
 

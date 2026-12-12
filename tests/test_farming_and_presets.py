@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -411,3 +412,19 @@ def test_regex_preset_validation_and_farming_command_presets() -> None:
                     assert p_val in REGEX_PRESETS, f"{spec.id}: invalid preset {p_val}"
                     assert build_poe2_regex(preset=p_val).regex
     assert checked_cmds >= 4
+
+
+def test_atlas_plans_use_each_loops_mechanics(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from poe2brain.mcp import common, trade_tools
+
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("POE2BRAIN_NO_UPDATE_CHECK", "1")
+    monkeypatch.setattr(common, "get_economy_service", lambda: _StubCategoryEconomy([]))
+    report = trade_tools.poe2_farming_strategy(stage="endgame", atlas_points=8)
+    plans = {s["id"]: s["atlas_plan"] for s in report["strategies"]}
+    assert plans["sekhema_trials"] is None
+    assert plans["breach_speed"]["cost_by_subtree"] == {"Breach": 8}
+    assert plans["expedition_olroth"]["mechanics"] == ["expedition"]
+    assert all(p is None or p["point_cost"] <= 8 for p in plans.values())
