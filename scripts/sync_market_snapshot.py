@@ -42,6 +42,7 @@ from poe2brain.filters.neversink import (
 from poe2brain.http import Poe2HttpClient
 from poe2brain.ninja.store import normalize_league_slug, utc_now_iso
 from poe2brain.trade.economy import (
+    POE2SCOUT_UNIQUE_CATEGORIES,
     POENINJA_EXCHANGE_TYPES,
     POENINJA_STASH_ITEM_TYPES,
     EconomyService,
@@ -247,6 +248,35 @@ def _build_web_economy_payload(
     }
 
 
+def _daily_summary(exported: dict[str, Any]) -> dict[str, Any]:
+    quoted = [e for e in exported["entries"] if e["quote"] is not None]
+    currencies = sorted(
+        (e for e in quoted if e["category"] == "currency"),
+        key=lambda e: (
+            e["id"] in {"divine", "chaos", "exalted"},
+            e["volume_divine"] or 0,
+            e["quote"]["exalted"],
+        ),
+        reverse=True,
+    )
+    uniques = sorted(
+        (e for e in quoted if e["category"] in POE2SCOUT_UNIQUE_CATEGORIES),
+        key=lambda e: e["quote"]["exalted"],
+        reverse=True,
+    )
+    return {
+        "updated_at": exported["updated_at"],
+        "prices": {
+            e["id"]: {
+                "name": e["name"],
+                "category": e["category"],
+                "exalted": e["quote"]["exalted"],
+            }
+            for e in currencies[:40] + uniques[:40]
+        },
+    }
+
+
 def sync_market_snapshot(
     *,
     out_dir: Path,
@@ -255,6 +285,12 @@ def sync_market_snapshot(
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     updated_at = utc_now_iso()
+    archive_path = out_dir / "economy_archive.json.gz"
+    archive = (
+        json.loads(gzip.decompress(archive_path.read_bytes()))
+        if archive_path.exists()
+        else {"schema_version": 1, "leagues": {}}
+    )
     client = Poe2HttpClient(timeout=25.0)
     try:
         league_targets = discover_active_economy_leagues(client, explicit_league=league)
@@ -292,6 +328,8 @@ def sync_market_snapshot(
 
                     asset_name = f"economy_{primary_slug}_{mode_tag}.json.gz"
                     exported = export_snapshot_dict(snap, patch=POE2_PATCH, updated_at=updated_at)
+                    days = archive["leagues"].setdefault(lg_name, {})
+                    days[updated_at[:10]] = _daily_summary(exported)
                     sha = _write_deterministic_gzip_json(out_dir / asset_name, exported)
                     manifest_slices.append(
                         {
@@ -356,6 +394,8 @@ def sync_market_snapshot(
             "default_league_slug": primary_slug,
             "web_economy_asset": "web_economy.json",
             "slices": manifest_slices,
+            "archive_asset": archive_path.name,
+            "archive_sha256": _write_deterministic_gzip_json(archive_path, archive),
         }
         if neversink_asset and neversink_sha:
             manifest["neversink_asset"] = neversink_asset

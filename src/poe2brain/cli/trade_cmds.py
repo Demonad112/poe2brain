@@ -8,7 +8,7 @@ from typing import Annotated, Any
 import typer
 
 from poe2brain.cli.common import JsonOpt, _read_item_input, _run_cli, console
-from poe2brain.config import DEFAULT_LEAGUE
+from poe2brain.config import DEFAULT_LEAGUE, normalize_league_name
 from poe2brain.models.trade import BudgetObjective, BudgetOffer
 
 
@@ -244,6 +244,40 @@ def econ_scan_cmd(
         console.print(table)
 
     _run_cli(json_output, _compute, _render)
+
+
+@econ_app.command("replay")
+def econ_replay_cmd(
+    item: Annotated[str | None, typer.Argument(help="Item name or slug.")] = None,
+    since: Annotated[str | None, typer.Option(help="Start day (UTC YYYY-MM-DD).")] = None,
+    league: str = DEFAULT_LEAGUE,
+    json_output: JsonOpt = False,
+) -> None:
+    """Compare an item or rank movers from the first or specified day to the latest sample."""
+
+    def _render(data: dict[str, Any]) -> None:
+        table = Table(title=f"{data['league']} — market replay (UTC)")
+        table.add_column("Item")
+        table.add_column(f"{data['since']} Ex", justify="right")
+        table.add_column(f"{data['date']} Ex", justify="right")
+        table.add_column("Change", justify="right")
+        for row in data["items"]:
+            pct = row["change_pct"]
+            table.add_row(
+                row["name"],
+                _price_text(row["since_exalted"]),
+                _price_text(row["exalted"]),
+                f"{pct:+.2f}%" if pct is not None else "N/A",
+            )
+        console.print(table)
+        if not data["since_updated_at"]:
+            console.print(f"Missing {data['since']}. First day {data['first_available']}.")
+
+    _run_cli(
+        json_output,
+        lambda: _mcp().execute_market_replay(item=item, since=since, league=league),
+        _render,
+    )
 
 
 @econ_app.command("bosses")
@@ -951,6 +985,100 @@ def trade_plan_cmd(
     _run_cli(json_output, _compute, _render)
 
 
+stash_app = typer.Typer(help="Local history of pasted stash dumps.", no_args_is_help=True)
+trade_app.add_typer(stash_app, name="stash")
+
+
+def _price_text(value: float | None) -> str:
+    return f"{value:,}" if value is not None else "N/A"
+
+
+def _render_stash_diff(diff: dict[str, Any] | None) -> None:
+    if diff is None:
+        console.print("No earlier dump for this league.")
+        return
+    console.print(f"{diff['before']['timestamp']} → {diff['after']['timestamp']}")
+    table = Table(title=f"Value change (Ex)  {_price_text(diff['delta_exalted'])}")
+    for column in ("Item", "Units", "Quantity (Ex)", "Price (Ex)"):
+        table.add_column(column)
+    for row in diff["changes"]:
+        table.add_row(
+            row["name"],
+            f"{row['quantity_delta']:+d}",
+            _price_text(row["quantity_effect_exalted"]),
+            _price_text(row["price_effect_exalted"]),
+        )
+    table.add_row(
+        "Total",
+        "",
+        _price_text(diff["quantity_effect_exalted"]),
+        _price_text(diff["price_effect_exalted"]),
+    )
+    console.print(table)
+
+
+@stash_app.command("track")
+def stash_track_cmd(
+    positional: Annotated[str | None, typer.Argument(help="Paste, file or - for stdin.")] = None,
+    file_path: Annotated[Path | None, typer.Option("--file", "-f")] = None,
+    text: Annotated[str | None, typer.Option("--text", "-t")] = None,
+    live_trade: bool = True,
+    league: str = DEFAULT_LEAGUE,
+    json_output: JsonOpt = False,
+) -> None:
+    """Save a priced dump locally and compare it with the previous one in this league."""
+
+    def _compute() -> dict[str, Any]:
+        raw = _read_item_input(file_path=file_path, text=text, positional=positional)
+        return execute_triage_dump(items=raw, league=league, live_trade=live_trade, track=True)[
+            "stash"
+        ]
+
+    def _render(data: dict[str, Any]) -> None:
+        console.print(f"Saved {data['timestamp']}  {_price_text(data['total_exalted'])} Ex")
+        _render_stash_diff(data["diff"])
+
+    _run_cli(json_output, _compute, _render)
+
+
+@stash_app.command("history")
+def stash_history_cmd(league: str = DEFAULT_LEAGUE, json_output: JsonOpt = False) -> None:
+    """Show saved totals and quote timestamps for one league."""
+    from poe2brain.trade.stash import stash_history
+
+    def _render(data: dict[str, Any]) -> None:
+        table = Table(title=data["league"])
+        for column in ("Timestamp", "Fetched", "Units", "Unpriced", "Total (Ex)"):
+            table.add_column(column)
+        for row in data["history"]:
+            table.add_row(
+                row["timestamp"],
+                row["fetched_at"] or "N/A",
+                str(row["quantity"]),
+                str(row["unpriced_quantity"]),
+                _price_text(row["total_exalted"]),
+            )
+        console.print(table)
+
+    _run_cli(json_output, lambda: stash_history(normalize_league_name(league)), _render)
+
+
+@stash_app.command("diff")
+def stash_diff_cmd(
+    compare_to: Annotated[str, typer.Option(help="previous or a saved timestamp.")] = "previous",
+    league: str = DEFAULT_LEAGUE,
+    json_output: JsonOpt = False,
+) -> None:
+    """Compare the latest saved dump with an earlier one, using their saved prices."""
+    from poe2brain.trade.stash import stash_history
+
+    _run_cli(
+        json_output,
+        lambda: stash_history(normalize_league_name(league), compare_to),
+        lambda data: _render_stash_diff(data["diff"]),
+    )
+
+
 @trade_app.command("triage")
 def trade_triage_cmd(
     positional: Annotated[
@@ -1010,7 +1138,7 @@ def trade_triage_cmd(
             title=(
                 f"Quad-Tab Dump Triage — {data['league']} "
                 f"({data['total_items']} items | "
-                f"Total Est: {data['total_estimated_exalted']:,.1f} Ex{div_lbl})"
+                f"Total Est: {_price_text(data['total_estimated_exalted'])} Ex{div_lbl})"
             )
         )
         table.add_column("#", justify="right", style="dim")

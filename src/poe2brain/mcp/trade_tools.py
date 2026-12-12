@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
-from poe2brain.config import DEFAULT_LEAGUE, require_international
+from poe2brain.config import DEFAULT_LEAGUE, normalize_league_name, require_international
 from poe2brain.knowledge.zh_aliases import require_text_for_socket_query
 from poe2brain.mcp import common
 from poe2brain.models.trade import BudgetObjective, BudgetOffer
@@ -240,16 +240,54 @@ def poe2_currency_price(
     return common._safe_tool_call(_run)
 
 
+def execute_market_replay(
+    *,
+    since: str | None = None,
+    date: str | None = None,
+    item: str | None = None,
+    league: str = DEFAULT_LEAGUE,
+    category: str | None = None,
+    limit: int = 20,
+) -> dict[str, Any]:
+    from poe2brain.trade.market_replay import load_market_archive, replay_market
+
+    econ = common.get_economy_service()
+    if not econ.remote_snapshot_manifest_url:
+        raise ValueError("Remote market sync is disabled.")
+    archive = load_market_archive(econ.http_client, econ.remote_snapshot_manifest_url)
+    return replay_market(
+        archive,
+        league=normalize_league_name(league),
+        since=since,
+        date=date,
+        item=item,
+        category=category,
+        limit=limit,
+    )
+
+
 @common._mcp_tool
 def poe2_market_scan(
     category: str | None = None,
     min_volume_divine: float = 5.0,
     league: str = DEFAULT_LEAGUE,
     limit: int = 20,
+    since: str | None = None,
+    date: str | None = None,
+    item: str | None = None,
 ) -> dict[str, Any]:
-    """Scan high-liquidity PoE2 exchange movers, cross-source spreads, and chanceable Uniques."""
+    """Scan movers and spreads or replay daily Exalted prices by item or since/date (YYYY-MM-DD)."""
 
     def _run() -> dict[str, Any]:
+        if since is not None or date is not None or item is not None:
+            return execute_market_replay(
+                since=since,
+                date=date,
+                item=item,
+                league=league,
+                category=category,
+                limit=limit,
+            )
         econ = common.get_economy_service()
         rates = econ.get_reference_rates(league)
         freshness = (
@@ -631,10 +669,13 @@ def execute_triage_dump(
     securable_only: bool = True,
     live_trade: bool = True,
     league: str = DEFAULT_LEAGUE,
+    track: bool = False,
+    compare_to: str | None = None,
 ) -> dict[str, Any]:
     from poe2brain.trade.advisor import TradeAdvisor
     from poe2brain.trade.item_parser import split_multi_item_clipboard_dump
 
+    league = normalize_league_name(league)
     advisor = common.get_trade_advisor() if live_trade else TradeAdvisor()
     split_list = split_multi_item_clipboard_dump(items)
     report = advisor.triage_clipboard_dump(
@@ -645,7 +686,22 @@ def execute_triage_dump(
         securable_only=securable_only,
         live_trade=live_trade,
     )
-    return report.model_dump(mode="json")
+    result = report.model_dump(mode="json")
+    if track or compare_to is not None:
+        from poe2brain.trade.stash import analyze_stash
+
+        fetched_at = None
+        if live_trade:
+            fetched_at = common.get_economy_service().get_snapshot_freshness(league)["fetched_at"]
+        result["stash"] = analyze_stash(
+            report,
+            items,
+            split_list,
+            fetched_at=fetched_at,
+            track=track,
+            compare_to=compare_to or "previous",
+        )
+    return result
 
 
 @common._mcp_tool
@@ -656,8 +712,10 @@ def poe2_triage_dump(
     live_trade: bool = True,
     roll_tolerance: float = 0.9,
     league: str = DEFAULT_LEAGUE,
+    track: bool = False,
+    compare_to: str | None = None,
 ) -> dict[str, Any]:
-    """Batch price-check & classify multi-item PoE2 Ctrl+C dump into sell/craft/unveil/salvage."""
+    """Classify items. Save locally with track=True. Compare to previous or a saved timestamp."""
     return common._safe_tool_call(
         lambda: execute_triage_dump(
             items=items,
@@ -666,6 +724,8 @@ def poe2_triage_dump(
             securable_only=securable_only,
             live_trade=live_trade,
             league=league,
+            track=track,
+            compare_to=compare_to,
         )
     )
 

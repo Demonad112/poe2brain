@@ -67,7 +67,7 @@ class DumpTriageEntry(Poe2Model):
 class DumpTriageReport(Poe2Model):
     league: str = DEFAULT_LEAGUE
     total_items: int
-    total_estimated_exalted: float = 0.0
+    total_estimated_exalted: float | None = None
     total_estimated_divine: float | None = None
     counts_by_bucket: dict[str, int] = Field(default_factory=dict)
     entries: list[DumpTriageEntry] = Field(default_factory=list)
@@ -403,7 +403,7 @@ class TradeAdvisor:
 
         for idx, raw_text in enumerate(items_raw_list):
             item = parse_clipboard_item(raw_text, bundle=self._bundle)
-            stack_qty, _ = extract_stack_size(raw_text)
+            stack_qty, _ = extract_stack_size(item.raw_text)
             label = self._format_triage_label(item, stack_qty)
             trade_cat = resolve_trade_category(item, self._bundle)
 
@@ -672,10 +672,12 @@ class TradeAdvisor:
                 )
             )
 
-        total_div = round(total_ex_sum / div_rate, 4) if (div_rate and div_rate > 0) else None
+        complete = bool(entries) and all(e.unit_exalted is not None for e in entries)
+        total_div = round(total_ex_sum / div_rate, 4) if complete and div_rate else None
+        value = f"~{total_ex_sum:.1f} Ex" if complete else "unknown total"
         div_summary = f" ({total_div:.2f} Div)" if total_div is not None else ""
         notes = [
-            f"Triaged {len(entries)} items worth ~{total_ex_sum:.1f} Ex{div_summary}: "
+            f"Triaged {len(entries)} items, {value}{div_summary}: "
             f"{counts['sell_instant']} sell_instant, {counts['craft_finish_ev']} craft_finish_ev, "
             f"{counts['high_variance_id_or_unveil']} high_variance_id_or_unveil, "
             f"{counts['salvage_or_vendor']} salvage_or_vendor.",
@@ -685,7 +687,7 @@ class TradeAdvisor:
         return DumpTriageReport(
             league=league,
             total_items=len(entries),
-            total_estimated_exalted=round(total_ex_sum, 2),
+            total_estimated_exalted=round(total_ex_sum, 4) if complete else None,
             total_estimated_divine=total_div,
             counts_by_bucket=counts,
             entries=entries,
