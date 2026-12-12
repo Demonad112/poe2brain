@@ -806,6 +806,10 @@ def parse_clipboard_item(raw_text: str, bundle: EE2Bundle | None = None) -> Pars
 
     line_a = _strip_ggg_condition_markup(sec0[0])
     line_b = _strip_ggg_condition_markup(sec0[1]) if len(sec0) > 1 else None
+    if not line_a.isascii() or (line_b and not line_b.isascii()):
+        from poe2brain.i18n.modifiers import canonical_item_names
+
+        line_a, line_b = canonical_item_names(line_a, line_b, rarity)
 
     identified = True
     unidentified_tier: int | None = None

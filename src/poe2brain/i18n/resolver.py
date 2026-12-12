@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
-"""Entity resolution, glossary-locked prose/SRT translation, and CN build report helpers."""
+"""Entity resolution, glossary-locked prose/SRT translation, and localized reports."""
 
 from __future__ import annotations
 
@@ -11,8 +11,24 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any, Literal
 
-from poe2brain.config import BUNDLED_DATA_DIR
-from poe2brain.i18n.catalog import LocaleCatalog, decode_icon_asset_path, get_locale_catalog
+from poe2brain.config import (
+    BUNDLED_DATA_DIR,
+    NAME_LANGUAGE_NOTICE,
+    NAME_LANGUAGES,
+    get_preferred_language,
+)
+from poe2brain.config import (
+    LanguageCode as CanonicalLocale,
+)
+from poe2brain.config import (
+    normalize_language_code as _normalize_locale,
+)
+from poe2brain.i18n.catalog import (
+    LocaleCatalog,
+    decode_icon_asset_path,
+    get_locale_catalog,
+    lookup_entity_name,
+)
 from poe2brain.i18n.modifiers import contains_cjk, strip_inline_markup
 from poe2brain.i18n.slang import (
     MAINLAND_UNIQUE_NAMES,
@@ -20,24 +36,9 @@ from poe2brain.i18n.slang import (
     UNIQUE_ICON_LEAF_MAP,
     ZH_TO_EN_ALIASES,
 )
+from poe2brain.knowledge.db import GamedataDB
 
-BuildLanguage = Literal["en", "zh", "zh-CN", "zh-TW"]
-CanonicalLocale = Literal["en", "zh-CN", "zh-TW"]
-
-_LOCALE_ALIASES: dict[str, CanonicalLocale] = {
-    "en": "en",
-    "en-us": "en",
-    "us": "en",
-    "zh-cn": "zh-CN",
-    "zh_cn": "zh-CN",
-    "zh-hans": "zh-CN",
-    "zh": "zh-CN",
-    "cn": "zh-CN",
-    "zh-tw": "zh-TW",
-    "zh_tw": "zh-TW",
-    "zh-hant": "zh-TW",
-    "tw": "zh-TW",
-}
+BuildLanguage = Literal[CanonicalLocale, "zh"]
 
 _CATEGORY_ALIASES: dict[str, str] = {
     "gem": "skill",
@@ -57,13 +58,6 @@ _SRT_TIME_RE = re.compile(
     r"^\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}.*$"
 )
 _LINE_END_RE = re.compile(r"(\r\n|\n|\r)$")
-
-
-def _normalize_locale(locale: str) -> CanonicalLocale:
-    key = (locale or "").strip().lower()
-    if key in _LOCALE_ALIASES:
-        return _LOCALE_ALIASES[key]
-    raise ValueError(f"Unsupported locale {locale!r}; expected one of 'en', 'zh-CN', 'zh-TW'.")
 
 
 def is_zh_language(lang: str | None) -> bool:
@@ -130,8 +124,6 @@ def _get_sqlite_art_index() -> _SqliteArtIndex:
     gem_by_dds: dict[str, str] = {}
     gem_by_leaf: dict[str, str] = {}
 
-    from poe2brain.knowledge.db import GamedataDB
-
     try:
         with GamedataDB(auto_sync=False) as db:
             for table, dds_dst, leaf_dst in (
@@ -178,7 +170,6 @@ def get_jewel_radius_defaults() -> tuple[dict[str, str], dict[str, str]]:
     base_radii: dict[str, str] = {}
     base_unique_candidates: dict[str, set[str]] = {}
     radius_re = re.compile(r"^Radius:\s*(.+)$", re.IGNORECASE)
-    from poe2brain.knowledge.db import GamedataDB
 
     try:
         with GamedataDB(auto_sync=False) as db:
@@ -451,7 +442,7 @@ def resolve_entity(
     target_locale: str = "en",
     ilvl: int = 82,
 ) -> str | None:
-    """Resolve a PoE2 entity across `en`, `zh-CN`, and `zh-TW`, with DDS icon fallback."""
+    """Resolve official PoE2 entity names across all supported output languages."""
     dst = _normalize_locale(target_locale)
     cat = _normalize_category(category)
     cleaned = strip_inline_markup(text).strip() if text else ""
@@ -467,9 +458,15 @@ def resolve_entity(
         en_name = _resolve_to_english(
             cleaned, category=cat, icon_url=icon_url, catalog=catalog, ilvl=ilvl
         )
-    if not en_name:
-        return None
-    if dst == "en":
+    kind = "gem" if category in ("gem", "gems") else cat
+    # Some Japanese labels are also Chinese labels for different entities.
+    if not cleaned.isascii() and (not en_name or get_preferred_language() == "ja"):
+        with GamedataDB() as db:
+            en_name = lookup_entity_name(db, cleaned, kind) or en_name
+    if dst in NAME_LANGUAGES:
+        with GamedataDB() as db:
+            return lookup_entity_name(db, en_name or cleaned, kind, lang=dst)
+    if not en_name or dst == "en":
         return en_name
 
     loc_by_cat = catalog.en_to_locale.get(dst, {})
@@ -608,6 +605,8 @@ def translate_text(
         return text
     src = _normalize_locale(source_locale)
     dst = _normalize_locale(target_locale)
+    if src in NAME_LANGUAGES or dst in NAME_LANGUAGES:
+        raise ValueError(NAME_LANGUAGE_NOTICE)
     if src == dst:
         return text
 
@@ -717,6 +716,21 @@ def translate_zh_query(text: str) -> str:
         if len(fuzzy) == 1:
             return fuzzy[0][1]
     return translated
+
+
+def translate_query(db: GamedataDB, text: str, category: str | None = None) -> str:
+    """Canonicalize exact localized names before Chinese phrase and abbreviation matching."""
+    if text.isascii():
+        return text
+    name = lookup_entity_name(db, text, category)
+    if contains_cjk(text):
+        if name and get_preferred_language() == "ja":
+            return name
+        if category and (localized := resolve_entity(text, category=category)):
+            return localized
+        if text in get_locale_catalog().canonical_zh_to_en or text in ZH_TO_EN_ALIASES:
+            return translate_zh_query(text)
+    return name or translate_zh_query(text)
 
 
 _REPORT_NAME_FIELDS = {
@@ -839,6 +853,90 @@ def chinese_build_report(
         return value
 
     return visit(report)
+
+
+_ENTITY_FIELDS = {
+    **_REPORT_NAME_FIELDS,
+    "base_type": "base_item",
+    "base_name": "base_item",
+    "unique_name": "unique",
+    "term": "keyword",
+    "affix_name": "mod",
+    "area_name": "area",
+    "monster_name": "monster",
+    "recommended_supports": "gem",
+    "compatible_gems": "gem",
+    "tier_variants": "gem",
+    "notable_names": "passive",
+    "granted_skills": "skill",
+    "keystones": "keystone",
+    "added_keystones": "keystone",
+    "removed_keystones": "keystone",
+}
+
+
+def _report_entity_type(record: dict[str, Any]) -> str | None:
+    kind = record.get("kind", "")
+    if "gem_kind" in record or "gem_id" in record or kind.endswith("_gem"):
+        return "gem"
+    if "node_id" in record or kind == "passive_node":
+        return "keystone" if record.get("category") == "keystone" else "passive"
+    if "is_chanceable" in record or record.get("rarity") == "unique":
+        return "unique"
+    if "poe2db_slug" in record or "augment_type" in record:
+        return "base_item"
+    if "class_id" in record:
+        return "ascendancy" if "class_name" in record else "class"
+    if "monster_category" in record:
+        return "monster"
+    return kind or record.get("rarity")
+
+
+def localize_report(
+    report: dict[str, Any], lang: BuildLanguage, *, display: bool = False
+) -> dict[str, Any]:
+    """Keep canonical JSON values, or render only typed entity names for the terminal."""
+    if is_zh_language(lang):
+        return chinese_build_report(report, display=display, locale=_normalize_locale(lang))
+    if lang not in NAME_LANGUAGES:
+        return report
+
+    glossary: dict[str, dict[str, str]] = {}
+
+    def visit(value: Any, category: str | None = None) -> Any:
+        if isinstance(value, list):
+            return [visit(item, category) for item in value]
+        if isinstance(value, dict):
+            out = {}
+            for key, item in value.items():
+                if key == "skill_groups" and isinstance(item, dict):
+                    out[key] = {idx: visit(skill, "skill") for idx, skill in item.items()}
+                else:
+                    field = (
+                        _report_entity_type(value)
+                        if key in ("name", "title")
+                        else _ENTITY_FIELDS.get(key)
+                    )
+                    out[key] = visit(item, field)
+            return out
+        if category and isinstance(value, str):
+            translated = glossary.get(category, {}).get(value)
+            if translated is None:
+                translated = lookup_entity_name(db, value, category, lang=lang)
+                if translated:
+                    glossary.setdefault(category, {})[value] = translated
+            if display and translated:
+                return translated
+        return value
+
+    with GamedataDB() as db:
+        result = visit(report)
+    result["names_locale"] = lang
+    if display:
+        return result
+    result["names_i18n"] = glossary
+    result["language_notice"] = NAME_LANGUAGE_NOTICE
+    return result
 
 
 _AUDIT_BOSSES = {

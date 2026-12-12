@@ -11,8 +11,14 @@ from typing import Annotated, Any
 import typer
 from rich.console import Console
 
-from poe2brain.config import GameRealm, get_game_realm, get_preferred_language
-from poe2brain.i18n.resolver import BuildLanguage, _normalize_locale, is_zh_language
+from poe2brain.config import (
+    NAME_LANGUAGE_NOTICE,
+    NAME_LANGUAGES,
+    GameRealm,
+    get_game_realm,
+    get_preferred_language,
+)
+from poe2brain.i18n.resolver import BuildLanguage, is_zh_language, localize_report
 from poe2brain.models.common import Poe2Model
 from poe2brain.output_guard import classify_error_code, get_output_controls, serialize_json_payload
 
@@ -33,7 +39,7 @@ FullOpt = Annotated[
 
 BuildLangOpt = Annotated[
     BuildLanguage | None,
-    typer.Option("--lang", help="Output language (en, zh, zh-CN, zh-TW; defaults to `poe2 lang`)."),
+    typer.Option("--lang", help="Output language (en, zh, zh-CN, zh-TW, ru, ko, ja)."),
 ]
 
 _CLI_OPEN_BROWSER: bool = False
@@ -265,14 +271,8 @@ def _run_cli(
                         typer.echo(
                             f"Reloaded {event['slot']} from {event['source_path']}", err=True
                         )
-            if is_zh_language(eff_lang) and isinstance(result, dict):
-                from poe2brain.i18n.resolver import chinese_build_report
-
-                result = chinese_build_report(
-                    result,
-                    display=not json_output,
-                    locale=_normalize_locale(eff_lang),
-                )
+            if isinstance(result, dict):
+                result = localize_report(result, eff_lang, display=not json_output)
         except typer.Exit:
             raise
         except Exception as exc:
@@ -314,6 +314,8 @@ def _run_cli(
             _emit_json(out_payload, full=full_output)
         else:
             render_fn(result)
+            if eff_lang in NAME_LANGUAGES and isinstance(result, dict):
+                typer.echo(NAME_LANGUAGE_NOTICE)
             if not suppress_update_notice and sys.stderr.isatty():
                 if bg_update_thread is not None:
                     bg_update_thread.join(timeout=0.05)

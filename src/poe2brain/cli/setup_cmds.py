@@ -16,6 +16,9 @@ from poe2brain.cli.common import (
     console,
 )
 from poe2brain.config import (
+    NAME_LANGUAGE_NOTICE,
+    NAME_LANGUAGES,
+    SUPPORTED_LANGUAGES,
     GameRealm,
     get_preferred_language,
     normalize_language_code,
@@ -62,7 +65,7 @@ def init_cmd(
     ] = None,
     lang: Annotated[
         str | None,
-        typer.Option("--lang", help="Optional preferred language (en, zh-CN, zh-TW)."),
+        typer.Option("--lang", help="Output language (en, zh-CN, zh-TW, ru, ko, ja)."),
     ] = None,
     json_output: JsonOpt = False,
 ) -> None:
@@ -713,11 +716,11 @@ def uninstall_cmd(
 def lang_cmd(
     locale: Annotated[
         str | None,
-        typer.Argument(help="Preferred output language: en, zh-CN, or zh-TW (omit to view)."),
+        typer.Argument(help="Output language (en, zh-CN, zh-TW, ru, ko, ja)."),
     ] = None,
     json_output: JsonOpt = False,
 ) -> None:
-    """View or persist the default output language (en, zh-CN, zh-TW) across CLI and MCP."""
+    """Set the CLI and MCP language. ru, ko and ja localize entity names only."""
     if locale is not None:
         current = set_preferred_language(locale)
         changed = True
@@ -727,13 +730,17 @@ def lang_cmd(
     payload = {
         "language": current,
         "changed": changed,
-        "supported": ["en", "zh-CN", "zh-TW"],
+        "supported": SUPPORTED_LANGUAGES,
     }
+    if current in NAME_LANGUAGES:
+        payload["language_notice"] = NAME_LANGUAGE_NOTICE
     if json_output:
         _emit_json(payload)
     else:
         action = "Saved language" if changed else "Current language"
-        typer.echo(f"{action}: {current} (supported: en, zh-CN, zh-TW)")
+        typer.echo(f"{action}: {current} (supported: {', '.join(SUPPORTED_LANGUAGES)})")
+        if current in NAME_LANGUAGES:
+            typer.echo(NAME_LANGUAGE_NOTICE)
 
 
 def perf_cmd(

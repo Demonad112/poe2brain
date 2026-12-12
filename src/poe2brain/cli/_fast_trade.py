@@ -1927,6 +1927,10 @@ def fast_parse_clipboard_item_dict(
 
     line_a = _strip_ggg_condition_markup_fast(sec0[0])
     line_b = _strip_ggg_condition_markup_fast(sec0[1]) if len(sec0) > 1 else None
+    if not line_a.isascii() or (line_b and not line_b.isascii()):
+        from poe2brain.i18n.modifiers import canonical_item_names
+
+        line_a, line_b = canonical_item_names(line_a, line_b, rarity)
 
     identified = True
     unidentified_tier: int | None = None

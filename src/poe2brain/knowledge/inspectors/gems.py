@@ -14,6 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from poe2brain.config import POE2_PATCH
+from poe2brain.i18n.resolver import translate_query
 from poe2brain.knowledge.db import GamedataDB
 from poe2brain.knowledge.inspectors.models import AscendancyInspectionWithDeltas, GemInspection
 from poe2brain.knowledge.mechanics import GEM_GENERIC_TAGS, ROMAN_SUFFIX_RE
@@ -21,9 +22,7 @@ from poe2brain.knowledge.meta import MetaService
 from poe2brain.knowledge.patch_deltas import list_1_0_deltas_for_names, lookup_1_0_delta
 from poe2brain.knowledge.zh_aliases import (
     contains_cjk,
-    resolve_entity,
     resolve_fuzzy_zh_candidates,
-    translate_zh_query,
 )
 from poe2brain.models.knowledge import GemLevelSnapshot
 
@@ -454,8 +453,7 @@ def inspect_gem(
     quality: int = 20,
 ) -> GemInspection:
     orig_raw = name_or_id.strip()
-    localized = resolve_entity(orig_raw, category="gem") if contains_cjk(orig_raw) else None
-    q = localized or translate_zh_query(orig_raw)
+    q = translate_query(db, orig_raw, "gem")
     if q == orig_raw and contains_cjk(orig_raw):
         skill_cands = resolve_fuzzy_zh_candidates(orig_raw, category="skill")
         if len(skill_cands) == 1:

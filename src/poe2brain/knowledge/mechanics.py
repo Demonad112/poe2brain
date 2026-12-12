@@ -15,8 +15,8 @@ from pathlib import Path
 from pydantic import Field
 
 from poe2brain.config import POE2_PATCH, get_pob2_dir
+from poe2brain.i18n.resolver import translate_query
 from poe2brain.knowledge.db import GamedataDB
-from poe2brain.knowledge.zh_aliases import translate_zh_query
 from poe2brain.models.common import Poe2Model
 from poe2brain.models.knowledge import (
     MechanicFact,
@@ -717,7 +717,7 @@ def explain_mechanic(
     *,
     compact: bool = False,
 ) -> MechanicExplanation:
-    q_raw = translate_zh_query(topic.strip())
+    q_raw = translate_query(db, topic.strip())
     if not q_raw:
         return MechanicExplanation(topic=topic)
 
@@ -2368,7 +2368,7 @@ def verify_mechanics(
     t0 = time.perf_counter()
     ctx = _load_probe_context(db, pob2_dir=pob2_dir)
 
-    clean_topic = translate_zh_query(topic.strip()) if (topic and topic.strip()) else None
+    clean_topic = translate_query(db, topic.strip()) if (topic and topic.strip()) else None
     target_rows: list[tuple[str, str, str | None]] = []
 
     if clean_topic:

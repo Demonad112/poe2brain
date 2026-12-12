@@ -9,7 +9,7 @@ import tempfile
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from poe2brain import __version__
 
@@ -241,10 +241,17 @@ def set_game_realm(realm: GameRealm) -> None:
     Path(tmp.name).replace(root / "realm")
 
 
-LanguageCode = Literal["en", "zh-CN", "zh-TW"]
+NameLanguage = Literal["ru", "ko", "ja"]
+LanguageCode = Literal["en", "zh-CN", "zh-TW", NameLanguage]
+NAME_LANGUAGES = get_args(NameLanguage)
+SUPPORTED_LANGUAGES = get_args(LanguageCode)
+NAME_LANGUAGE_NOTICE = "Entity names are localized. Prose and mechanic cards remain in English."
 
 _LANGUAGE_ALIASES: dict[str, LanguageCode] = {
     "en": "en",
+    "ru": "ru",
+    "ko": "ko",
+    "ja": "ja",
     "en-us": "en",
     "us": "en",
     "zh": "zh-CN",
@@ -263,7 +270,7 @@ def normalize_language_code(raw: str | None) -> LanguageCode:
     key = (raw or "").strip().lower()
     if key in _LANGUAGE_ALIASES:
         return _LANGUAGE_ALIASES[key]
-    raise ValueError(f"Unsupported language {raw!r}; expected one of 'en', 'zh-CN', 'zh-TW'.")
+    raise ValueError(f"Unsupported locale {raw!r}. Choose from {', '.join(SUPPORTED_LANGUAGES)}.")
 
 
 def get_preferred_language() -> LanguageCode:

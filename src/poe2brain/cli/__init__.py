@@ -665,7 +665,7 @@ def _build_typer_app() -> Any:
             "lang",
             "poe2brain.cli.setup_cmds",
             "lang_cmd",
-            "View or persist the default output language (en, zh-CN, zh-TW) across CLI and MCP.",
+            "Set the CLI and MCP language. ru, ko and ja localize entity names only.",
             False,
         ),
         (
@@ -707,10 +707,7 @@ def _build_typer_app() -> Any:
             "translate",
             "poe2brain.cli.translate_cmds",
             "register_translate_command",
-            (
-                "Translate PoE2 entities, modifiers, prose, or .srt captions "
-                "across en / zh-CN / zh-TW."
-            ),
+            "Translate PoE2 names in six languages or prose and subtitles in EN/ZH.",
             True,
         ),
         (

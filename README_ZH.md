@@ -123,7 +123,7 @@ flowchart TB
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
 
-    CORE --> P1["1. PoE2 1.0 真值知识库<br/>中英文检索 · 10 职业 / 27 升华<br/>10 域通用搜索正则 · 批量查证"]
+    CORE --> P1["1. PoE2 1.0 真值知识库<br/>六种语言的名称检索 · 10 职业 / 27 升华<br/>10 域通用搜索正则 · 批量查证"]
     CORE --> P2["2. 无头 PoB2 引擎<br/>真实面板体检 · 词缀溯源<br/>辅助扫榜 · 范围珠宝 · 假设沙盒"]
     CORE --> P3["3. 实时经济 & 市集捡漏<br/>崇高本位 · PoB2 算真提升<br/>金币复利套利 · 四倍仓分拣"]
     CORE --> P4["4. 精确做装求解器<br/>条件词池 · 蒙特卡洛成本<br/>防砸词保护 · 赚钱做装榜"]
@@ -274,6 +274,12 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 - 宝石资料、价格和正则查询使用 `OPENAI_FAST_MODEL` 或 `ANTHROPIC_FAST_MODEL`，规划和对比使用 `OPENAI_MODEL` 或 `ANTHROPIC_MODEL`。每条回答显示模型。在**本次会话工具**中搜索并勾选 `POE2BRAIN_MCP_PROFILE`（`full` 或 `core`）范围内的工具，展开调用可查看参数、结果摘要和耗时。
 - **隐私。** 工作台只监听本机。提问时，服务商会收到近期对话、当前栏位名、技能、属性摘要和工具结果，费用和数据保留规则由服务商决定。实时工具可能访问游戏数据服务。构筑分享码留在本机，密钥仅供本地服务端使用，不写入日志、缓存或遥测。刷新页面会清空对话和工具选择。
 
+## 实体名称与语言
+
+用 `poe2 lang ru`、`poe2 lang ko` 或 `poe2 lang ja` 保存 CLI 与 MCP 共用的俄语、韩语或日语偏好。`POE2BRAIN_LANG` 可覆盖已保存的设置。也可调用 `poe2_init(realm="international", lang="ja")`，或用 `poe2_pob_stats(lang="ko")` 单次指定语言。这三种语言只显示 GGG 官方实体名称，说明文字和机制卡片仍为英文。
+
+中日文同名异义时，选择 `ja` 可按日文名称查找。查询时可直接输入其他语言的完整名称，例如 `poe2 wiki gem Искра --json`、`poe2_inspect_unique(name="별의 보석")` 或 `poe2_explain_mechanic(topic="カオスイノキュレイション")`。JSON 保留英文名称，并返回 `names_locale`、按类型分组的 `names_i18n` 和 `language_notice`。中文输出继续使用 `names_zh`。用 `poe2 translate Spark --to ru,ko,ja --json` 可同时查三种名称，词缀、正文和字幕翻译仍限于中英文。
+
 ## 完整工具与命令速查
 
 61 个 MCP 工具与 121 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
@@ -295,11 +301,11 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 | 模块 | 代表 MCP 工具 | 对应 CLI 命令 | 核心用途 |
 | :--- | :--- | :--- | :--- |
-| **选择区服与语言** | `poe2_init` | `poe2 init cn\|international`、`poe2 lang en\|zh-CN\|zh-TW` | 首次交互选择区服并持久化 `en`/`zh-CN`/`zh-TW` 输出语言，CLI 与 MCP 共用 |
+| **选择区服与语言** | `poe2_init` | `poe2 init cn\|international [--lang <locale>]`、`poe2 lang en\|zh-CN\|zh-TW\|ru\|ko\|ja` | 保存 CLI 与 MCP 共用的区服与语言偏好 |
 | **[构筑助手](#可选的构筑助手)** | `poe2_inspect_gem(name="Ice Shot")`、`poe2_pob_audit()` | `poe2 web --lang zh --open` | 查询宝石或分析临时构筑，可选工具并查看调用记录与回答模型。 |
 | **本地构筑工作台** | `poe2_pob_tree(path_to=...)`、`poe2_pob_what_if(gem_edits=...)` | `poe2 web --lang zh --open` | 仅限本机。用 PoB2 分享码、支持的网址或已保存的栏位加载临时副本。按天赋全名或 ID 查看点数、分配路径或移除节点，粘贴装备换装，替换主技能组辅助宝石或调整宝石等级与品质。PoB2 逐步重算主技能 DPS、有效生命、生命、能量护盾、抗性和精魂并显示变化。可在当前标签页逐步撤销，刷新或加载其他构筑前请导出分享码，原存档不变。 |
 | **状态** | `poe2_status` | `poe2 version --json`、`poe2 plan "怎么开荒" --json` | `plan_for="怎么开荒"` 按顺序列出工具、参数及缺失输入，不执行调用。检查已同步游戏补丁、数据库、无头 PoB2 就绪度与版本更新提醒（升级执行 `uv run poe2 update --cn`，完成后在客户端重开一次 MCP 开关） |
-| **知识库 (11)** | `poe2_search_knowledge`, `poe2_explain_mechanic`, `poe2_inspect_gem/base/unique/augment/ascendancy`, `poe2_meta_ladder`, `poe2_regex`, `poe2_tablet_plan`, `poe2_relic_plan` | `poe2 wiki search/community/mechanic/companion/gem/base/unique/augment/ascendancy/meta/regex/tablet/relic` | `poe2 wiki community "Spirit"` 或 `source="wiki", query="Spirit"` 返回社区百科摘要、网址和修订时间，缓存一小时，与 GGG 数据分开引用。中英文 1.0 真值与批量检索（`queries`/`topics`）、10 职业 / 27 升华、全服 Meta、通用 10 域搜索正则（≤250 字符）、`poe2 wiki regex --from-build --slot main --equip-slot Boots`（`from_build=True`）按 PoB2 需求及权重打包 50 字符内的商店正则，解释词缀取舍，装备部位可选、丝克玛圣物 2D 精确拼盘 |
+| **知识库 (11)** | `poe2_search_knowledge`, `poe2_explain_mechanic`, `poe2_inspect_gem/base/unique/augment/ascendancy`, `poe2_meta_ladder`, `poe2_regex`, `poe2_tablet_plan`, `poe2_relic_plan` | `poe2 wiki search/community/mechanic/companion/gem/base/unique/augment/ascendancy/meta/regex/tablet/relic` | `poe2 wiki community "Spirit"` 或 `source="wiki", query="Spirit"` 返回社区百科摘要、网址和修订时间，缓存一小时，与 GGG 数据分开引用。六种语言的实体名称与批量检索（`queries`/`topics`）、10 职业 / 27 升华、全服 Meta、通用 10 域搜索正则（≤250 字符）、`poe2 wiki regex --from-build --slot main --equip-slot Boots`（`from_build=True`）按 PoB2 需求及权重打包 50 字符内的商店正则，解释词缀取舍，装备部位可选、丝克玛圣物 2D 精确拼盘 |
 | **异界天赋** | `poe2_tablet_plan` | `poe2 wiki atlas [--subtree Breach] [--mechanic Breach] [--target "Breeding Program"] [--points 6] --json` | 浏览 7 棵子树的 281 个节点。可重复指定机制或地形关键词、目标名称或 ID。`poe2_tablet_plan(mode="atlas", mechanics=["Swamp","bosses"], points=8)` 按词条匹配排序。各目标从对应起点走最短路径，起点免费，共用节点只计一次。 |
 | **剧情路线** | `poe2_search_knowledge` | `poe2 campaign route [--act 1] --json` | `poe2_search_knowledge(campaign=True, act=1)` 按进度列出等级、传送点、首领和永久奖励。省略章节可查看全部 113 个区域。 |
 | **剧情进度** | `poe2_search_knowledge` | `poe2 campaign status --client-log PATH [--class Ranger] --json` | MCP 使用 `campaign=True, client_log=text, class_name="Ranger"`，传入日志文本。按进入区域记录提示可能遗漏的奖励，任务完成情况未知。指定职业后，最近一次开荒的首次进区分段用时保存在 `POE2BRAIN_CACHE_DIR/campaign_splits.sqlite`。 |
@@ -321,7 +327,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | **自有装备** | `poe2_plan_upgrades` | `poe2 trade plan --offers owned.json --floor Life=4000 --floor FireResist=75 --json` | 自有装备填 `slot`、`listing_id`、`item_text`，省略价格及预算。`floors={"Life":4000,"FireResist":75}` 替代默认抗性和 EHP 不降低限制。`floor_checks` 列出未达标属性和最少换装方案。 |
 | **经济搬砖 (5)** | `poe2_currency_price`, `poe2_market_scan`, `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_scan_arbitrage` | `poe2 econ price/scan/bosses/farming/arbitrage`<br>`poe2 econ replay [--since DATE] [item]` | 赛季回放用 `since`、`date`（UTC，YYYY-MM-DD）和可选 `item` 比较崇高价格，默认从首个存档日到最新日。每个赛季每日最多收录 40 种通货和 40 件暗金，缺价为 null，省略物品按涨跌幅绝对值排名。 崇高本位实时物价（含 `fetched_at` / `data_age_seconds` 时效戳）、赛季初/终局异界搬砖与大师策略（`poe2 econ farming --atlas-points 8` 或 `poe2_farming_strategy(atlas_points=8)` 为每种异界策略规划天赋）、门票收益比、精确金币税感知套利与复利阶梯 |
 | **兑换链** | `poe2_scan_arbitrage(chain=["ex","div","c","ex"])` | `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d --json` | 用同一行情快照及逐笔带时间戳的 Trade2 报价计算崇高净收益，金币税单列。默认投入一个起始通货，注意库存提示。 |
-| **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/check/triage/link/upgrades/plan`<br>`poe2 trade stash track --file dump.txt`<br>`poe2 trade stash history`<br>`poe2 trade stash diff [--compare-to TIMESTAMP]` | 仅 `track=True` 或 `stash track` 将粘贴原文和报价按赛季存入本地 `POE2BRAIN_CACHE_DIR/stash.sqlite`。用 `compare_to="previous"` 或历史时间戳对比，新增按现价、移出按原价、保留部分计算价差，缺价时总值为 null。 中英文 `Ctrl+C` 解析、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。国际服实时 `upgrades` 和 `plan` 加 `--include-unfinished`（`include_unfinished=True`），比较成品价与缺一条词缀的底价加崇高石或精髓期望花费（单价除以命中率）。失败可能占用空位，不计换底和补救费用。各部位估价单列，不计入配装方案。[自选报价文件示例](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
+| **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/check/triage/link/upgrades/plan`<br>`poe2 trade stash track --file dump.txt`<br>`poe2 trade stash history`<br>`poe2 trade stash diff [--compare-to TIMESTAMP]` | 仅 `track=True` 或 `stash track` 将粘贴原文和报价按赛季存入本地 `POE2BRAIN_CACHE_DIR/stash.sqlite`。用 `compare_to="previous"` 或历史时间戳对比，新增按现价、移出按原价、保留部分计算价差，缺价时总值为 null。 中英文 `Ctrl+C` 解析（支持俄、韩、日文物品名和基底名）、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。国际服实时 `upgrades` 和 `plan` 加 `--include-unfinished`（`include_unfinished=True`），比较成品价与缺一条词缀的底价加崇高石或精髓期望花费（单价除以命中率）。失败可能占用空位，不计换底和补救费用。各部位估价单列，不计入配装方案。[自选报价文件示例](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
 | **历史价格** | `poe2_currency_price("Divine Orb", history=True, days=7)` | `poe2 econ history "<物品>" [--days 7] [--league "<赛季>"] --json` | 查看 poe2scout 物品或通货小时价格、来源、赛季和时间戳，崇高石 = 1.0 |
 | **做装求解 (6)** | `poe2_craft_odds`, `poe2_craft_plan`, `poe2_craft_omens`, `poe2_scan_craft_profit`, `poe2_craft_next`, `poe2_craft_sweetspot` | `poe2 craft odds/plan/plan-v2/omens/profit/next/sweetspot` | 精确 MDP / Hypergraph SSP v2 做装求解（支持 `--auto-target-slot`、`--flex`、`--jackpot`）、预兆覆盖表、半成品下一步与止损、最佳物等甜点、高利润榜 |
 | **通货收益** | `poe2_pob_eval_item(orb="Chaos Orb", equip_slot="Ring 1", item_text=...)` | `poe2 craft orb-value --file ring.txt --equip-slot "Ring 1" --orb "Chaos Orb" [--omen "Omen of Whittling"] --slot main --json` | 以已加载角色穿上粘贴装备为基准，按权重评估最多 60 种词缀档位中值。DPS/EHP 变化期望与 P10/P50/P90、提升概率及抗性、属性或精魂缺口恶化风险均按已测概率计算，未覆盖部分见 `unmodeled_mass`。 |
