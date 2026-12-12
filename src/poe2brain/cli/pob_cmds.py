@@ -434,6 +434,9 @@ def pob_eval_item_cmd(
     rank_uniques: Annotated[
         str | None, typer.Option("--rank-uniques", help="Rank up to 60 live uniques for this slot.")
     ] = None,
+    gear_score: Annotated[
+        bool, typer.Option("--gear-score", help="Score equipped modifiers for --equip-slot or all.")
+    ] = False,
     metric: Annotated[
         str, typer.Option("--metric", help="Rank by CombinedDPS, TotalEHP or a resist delta.")
     ] = "CombinedDPS",
@@ -451,13 +454,19 @@ def pob_eval_item_cmd(
     slot: Annotated[str, typer.Option("--slot", help="Named PoB2 build slot.")] = "main",
     json_output: JsonOpt = False,
 ) -> None:
-    """Preview an item swap or rank live uniques for an equipment slot."""
+    """Preview an item swap, rank live uniques or score equipped modifiers."""
 
     def _compute() -> dict[str, Any]:
         from poe2brain.pob.cn import normalize_item_text_for_pob2 as normalize_cn_item_text
 
         svc = get_build_service()
         ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+        if gear_score:
+            from poe2brain.pob.gear_score import execute_gear_score
+
+            if any(v is not None for v in (item_text, file_path, price_exalted, rank_uniques)):
+                raise ValueError("Use --gear-score separately from item swaps and --rank-uniques")
+            return execute_gear_score(svc, slot=slot, equip_slot=equip_slot)
         if rank_uniques is not None:
             from poe2brain.pob.upgrades import execute_rank_uniques
 
@@ -480,6 +489,9 @@ def pob_eval_item_cmd(
         return diff.model_dump(mode="json")
 
     def _render(data: dict[str, Any]) -> None:
+        if gear_score:
+            _render_gear_score(data)
+            return
         if rank_uniques is not None:
             table = Table(title=f"{data['equipment_slot']} uniques")
             for column in ("Name", f"Δ {metric}", "Attribute shortfalls"):
@@ -500,6 +512,45 @@ def pob_eval_item_cmd(
         )
 
     _run_cli(json_output, _compute, _render)
+
+
+def _render_gear_score(data: dict[str, Any]) -> None:
+    def changes(delta: dict[str, Any] | None) -> str:
+        if delta is None:
+            return "—"
+        values = [
+            f"{delta[k]:+,.2f}" if delta[k] is not None else "—"
+            for k in ("CombinedDPS", "TotalEHP")
+        ]
+        for key, value in delta.items():
+            if key.startswith("Missing") and value != 0:
+                gap = f"{value:+g}" if value is not None else "—"
+                values.append(f"{key.removeprefix('Missing').removesuffix('Resist')} {gap}")
+        return " / ".join(values)
+
+    console.print("Δ CombinedDPS / TotalEHP / resist shortfall (+ means more missing)")
+    for item in data["items"]:
+        table = Table(title=f"{item['equipment_slot']} · {item['name']}")
+        for name in ("Modifier", "Score", "Removed Δ", "Max roll", "Max Δ", "Flag"):
+            table.add_column(name)
+        for line in item["lines"]:
+            score = line["score"]
+            flag = ""
+            if line["must_not_remove"]:
+                needs = [
+                    k.removeprefix("Missing").removesuffix("Resist") for k in line["requirements"]
+                ]
+                flag = "Keep " + ", ".join(needs)
+            table.add_row(
+                line["text"],
+                f"{score:.2f}" if score is not None else "—",
+                changes(line["removal_delta"]),
+                line["max_roll"] or "—",
+                changes(line["max_roll_delta"]),
+                "Weakest" if line["weakest"] else flag,
+            )
+        console.print(table)
+    console.print(f"{data['evaluations']} evaluations, {data['skipped_by_limit']} over limit")
 
 
 @pob_app.command("weights")

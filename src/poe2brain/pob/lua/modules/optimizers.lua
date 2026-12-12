@@ -670,17 +670,18 @@ return function(ctx)
 		return result
 	end
 
+	local function selectedStats(out, fields)
+		local result = {}
+		for _, key in ipairs(fields) do
+			result[key] = safeNum(out[key], dkjson.null)
+		end
+		return result
+	end
+
 	methods.eval_uniques = function(params)
 		ctx.ensureSlot(params.slot, false)
 		local target = params.targetSlot
 		local weaponSet = ctx.slotWeaponSetNumber(target)
-		local function stats(out)
-			local result = {}
-			for _, key in ipairs(params.fields) do
-				result[key] = safeNum(out[key], dkjson.null)
-			end
-			return result
-		end
 		-- Each replacement gets a fresh CALCULATOR environment from PoB. Never
 		-- select an item or change the active weapon set on the source build.
 		local calc, base = ctx.build.calcsTab:GetMiscCalculator()
@@ -695,14 +696,14 @@ return function(ctx)
 				return { error = "incompatible_slot" }
 			end
 			local out = calc({ repSlotName = target, repItem = item, weaponSet = weaponSet }, false)
-			return { after = stats(out) }
+			return { after = selectedStats(out, params.fields) }
 		end
 		for _, name in ipairs(params.names) do
 			checkParentAlive()
 			local ok, row = pcall(evaluate, name)
 			results[name] = ok and row or { error = "calculation_failed" }
 		end
-		return { before = stats(base), results = results }
+		return { before = selectedStats(base, params.fields), results = results }
 	end
 
 	local function itemMentionsAllocates(item)
@@ -710,7 +711,7 @@ return function(ctx)
 		return type(raw) == "string" and raw:find("Allocates ", 1, true) ~= nil
 	end
 
-	local function evalSingleCandidateItem(entry, index, batchCtx)
+	local function evalSingleCandidateItem(entry, index, batchCtx, fields)
 		local build = ctx.build
 		if type(entry) ~= "table" or type(entry.itemText) ~= "string" or entry.itemText == "" then
 			return {
@@ -807,6 +808,10 @@ return function(ctx)
 			newOut = calcFunc({ repSlotName = targetSlot, repItem = item }, true)
 		end
 		local comp = buildStatComparisonFromBefore(baseOut, baseStats, newOut)
+		if fields then
+			comp.before = selectedStats(baseOut, fields)
+			comp.after = selectedStats(newOut, fields)
+		end
 		local warnings = (batchCtx and batchCtx.skipWarnings) and {} or collectSwapWarnings(baseOut, newOut, item)
 
 		return {
@@ -1888,7 +1893,7 @@ return function(ctx)
 					session.omitBefore = (params.omitBefore == true)
 					session.skipWarnings = (params.skipWarnings == true)
 				end
-				local r = evalSingleCandidateItem(entry, i, session)
+				local r = evalSingleCandidateItem(entry, i, session, params.fields)
 				results[#results + 1] = r
 				if r.ok then
 					validRanked[#validRanked + 1] = {

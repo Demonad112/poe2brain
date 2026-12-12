@@ -110,12 +110,21 @@ def poe2_pob_eval_item(
     rank_uniques_slot: str | None = None,
     metric: str = "CombinedDPS",
     limit: int = 10,
+    gear_score: bool = False,
 ) -> dict[str, Any]:
-    """Preview an item swap or rank_uniques_slot by CombinedDPS, TotalEHP or FireResist delta."""
+    """Preview a swap, rank_uniques_slot, or use gear_score to rank equipped mods
+    by removal and max-roll deltas for one equip_slot or all gear.
+    """
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
         common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+        if gear_score:
+            from poe2brain.pob.gear_score import execute_gear_score
+
+            if any(v is not None for v in (item_text, price_exalted, rank_uniques_slot)):
+                raise ValueError("Use gear_score separately from item swaps and rank_uniques_slot")
+            return execute_gear_score(svc, slot=slot, equip_slot=equip_slot)
         if rank_uniques_slot is not None:
             from poe2brain.pob.upgrades import execute_rank_uniques
 
