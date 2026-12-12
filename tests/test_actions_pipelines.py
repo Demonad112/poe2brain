@@ -507,7 +507,7 @@ def test_publish_gitcode_release_raises_when_post_upload_digest_stays_stale(
 def _make_canary_mock_client(
     *,
     leagues_payload: list[dict[str, str]],
-    unique_jewels_payload: dict[str, Any],
+    stash_payload: dict[str, Any],
 ) -> Poe2HttpClient:
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -522,7 +522,8 @@ def _make_canary_mock_client(
                 },
             )
         if "/economy/stash/current/item/overview" in url:
-            return httpx.Response(200, json=unique_jewels_payload)
+            assert request.url.params["type"] == "UniqueWeapons"
+            return httpx.Response(200, json=stash_payload)
         if "/ReferenceCurrencies" in url:
             return httpx.Response(200, json=[{"apiId": "exalted"}])
         if "NeverSink" in url or ".filter" in url:
@@ -542,12 +543,28 @@ def _make_canary_mock_client(
     return Poe2HttpClient(sync_transport=httpx.MockTransport(handler))
 
 
+def test_canary_accepts_priced_unique_weapons_in_active_league() -> None:
+    import run_canary as rc
+
+    client = _make_canary_mock_client(
+        leagues_payload=[{"id": "Conquerors of Wraeclast"}],
+        stash_payload={"lines": [{"name": "Widowhail"}]},
+    )
+    try:
+        report = rc.run_canary_checks(http_client=client)
+    finally:
+        client.close()
+    stash = next(c for c in report["checks"] if "UniqueWeapons" in c["name"])
+    assert stash["required"] and stash["ok"]
+    assert report["ok"]
+
+
 def test_canary_allows_empty_stash_lines_only_during_permanent_inter_league() -> None:
     import run_canary as rc
 
     c_std = _make_canary_mock_client(
         leagues_payload=[{"id": "Standard", "name": "Standard"}],
-        unique_jewels_payload={"lines": []},
+        stash_payload={"lines": []},
     )
     try:
         rep_std = rc.run_canary_checks(http_client=c_std)
@@ -555,32 +572,32 @@ def test_canary_allows_empty_stash_lines_only_during_permanent_inter_league() ->
         c_std.close()
     assert rep_std["ok"] is True
     assert rep_std["detected_league"] == "Standard"
-    uj_std = next(c for c in rep_std["checks"] if "UniqueJewels" in c["name"])
-    assert uj_std["ok"] is True
-    assert "inter-league permanent" in uj_std["detail"]
+    stash_std = next(c for c in rep_std["checks"] if "UniqueWeapons" in c["name"])
+    assert stash_std["ok"] is True
+    assert "inter-league permanent" in stash_std["detail"]
 
     c_active = _make_canary_mock_client(
         leagues_payload=[{"id": "Conquerors of Wraeclast", "name": "Conquerors of Wraeclast"}],
-        unique_jewels_payload={"lines": []},
+        stash_payload={"lines": []},
     )
     try:
         rep_active = rc.run_canary_checks(http_client=c_active)
     finally:
         c_active.close()
     assert rep_active["ok"] is False
-    uj_active = next(c for c in rep_active["checks"] if "UniqueJewels" in c["name"])
-    assert uj_active["ok"] is False
-    assert "Empty UniqueJewels lines" in uj_active["detail"]
+    stash_active = next(c for c in rep_active["checks"] if "UniqueWeapons" in c["name"])
+    assert stash_active["ok"] is False
+    assert "Empty UniqueWeapons lines" in stash_active["detail"]
 
     c_bad = _make_canary_mock_client(
         leagues_payload=[{"id": "Standard", "name": "Standard"}],
-        unique_jewels_payload={"error": "schema changed"},
+        stash_payload={"error": "schema changed"},
     )
     try:
         rep_bad = rc.run_canary_checks(http_client=c_bad)
     finally:
         c_bad.close()
     assert rep_bad["ok"] is False
-    uj_bad = next(c for c in rep_bad["checks"] if "UniqueJewels" in c["name"])
-    assert uj_bad["ok"] is False
-    assert "Malformed UniqueJewels payload" in uj_bad["detail"]
+    stash_bad = next(c for c in rep_bad["checks"] if "UniqueWeapons" in c["name"])
+    assert stash_bad["ok"] is False
+    assert "Malformed UniqueWeapons payload" in stash_bad["detail"]

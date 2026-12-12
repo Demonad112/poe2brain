@@ -106,7 +106,7 @@ def pob(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pob_daemon_socket: Path
 def _cli(command: str, *args: str) -> dict[str, Any]:
     proc = subprocess.run(
         ["poe2", "pob", command, "--slot", SLOT, *args, "--json"],
-        text=True,
+        encoding="utf-8",
         capture_output=True,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -191,7 +191,7 @@ def test_offline_guide_cli_and_mcp(pob: BuildService, tmp_path: Path) -> None:
     before = pob.export_build(slot=SLOT, fmt="xml")
     cli = _cli("export", "--format", "learning_html", "--out", str(out))
     html = _mcp("export", fmt="learning_html")["exported"]
-    assert html == out.read_text() == cli["exported"]
+    assert html == out.read_text(encoding="utf-8") == cli["exported"]
     assert html.startswith("<!doctype html>") and html.count("<script>") == 1
     assert "<script src" not in html and "<link " not in html
     for value in (
@@ -279,12 +279,12 @@ def test_log_ignores_chat_and_tracks_only_explicit_deaths() -> None:
 
 def test_log_cli_mcp_and_recap(pob: BuildService, tmp_path: Path) -> None:
     path = tmp_path / "Client.txt"
-    path.write_text(LOG)
+    path.write_text(LOG, encoding="utf-8")
     report = _mcp("hc_audit", client_log=LOG, top_nodes=0)
     assert report["session_summary"] == parse_client_log(LOG)
     assert report["death_recap_analysis"] is None
     cli = _cli("hc-audit", "--client-log", str(path), "--death-recap", RECAP, "--top-nodes", "0")
-    assert path.read_text() == LOG
+    assert path.read_text(encoding="utf-8") == LOG
     assert cli["death_recap_analysis"]["lethal_types"] == ["physical"]
     first, last = cli["session_summary"]["deaths"]
     assert first["killer"] is None

@@ -37,6 +37,10 @@ jobs:
       - name: Bootstrap headless PathOfBuilding-PoE2 runtime
         run: uv run poe2 bootstrap pob2 --json
 
+      - name: Build native Rust crafting core
+        shell: bash
+        run: bash scripts/build_craft_core.sh
+
       - name: Verify poe2 version readiness
         run: uv run poe2 version --json
 

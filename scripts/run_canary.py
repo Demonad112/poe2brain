@@ -141,26 +141,28 @@ def run_canary_checks(
                 )
             )
 
+        stash_type = "UniqueWeapons"
+        stash_check = f"poe.ninja stash item overview ({stash_type})"
         try:
             item_data, ms = _timed(
                 lambda: client.get_json(
                     f"{POENINJA_POE2_BASE_URL}/economy/stash/current/item/overview",
-                    params={"league": detected_league, "type": "UniqueJewels"},
+                    params={"league": detected_league, "type": stash_type},
                 )
             )
             lines = item_data.get("lines") if isinstance(item_data, dict) else None
             if not isinstance(lines, list):
-                raise ValueError("Malformed UniqueJewels payload (missing lines list)")
+                raise ValueError(f"Malformed {stash_type} payload (missing lines list)")
             if not lines and not _is_permanent_league(detected_league):
-                raise ValueError(f"Empty UniqueJewels lines for active league {detected_league!r}")
+                raise ValueError(f"Empty {stash_type} lines for active league {detected_league!r}")
             detail = (
-                f"{len(lines)} priced unique jewels"
+                f"{len(lines)} priced items"
                 if lines
                 else f"0 lines (inter-league permanent {detected_league!r}; HTTP 200 schema ok)"
             )
             results.append(
                 CanaryCheckResult(
-                    name="poe.ninja stash item overview (UniqueJewels)",
+                    name=stash_check,
                     required=True,
                     ok=True,
                     latency_ms=ms,
@@ -171,7 +173,7 @@ def run_canary_checks(
         except Exception as exc:
             results.append(
                 CanaryCheckResult(
-                    name="poe.ninja stash item overview (UniqueJewels)",
+                    name=stash_check,
                     required=True,
                     ok=False,
                     latency_ms=0.0,

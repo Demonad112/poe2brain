@@ -2037,6 +2037,8 @@ def test_fast_eval_item_canonical_slots(isolated_cli_env: dict[str, str]) -> Non
     svc = mcp_mod.get_build_service()
     svc.create_character("Ranger", level=80, slot="gear")
     mcp_mod.save_pob_slot_snapshot(svc, "gear")
+    # Windows uses the Typer CLI because the daemon fast path requires AF_UNIX.
+    python_flags = [] if os.name == "nt" else ["-S"]
     for equip_slot, base in (("Charm 6", "Stone Charm"), ("Weapon 1 Set 3", "Shortbow")):
         item = f"Rarity: NORMAL\n{base}"
         args = [
@@ -2051,10 +2053,10 @@ def test_fast_eval_item_canonical_slots(isolated_cli_env: dict[str, str]) -> Non
             "--json",
         ]
         proc = subprocess.run(
-            [sys.executable, "-S", "-m", "poe2brain.cli", *args],
+            [sys.executable, *python_flags, "-m", "poe2brain.cli", *args],
             env={**isolated_cli_env, "PYTHONPATH": str(REPO_ROOT / "src")},
             capture_output=True,
-            text=True,
+            encoding="utf-8",
         )
         assert proc.returncode == 0, proc.stdout + proc.stderr
         fast = json.loads(proc.stdout)
@@ -2084,7 +2086,7 @@ def test_fast_craft_odds_blocking_matches_cli_and_mcp(
         [sys.executable, "-S", "-m", "poe2brain.cli", *args],
         env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     fast = json.loads(proc.stdout)
@@ -2148,7 +2150,7 @@ def test_pob_tree_region_and_path_cli_mcp(isolated_cli_env: dict[str, str]) -> N
         ],
         env=isolated_cli_env,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     assert json.loads(proc.stdout) == route

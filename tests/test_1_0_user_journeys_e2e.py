@@ -15,7 +15,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from poe2brain import mcp_server as mcp
-from poe2brain.config import get_pob2_paths
+from poe2brain.config import POB2_PINNED_COMMIT, get_pob2_paths
 from poe2brain.crafting import CraftingMod, CraftingState, ModPoolEngine
 from poe2brain.crafting.hypergraph import HypergraphSspSolver
 from poe2brain.crafting.mdp_solver import PriceBook
@@ -64,7 +64,7 @@ def _private_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def pob(monkeypatch: pytest.MonkeyPatch, pob_daemon_socket: Path) -> BuildService:
     """Share the warm LuaJIT process across CLI and MCP, with private slot snapshots."""
     manifest = get_pob2_paths().root_dir / "manifest.json"
-    assert json.loads(manifest.read_text(encoding="utf-8"))["pob2_commit"].startswith("c5f803d895")
+    assert json.loads(manifest.read_text(encoding="utf-8"))["pob2_commit"] == POB2_PINNED_COMMIT
     monkeypatch.setenv(POB_SOCKET_ENV_VAR, str(pob_daemon_socket))
     service = mcp.get_build_service()
     assert service.bridge.ping()["hasNative10Data"]
@@ -93,7 +93,7 @@ def _check_cli_slot(slot: str, equip_slot: str, base: str) -> None:
             f"Rarity: NORMAL\n{base}",
             "--json",
         ],
-        text=True,
+        encoding="utf-8",
         capture_output=True,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr

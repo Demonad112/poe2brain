@@ -553,9 +553,10 @@ def test_layer1_mechanics_facts_json_and_sqlite_have_official_1_0_deltas(tmp_pat
 
 
 def test_day_one_combos_in_bundled_mechanics() -> None:
+    facts_path = REPO_ROOT / "data/mechanics_facts.json"
     cards = {
         card["slug"]: card
-        for card in json.loads((REPO_ROOT / "data/mechanics_facts.json").read_text())
+        for card in json.loads(facts_path.read_text(encoding="utf-8"))
     }
     cases = {
         "freeze consumption": (
@@ -1525,7 +1526,7 @@ def test_1_0_new_ascendancy_redtext_triage_and_arcane_archery_wording() -> None:
 def test_unpacked_rules_and_exact_topics_in_both_search_paths(tmp_path: Path) -> None:
     from poe2brain.cli import _fast_wiki
 
-    facts = json.loads((REPO_ROOT / "data/mechanics_facts.json").read_text())
+    facts = json.loads((REPO_ROOT / "data/mechanics_facts.json").read_text(encoding="utf-8"))
     rules = {f["slug"]: f["poe2_live_rule"] for f in facts}
     for slug in ("glory_mechanic_and_pob2_limits", "tactician_glory_and_opening_blows"):
         for term in ("100 Glory", "100% of monster Power", "50% less", "0.5s", "15s", "2 Glory/s"):
@@ -1573,7 +1574,7 @@ def test_unpacked_rules_and_exact_topics_in_both_search_paths(tmp_path: Path) ->
                 )
                 == 0
             )
-            assert json.loads(out.read_text())["facts"][0]["slug"] == slug
+            assert json.loads(out.read_text(encoding="utf-8"))["facts"][0]["slug"] == slug
         report = verify_mechanics(db)
         assert report.conflict_count == 0
         assert report.checked_cards == len(facts) + 1
