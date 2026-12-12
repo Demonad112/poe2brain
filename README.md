@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **121 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **131 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (121 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (131 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -279,7 +279,7 @@ Queries accept exact names in all six languages. When Japanese and Chinese share
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **121 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **131 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
 
 The three optimization previews use a scratch copy of the loaded slot. `max_evals` (`--max-evals`) counts the baseline, candidate builds and verification. A point budget counts refunds plus additions. Attribute requirements always apply. Use `cap_resists` for PoB's elemental caps and `min_life` for a Life floor.
 

@@ -1,6 +1,7 @@
 # PoE2 Trade, Economy, Tablets & Relics
 
 - **Currency:** Exalted=`1.0` (never Chaos); fetch via `poe2_currency_price` (never hardcode or default missing quotes to `0`) and surface snapshot freshness (`fetched_at` & `data_age_seconds`). Anchor quotes/`buy_price_ex` to `recommended_market_value_exalted`/`securable_median_exalted` (never `min_exalted` when `fixer_warnings` fire) and show Gold `fee`. Use `poe2_parse_item`/`price_check`/`triage_dump` (`poe2 trade/econ/wiki --help`).
+- Use `poe2 trade parse --file item.txt` to resolve ru/ko/ja item and base names to English in EN/ZH clipboard text.
 - Read hourly Exalted prices with `poe2_currency_price("Divine Orb", history=True, days=7)` or `poe2 econ history "Divine Orb" --days 7 --json`. Include source, league and timestamps.
 - Check remaining requests and next available UTC time per GGG host and policy with `poe2_status(rate_limits=True)` or `poe2 econ rate-limits --json`.
 - Save a paste with `poe2_triage_dump(items=..., track=True, compare_to="previous")` or `poe2 trade stash track --file dump.txt`. Use `stash history` and `stash diff --compare-to TIMESTAMP` for league totals and separate quantity and price effects.
@@ -18,6 +19,7 @@ Use `poe2_plan_upgrades` to compare budgets against one offer set (reuse `listin
 
 ## Links, Regex, Arbitrage, Tablets & Relics
 
+- Use `poe2 wiki atlas --mechanic Breach --points 6` or `poe2_tablet_plan(mode="atlas", mechanics=["Breach"], points=6)` for biome and mechanic plans. Pass `targets` for shortest paths and `atlas_points` to `poe2_farming_strategy` for per-loop plans.
 - Build a vendor regex with `poe2 wiki regex --from-build --slot main --equip-slot Boots`. Use `--include-unfinished` on live `trade upgrades` or `trade plan` to compare expected finishing costs.
 - `poe2_trade_link` (`list_presets`/`search_stats`; CN filter guide on CN) and `poe2_regex` (waystone hazard avoidance is opt-in).
 - Quote each leg with `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d`. Check stock and report Gold fees separately.

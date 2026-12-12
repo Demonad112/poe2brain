@@ -19,6 +19,8 @@ def _files(root: Path) -> set[Path]:
     for pattern in (
         "pob_slots/*.xml",
         "pob_slots/cn/*.xml",
+        "pob_slots/*.checkpoints.json",
+        "pob_slots/cn/*.checkpoints.json",
         "checkpoints/**/*.xml",
         "checkpoints/**/*.json",
         "guides/*/*/guide.json",

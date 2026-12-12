@@ -2,11 +2,18 @@
 
 Use `poe2_pob_*` or `poe2 pob` for DPS, EHP, Spirit, resistances, passive paths and swap results. Keep uncalculated values null.
 
+- Use `poe2 lang ja` (or `ru`, `ko`) for entity names only in `names_i18n`. Prose stays in English.
 - Plan with `poe2_status(plan_for="Upgrade my boots for 30 ex")` or `poe2 plan "Upgrade my boots for 30 ex"`. Supply each step's `missing_inputs` before calling its tool.
 - Use `poe2_search_knowledge(query="Spirit", source="wiki")` or `poe2 wiki community Spirit` for a community extract cached for one hour. Cite its URL and revision separately from synced GGG data.
 - Compare pasted EN/ZH guide names with `poe2_pob_compare(guide_text="Use Ice Shot", slot_a="main")` or `poe2 pob compare --guide-text guide.txt`. Check confidence and review `ambiguous_lines` separately.
 
 ## Load a build
+
+- Use `poe2 campaign route --act 1` or `poe2_search_knowledge(campaign=True, act=1)`. For progress use `poe2 campaign status --client-log PATH --class Ranger` or pasted `client_log` and `class_name`. Unseen reward zones are possible misses only.
+- Run `poe2 overlay --client-log PATH --slot main` for the local Tk companion with milestones from `poe2_pob_export(fmt="ggg_build_pack")`.
+- Open the local workbench with `poe2 web --open`. The opt-in BYO-key assistant sends questions and build context to your provider.
+- Save versioned guides with `poe2 guide save Spark` and compare revisions with `poe2 guide diff Spark --rev 1 --rev 2`.
+- Sync slots, checkpoints and guides with `poe2 pob slots sync --to DIR` or `--from DIR` using a shared folder or local Git checkout.
 
 Keep the player in `main`, the guide in `ref` and experiments in `candidate`. Use `poe2_pob_what_if` for previews and `poe2_pob_undo` or `poe2_pob_redo` for per-slot history.
 

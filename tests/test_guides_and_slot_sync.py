@@ -160,7 +160,14 @@ def test_sync_round_trip_and_version_history(tmp_path: Path, cache: Path, monkey
 
 @pytest.mark.parametrize("pull", [True, False])
 @pytest.mark.parametrize(
-    "key", ["pob_slots/main.xml", "guides/A/2/guide.json", "checkpoints/A.xml"]
+    "key",
+    [
+        "pob_slots/main.xml",
+        "pob_slots/main.checkpoints.json",
+        "pob_slots/cn/main.checkpoints.json",
+        "guides/A/2/guide.json",
+        "checkpoints/A.xml",
+    ],
 )
 def test_both_changed_keep_both(tmp_path: Path, cache: Path, pull: bool, key: str) -> None:
     peer = tmp_path / "sync"

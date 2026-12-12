@@ -1826,7 +1826,7 @@ def pob_slots_cmd(
     ] = "main",
     json_output: JsonOpt = False,
 ) -> None:
-    """Manage PoB2 build slots, checkpoints, tree specs item sets and sync."""
+    """Manage PoB2 build slots, checkpoints, tree specs, item sets and sync."""
     if ctx.invoked_subcommand:
         ctx.default_map = {
             ctx.invoked_subcommand: {"slot": target_slot, "json_output": json_output}

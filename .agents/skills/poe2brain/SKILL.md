@@ -6,10 +6,10 @@ license: MIT
 
 # poe2brain
 
-Ground PoE2 1.0.0.2 answers in **61 MCP tools** (`poe2_*`) or **121 CLI commands** (`poe2 --help`). Use `--json` with wiki, pob, econ, trade, craft, ninja, filter, auth, sync and bootstrap. Never guess mechanics, odds, prices or DPS.
+Ground PoE2 1.0.0.2 answers in **61 MCP tools** (`poe2_*`) or **131 CLI commands** (`poe2 --help`). Use `--json` with wiki, campaign, pob, econ, trade, craft, ninja, filter, auth, sync and bootstrap. Never guess mechanics, odds, prices or DPS.
 
 - Read `_runtime_notices`. If realm is unset, ask 国服 (`cn`) or 国际服 (`international`) and call `poe2_init`. Use `names_zh` for cn. For `patch_outdated` or `pob2_tree_lag`, relay `upgrade_command` and `mcp_reload_hint`.
-- PoB2 `3a815eba` covers Guard, Flask Guard, 1.0 Decay, Prospero's Blade and Abyssal Lich nodes. Local patches fix the Bone Shrapnel/Frozen Spite crash and apply 1.0 rules for six charm slots and Umbral Well.
+- PoB2 `3a815eba` covers Guard, Flask Guard, 1.0 Decay, Prospero's Blade and Abyssal Lich nodes. Patches fix the Bone Shrapnel/Frozen Spite crash and apply 1.0 rules for six charms and Umbral Well.
 - Check `poe2_explain_mechanic` (116 cards, 0 conflicts) for all keystones, Warband choices and Conquerors factions, castles and troops. Verify Forgemarks, Bloodmarks and Potent Liquid Contempt against synced text.
 - Read `defense_layers` from `poe2_pob_audit(full=True)` for Avoidance, Mitigation and Recovery. Pass pasted `Client.txt` and Death Recap text to `poe2_pob_hc_audit(client_log=..., death_recap=...)` for read-only session and death analysis.
 - Diagnose incompatible gems with `poe2_pob_supports(check_support="Rapid Attacks I")`. Export a self-contained interactive guide with `poe2_pob_export(fmt="learning_html")`.
