@@ -1324,6 +1324,7 @@ def parse_clipboard_item(raw_text: str, bundle: EE2Bundle | None = None) -> Pars
         mod_obj.roll_min = mod_d.get("roll_min")
         mod_obj.roll_max = mod_d.get("roll_max")
         mod_obj.roll_percentile = mod_d.get("roll_percentile")
+        mod_obj.max_roll = mod_d.get("max_roll")
         if not mod_obj.tags and mod_d.get("tags"):
             mod_obj.tags = list(mod_d["tags"])
 

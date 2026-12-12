@@ -4,11 +4,9 @@
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict, deque
 from typing import TYPE_CHECKING, Any
 
-from poe2brain.knowledge.db import GamedataDB
 from poe2brain.pob.ablate import _extract_ablatable_affixes_detailed
 from poe2brain.pob.slots import normalize_slot_name
 from poe2brain.pob.upgrades import (
@@ -23,51 +21,15 @@ if TYPE_CHECKING:
     from poe2brain.models.items import ParsedMod
     from poe2brain.pob.service import BuildService
 
-_MAX_EVALUATIONS = 80
+_MAX_LINES = 80
 _GAPS = tuple("Missing" + key for key in _RESISTS)
 _METRICS = ("CombinedDPS", "TotalEHP", *_GAPS)
 _FIELDS = [*_METRICS, *_ATTRIBUTES, *("Req" + key for key in _ATTRIBUTES)]
 
 
-def _max_roll(db: GamedataDB, base: str, mod: ParsedMod) -> str | None:
-    """Stay within the matched base, pool, side and mod type, including hybrid lines."""
-    from poe2brain.cli._fast_trade import (
-        _get_tier_regexes,
-        _normalize_mod_template_and_bounds,
-        _pool_priority,
-    )
-
-    template, values = _normalize_mod_template_and_bounds(mod.raw_text)
-    rows = db.query_all(
-        """
-        SELECT best.source_pool, best.display_tier, best.stat_text FROM mod_tiers current
-        JOIN mod_tiers best USING (base_group_slug, source_pool, affix_side, mod_type)
-        WHERE current.base_group_slug = (
-            SELECT poe2db_slug FROM base_items WHERE name = ? COLLATE NOCASE
-            ORDER BY is_live_poe2 DESC LIMIT 1
-        ) AND current.source_pool IN ('normal','essence','perfect_essence','desecrated','veiled')
-          AND current.affix_side = ?
-          AND current.affix_name = ? AND current.display_tier = ?
-        ORDER BY best.display_tier
-        """,
-        (base, mod.affix_side, mod.affix_name, mod.display_tier),
-    )
-    # The best available tier for a specific base and mod type can be numbered above 1.
-    for row in sorted(rows, key=lambda r: _pool_priority(r["source_pool"], mod.domain)):
-        for line in re.split(r"[;\n]", row["stat_text"]):
-            target, bounds = _normalize_mod_template_and_bounds(line)
-            if (
-                target == template
-                and bounds
-                and all(high >= value for (_, high), (_, value) in zip(bounds, values, strict=True))
-            ):
-                return _get_tier_regexes()["range_paren"].sub(r"\g<hi>", line.strip())
-    return None
-
-
 def _item_lines(
-    db: GamedataDB, item: dict[str, Any]
-) -> tuple[list[dict[str, Any]], list[tuple[int, dict[str, Any], str, str]]]:
+    item: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str, str | None]]]:
     raw = item["raw"]
     affixes = _extract_ablatable_affixes_detailed(raw)
     rolled = item.get("rolledLines", {})
@@ -82,7 +44,6 @@ def _item_lines(
             mods[mod.raw_text].append(mod)
 
     lines, candidates = [], []
-    first_upgrade = True
     for index, group, original, removed, position, _ in affixes:
         text = rolled.get(str(index), original)
         mod = mods[text].popleft() if mods[text] else None
@@ -93,7 +54,7 @@ def _item_lines(
             "text": text,
             "display_tier": fit.get("display_tier"),
             "roll_percentile": fit.get("roll_percentile"),
-            "max_roll": None,
+            "max_roll": fit.get("max_roll"),
             "removal_delta": None,
             "max_roll_delta": None,
             "score": None,
@@ -109,16 +70,13 @@ def _item_lines(
             variant = raw.splitlines()
             variant[position] = "{disabled}" + variant[position]
             removed = "\n".join(variant)
-        candidates.append((1, row, "removal_delta", removed))
-        if mod and row["display_tier"] is not None:
-            best = _max_roll(db, item["baseName"], mod)
-            row["max_roll"] = best
-            if best and best != text:
-                variant = raw.splitlines()
-                variant[position] = variant[position].removesuffix(original) + best
-                priority = 1 if first_upgrade else 2
-                candidates.append((priority, row, "max_roll_delta", "\n".join(variant)))
-                first_upgrade = False
+        upgraded = None
+        best = row["max_roll"]
+        if best and best != text:
+            variant = raw.splitlines()
+            variant[position] = variant[position].removesuffix(original) + best
+            upgraded = "\n".join(variant)
+        candidates.append((row, removed, upgraded))
     return lines, candidates
 
 
@@ -159,6 +117,7 @@ def _measure(row: dict[str, Any], key: str, result: dict[str, Any]) -> None:
     row[key] = delta
     if key != "removal_delta":
         return
+
     if row["max_roll"] == row["text"]:
         row["max_roll_delta"] = {
             k: before[k] - before[k] if before[k] is not None else None for k in _METRICS
@@ -188,24 +147,41 @@ def execute_gear_score(
             raise ValueError(f"Slot {slot!r} has no equipped item in {equip_slot!r}.")
 
     items, jobs = [], []
-    with GamedataDB(auto_sync=False) as db:
-        for item in gear:
-            lines, candidates = _item_lines(db, item)
-            items.append({"equipment_slot": item["slot"], "name": item["name"], "lines": lines})
-            for priority, row, key, text in candidates:
-                payload = {"targetSlot": item["slot"], "itemText": text}
-                jobs.append((priority, row, key, payload))
+    for item in gear:
+        lines, candidates = _item_lines(item)
+        items.append({"equipment_slot": item["slot"], "name": item["name"], "lines": lines})
+        for row, removed, upgraded in candidates:
+            jobs.append((row, item["slot"], removed, upgraded))
 
-    # Share the budget across slots. Include one upgrade per item alongside
-    # removals before spending the remaining budget on further upgrades.
-    jobs.sort(key=lambda job: (job[0], job[1]["group"] == "rune", job[1]["index"]))
-    selected = jobs[:_MAX_EVALUATIONS]
-    if selected:
+    # Share the line budget across slots, with explicit affixes ahead of implicits.
+    # A second batch measures only distinct top rolls for successfully removed lines.
+    jobs.sort(
+        key=lambda job: (
+            job[0]["group"] in {"implicit", "rune", "enchant"},
+            job[0]["group"] == "rune",
+            job[0]["index"],
+        )
+    )
+    selected = jobs[:_MAX_LINES]
+    evaluations = 0
+    for key in ("removal_delta", "max_roll_delta"):
+        if key == "removal_delta":
+            variants = [(row, target, removed) for row, target, removed, _ in selected]
+        else:
+            variants = [
+                (row, target, upgraded)
+                for row, target, _, upgraded in selected
+                if upgraded is not None and row["removal_delta"] is not None
+            ]
+        if not variants:
+            continue
+        payload = [{"targetSlot": target, "itemText": text} for _, target, text in variants]
         batch = service.bridge.call(
             "diff_items_batch",
-            {"slot": slot, "items": [job[3] for job in selected], "fields": _FIELDS},
+            {"slot": slot, "items": payload, "fields": _FIELDS},
         )
-        for (_, row, key, _), result in zip(selected, batch["results"], strict=True):
+        evaluations += len(variants)
+        for (row, _, _), result in zip(variants, batch["results"], strict=True):
             _measure(row, key, result)
 
     for item in items:
@@ -217,7 +193,7 @@ def execute_gear_score(
                 break
     return {
         "slot": slot,
-        "evaluations": len(selected),
-        "skipped_by_limit": len(jobs) - len(selected),
+        "evaluations": evaluations,
+        "skipped_by_limit": sum(1 + (j[3] is not None) for j in jobs) - evaluations,
         "items": items,
     }

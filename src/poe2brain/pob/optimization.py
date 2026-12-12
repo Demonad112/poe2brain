@@ -51,14 +51,23 @@ def _delta(before: Row, after: Row) -> Row:
     }
 
 
-def _gaps(stats: Row, min_life: int | None, cap_resists: bool, resources: bool) -> Row:
+def _gaps(
+    stats: Row,
+    min_life: int | None,
+    cap_resists: bool,
+    resources: bool,
+    baseline_deficits: Row | None = None,
+) -> Row:
     gaps = {}
+    allowance = baseline_deficits or {}
 
     def check(name: str, have: float | None, need: float | None) -> None:
         if have is None or need is None:
             gaps[name] = None
         elif have < need:
-            gaps[name] = need - have
+            excess = need - have - (allowance.get(name) or 0)
+            if excess > 0:
+                gaps[name] = excess
 
     for attr in ("Str", "Dex", "Int"):
         check(attr, stats.get(attr), stats.get("Req" + attr))
@@ -127,6 +136,8 @@ def _tree_search(
     def score(stats: Row) -> tuple:
         missing = gaps(stats)
         return (
+            # Repairing an explicit target never justifies a new requirement deficit.
+            not missing.keys() & {"Str", "Dex", "Int", "Spirit", "Mana", "ManaRegenRecovery"},
             -len(missing),
             -sum(x if x is not None else float("inf") for x in missing.values()),
             stats[stat],
@@ -398,9 +409,6 @@ def execute_optimization(
     stat = "CombinedDPS" if goal == "dps" else "TotalEHP"
     count = 0
 
-    def gaps(stats: Row) -> Row:
-        return _gaps(stats, min_life, cap_resists, mode != "respec")
-
     active = service.list_slots()["activeSlot"]
     with service._scratch_slot(slot, prefix="opt", restore_slot=active) as scratch:
 
@@ -412,7 +420,20 @@ def execute_optimization(
             )
 
         base = trial({})["stats"]
-        report = dict(slot=slot, objective=stat, before=_values(base), max_evals=max_evals)
+        # Only implicit requirements get an allowance, fixed across all joint stages.
+        resources = mode != "respec"
+        baseline_deficits = _gaps(base, None, False, resources)
+
+        def gaps(stats: Row) -> Row:
+            return _gaps(stats, min_life, cap_resists, resources, baseline_deficits)
+
+        report = dict(
+            slot=slot,
+            objective=stat,
+            before=_values(base),
+            max_evals=max_evals,
+            baseline_deficits=baseline_deficits,
+        )
         if base[stat] is None:
             return dict(report, evaluations=count, net_gain=None, reason=f"Missing {stat}")
         if mode == "respec":
