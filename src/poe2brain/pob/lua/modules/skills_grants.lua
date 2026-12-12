@@ -527,6 +527,7 @@ return function(ctx)
 					skillId = gem.skillId or (granted and granted.id) or dkjson.null,
 					isSupport = (granted and granted.support) == true,
 					level = tonumber(gem.level) or 1,
+					requiredLevel = gem.reqLevel or dkjson.null,
 					quality = tonumber(gem.quality) or 0,
 					enabled = gem.enabled ~= false,
 				}

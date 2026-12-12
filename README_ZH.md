@@ -35,7 +35,7 @@
 
 直接拿通用大模型问《流放之路 2》配装、做装或市集捡漏，90% 会翻车：AI 会用流放 1 的老黄历告诉你「75% 格挡上限」「改造石洗词缀」「用工艺台」「用已删除的同质化预兆」，甚至把 PoB 战神勾选的虚高面板当成真实伤害。
 
-**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **106 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
+**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **110 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
 
 | 玩家 / AI 常见痛点 | 直接问普通 AI / 手工查表 | 用 `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -118,7 +118,7 @@ uv run poe2 ninja search --preset sleeper --limit 5
 ```mermaid
 flowchart TB
     A["玩家 & AI 助手<br/>Claude Code · Cursor · Antigravity · Codex · Cherry Studio"]
-    A -->|JSON 命令行| CLI["poe2 (106 个命令)"]
+    A -->|JSON 命令行| CLI["poe2 (110 个命令)"]
     A -->|MCP 协议| MCP["poe2brain-mcp (61 个工具)"]
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
@@ -268,7 +268,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ## 完整工具与命令速查
 
-61 个 MCP 工具与 106 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
+61 个 MCP 工具与 110 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
 
 三种优化均在已载入存档的临时副本上预览，保留原存档。`max_evals`（`--max-evals`）包含基线、候选方案和复核次数。天赋点数预算按退点和加点之和计算，始终检查属性需求。
 
@@ -301,6 +301,10 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | **天赋重配** | `poe2_pob_tree(mode="respec", points=4, cap_resists=True, min_life=1500)` | `poe2 pob respec --points 4 --stat CombinedDPS --cap-resists --min-life 1500 --max-evals 25 --json` | 在元素抗性封顶和生命下限约束下优化 CombinedDPS 或 TotalEHP。比较贪心方案和局部改进方案的连通路径、退加点顺序、金币消耗及未满足条件。 |
 | **辅助组合** | `poe2_pob_supports(optimize=True, sockets=3)` | `poe2 pob supports --optimize --sockets 3 --max-evals 48 --json` | 按可用辅助孔数（默认 5）搜索主技能连法，对比 DPS、魔力消耗和属性需求。未找到合法组合时 best 为 null。 |
 | **联合优化** | `poe2_pob_what_if(optimize_goal="dps", points=4)` | `poe2 pob optimize --goal dps --points 4 --max-evals 64 --json` | 固定战斗配置，交替优化天赋、辅助组合、装备符文和宝石等级，查看每步及整体 dps 或 ehp 收益。 |
+| **战斗预设** | `poe2_pob_what_if` | `poe2 pob preset save boss --slot ref`、`list`、`preview boss`、`apply boss` | 用 `preset_save="boss"` 保存，`preset_list=true` 列表，`preset_apply="boss"` 预览目标槽 DPS/EHP 变化，加 `apply=true` 写入。 |
+| **升级顺序** | `poe2_pob_export` | `poe2 pob export --format leveling_order --out order.json` | `fmt="leveling_order"` 使用目标装备和宝石，按 PoB 每点 DPS、EHP 增益排列连通天赋路径，标注任务区域等级、试炼奖励和装备、宝石等级要求。 |
+| **同类角色对比** | `poe2_pob_compare` | `poe2 pob compare --peers CODE1 --peers CODE2 --slot-b main` | 传入 `peers=[...]`（代码或网址）或本地筛选 `peer_filter={"skill":"Spark"}`（`--peers '{"skill":"Spark"}'`），实测缺少的辅助宝石、暗金、核心及大点中最常见的五项，按 DPS 增益排序。 |
+| **自有装备** | `poe2_plan_upgrades` | `poe2 trade plan --offers owned.json --floor Life=4000 --floor FireResist=75 --json` | 自有装备填 `slot`、`listing_id`、`item_text`，省略价格及预算。`floors={"Life":4000,"FireResist":75}` 替代默认抗性和 EHP 不降低限制。`floor_checks` 列出未达标属性和最少换装方案。 |
 | **经济搬砖 (5)** | `poe2_currency_price`, `poe2_market_scan`, `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_scan_arbitrage` | `poe2 econ price/scan/bosses/farming/arbitrage` | 崇高本位实时物价（含 `fetched_at` / `data_age_seconds` 时效戳）、赛季初/终局异界搬砖与大师策略、门票收益比、精确金币税感知套利与复利阶梯 |
 | **兑换链** | `poe2_scan_arbitrage(chain=["ex","div","c","ex"])` | `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d --json` | 用同一行情快照及逐笔带时间戳的 Trade2 报价计算崇高净收益，金币税单列。默认投入一个起始通货，注意库存提示。 |
 | **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/check/triage/link/upgrades/plan` | 中英文 `Ctrl+C` 解析、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。国际服实时 `upgrades` 和 `plan` 加 `--include-unfinished`（`include_unfinished=True`），比较成品价与缺一条词缀的底价加崇高石或精髓期望花费（单价除以命中率）。失败可能占用空位，不计换底和补救费用。各部位估价单列，不计入配装方案。[自选报价文件示例](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |

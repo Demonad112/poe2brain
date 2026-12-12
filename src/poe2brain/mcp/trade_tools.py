@@ -135,7 +135,8 @@ def _resolve_plan_budgets_exalted(
 
 def execute_plan_upgrades(
     *,
-    budgets: Sequence[float | str] | float | str,
+    budgets: Sequence[float | str] | float | str | None = None,
+    floors: dict[str, float] | None = None,
     offers: list[BudgetOffer] | None = None,
     equip_slots: list[str] | None = None,
     slot: str = "main",
@@ -146,7 +147,11 @@ def execute_plan_upgrades(
     from poe2brain.pob.budget import plan_budget_upgrades
     from poe2brain.trade.budget_offers import CN_PLAN_HINT, discover_budget_offers
 
-    ex_budgets = _resolve_plan_budgets_exalted(budgets, league=league)
+    if budgets is None and (not offers or any(o.price_exalted is not None for o in offers)):
+        raise ValueError("A budget is required for priced items and live searches")
+    ex_budgets = (
+        _resolve_plan_budgets_exalted(budgets, league=league) if budgets is not None else []
+    )
     if offers is None:
         if not equip_slots:
             raise ValueError("Supply an offers array or equipment slots for a live search.")
@@ -177,7 +182,7 @@ def execute_plan_upgrades(
         ]
         source = {"kind": "supplied"}
     report = plan_budget_upgrades(
-        svc, slot=slot, offers=offers, budgets=ex_budgets, objective=objective
+        svc, slot=slot, offers=offers, budgets=ex_budgets, objective=objective, floors=floors
     )
     return {**report.model_dump(mode="json"), "offer_source": source}
 
@@ -591,7 +596,7 @@ def poe2_find_upgrades(
 
 @common._mcp_tool
 def poe2_plan_upgrades(
-    budgets: list[float | str] | str,
+    budgets: list[float | str] | str | None = None,
     offers: list[BudgetOffer] | None = None,
     equip_slots: list[str] | None = None,
     slot: str = "main",
@@ -599,11 +604,14 @@ def poe2_plan_upgrades(
     include_unfinished: bool = False,
     league: str = DEFAULT_LEAGUE,
     open_browser: bool = False,
+    floors: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Plan PoB2 gear per budget. include_unfinished compares live open-affix costs."""
+    """Plan gear within budget and stat floors. Omit price_exalted for owned items.
+    Use include_unfinished to compare live open-affix costs."""
     return common._safe_tool_call(
         lambda: execute_plan_upgrades(
             budgets=budgets,
+            floors=floors,
             offers=offers,
             equip_slots=equip_slots,
             include_unfinished=include_unfinished,

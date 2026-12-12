@@ -109,6 +109,8 @@ class InspectedPob2Build:
     class_notables: list[str] = field(default_factory=list)
     passive_notables: list[str] = field(default_factory=list)
     main_skill_supports: list[str] = field(default_factory=list)
+    notes: str = ""
+    unique_loadouts: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def select_main_skill(self, name: str | None, index: int | None = None) -> None:
         """Match by gem first because PoB can merge or remove exported grant groups."""
@@ -584,6 +586,7 @@ def inspect_pob2_xml_or_code(
     parsed_items_by_id: dict[
         str, tuple[str, str, str | None, str, int | None, list[str], str | None]
     ] = {}
+    item_texts = {}
     weapon_set = "1"
     slot_to_item_id: list[tuple[str, str]] = []
 
@@ -594,6 +597,7 @@ def inspect_pob2_xml_or_code(
             if iid:
                 # Strip child <ModRange> tags while preserving text lines
                 raw_txt = "".join(it_el.itertext())
+                item_texts[iid] = raw_txt.strip()
                 parsed_items_by_id[iid] = _parse_single_item_element(raw_txt, cat)
 
         target_set = None
@@ -626,6 +630,7 @@ def inspect_pob2_xml_or_code(
 
     equipped_items: list[NinjaEquippedItemSummary] = []
     unique_items: list[str] = []
+    unique_loadouts = {}
     anoints: list[str] = []
     weapon_by_slot: dict[str, str] = {}
 
@@ -645,6 +650,7 @@ def inspect_pob2_xml_or_code(
         )
         if rarity == "UNIQUE" and disp_name not in unique_items:
             unique_items.append(disp_name)
+            unique_loadouts[disp_name] = (slot_name, item_texts[iid])
         if anoint and anoint not in anoints:
             anoints.append(anoint)
         if slot_name.startswith("Weapon ") and item_class in WEAPON_ITEM_CLASSES:
@@ -729,6 +735,8 @@ def inspect_pob2_xml_or_code(
         active_skills=active_skills,
         support_gems=support_gems,
         unique_items=unique_items,
+        notes=root.findtext("Notes", ""),
+        unique_loadouts=unique_loadouts,
         weapon_types=weapon_types,
         keystones=keystones,
         ascendancy_notables=ascendancy_notables,

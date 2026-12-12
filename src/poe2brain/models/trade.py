@@ -16,7 +16,7 @@ BudgetObjective = Literal["dps", "defence"]
 class BudgetPick(Poe2Model):
     slot: str = Field(min_length=1)
     listing_id: str = Field(min_length=1)
-    price_exalted: float = Field(gt=0, allow_inf_nan=False)
+    price_exalted: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     price_amount: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     price_currency: str | None = None
     label: str | None = None

@@ -331,6 +331,19 @@ return function(ctx)
 		}
 	end
 
+	methods.get_combat_config = function(params)
+		ctx.ensureSlot(ctx.normalizeSlotName(params, "slot"), false)
+		local input = {}
+		for key, value in pairs(ctx.build.configTab.input) do
+			local meta = ctx.configMetaByVar[key]
+			local section = meta and meta.section
+			if section == "When In Combat" or section == "For Effective DPS" or section == "Enemy Stats" then
+				input[key] = value
+			end
+		end
+		return ctx.jsonObj(input)
+	end
+
 	methods.validate_config_keys = function(params)
 		local keys = (params and type(params.keys) == "table") and params.keys or {}
 		local meta = ctx.configMetaByVar or {}

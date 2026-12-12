@@ -555,7 +555,9 @@ class BuildService:
         self,
         slot: str = "main",
         *,
-        fmt: Literal["code", "xml", "ggg_json", "ggg_build_pack", "learning_html"] = "code",
+        fmt: Literal[
+            "code", "xml", "ggg_json", "ggg_build_pack", "leveling_order", "learning_html"
+        ] = "code",
         name: str | None = None,
         author: str | None = None,
     ) -> str:
@@ -573,6 +575,12 @@ class BuildService:
                 params["author"] = author
             res = self.bridge.call("export_ggg_build", params)
             return str(res["json"])
+        if fmt == "leveling_order":
+            import json
+
+            from poe2brain.pob.leveling_pack import build_leveling_order
+
+            return json.dumps(build_leveling_order(self, slot), indent=2)
         if fmt in ("ggg_build_pack", "learning_html"):
             import json
 
@@ -610,7 +618,7 @@ class BuildService:
             return json.dumps(pack, indent=2)
         raise ValueError(
             f"Unsupported export format {fmt!r} "
-            "(expected 'code', 'xml', 'ggg_json', 'ggg_build_pack', or 'learning_html')"
+            "(expected code, xml, ggg_json, ggg_build_pack, leveling_order, learning_html)"
         )
 
     def set_patch_overlay(

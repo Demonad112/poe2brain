@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS builds (
     ascendancy_notables_json TEXT NOT NULL DEFAULT '[]',
     anoints_json TEXT NOT NULL DEFAULT '[]',
     passive_notables_json TEXT NOT NULL DEFAULT '[]',
+    notes_json TEXT NOT NULL DEFAULT '[]',
     skill_groups_json TEXT NOT NULL DEFAULT '[]',
     mobility_tags_json TEXT NOT NULL DEFAULT '[]',
     t0_chase_uniques_json TEXT NOT NULL DEFAULT '[]',
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS sync_meta (
 """
 
 _LIST_FIELDS: tuple[str, ...] = (
+    "notes",
     "active_skills",
     "support_gems",
     "unique_items",
@@ -250,6 +252,7 @@ def _record_to_params(
         _dump_list(rec.get("ascendancy_notables")),
         _dump_list(rec.get("anoints")),
         _dump_list(rec.get("passive_notables")),
+        _dump_list(rec.get("notes")),
         _dump_json_list(rec.get("skill_groups")),
         _dump_list(rec.get("mobility_tags")),
         _dump_list(rec.get("t0_chase_uniques")),
@@ -310,7 +313,7 @@ INSERT INTO builds (
     class_name, ascendancy_name, level, main_skill,
     active_skills_json, support_gems_json, unique_items_json,
     weapon_types_json, keystones_json, ascendancy_notables_json,
-    anoints_json, passive_notables_json, skill_groups_json,
+    anoints_json, passive_notables_json, notes_json, skill_groups_json,
     mobility_tags_json, t0_chase_uniques_json,
     total_dps, combined_dps, full_dps, effective_dps,
     total_ehp, life, energy_shield, mana, spirit,
@@ -319,7 +322,7 @@ INSERT INTO builds (
     movement_speed_mod, movement_speed_while_using_skill,
     ninja_url, pob_hash, pob_code
 ) VALUES (
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 )
@@ -350,6 +353,7 @@ ON CONFLICT(league_slug, mode, account_norm, character_norm) DO UPDATE SET
         WHEN excluded.passive_notables_json != '[]' THEN excluded.passive_notables_json
         ELSE builds.passive_notables_json
     END,
+    notes_json = excluded.notes_json,
     skill_groups_json = CASE
         WHEN excluded.skill_groups_json != '[]' THEN excluded.skill_groups_json
         ELSE builds.skill_groups_json
@@ -399,7 +403,7 @@ class BuildStore:
             existing_cols = {
                 str(r["name"]) for r in conn.execute("PRAGMA table_info(builds)").fetchall()
             }
-            for col_name in ("passive_notables_json", "skill_groups_json"):
+            for col_name in ("passive_notables_json", "skill_groups_json", "notes_json"):
                 if col_name not in existing_cols:
                     conn.execute(
                         f"ALTER TABLE builds ADD COLUMN {col_name} TEXT NOT NULL DEFAULT '[]'"

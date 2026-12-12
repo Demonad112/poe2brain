@@ -39,7 +39,7 @@
 
 General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto **Path of Exile 2** — quoting `75%` Block caps, Scouring Orbs, Crafting Bench mods, removed Homogenising Omens, or fake PoB-warrior DPS inflated by unsustainable flasks and 100% Shock.
 
-**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **106 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
+**`poe2brain`** replaces guesswork with a single typed Python 3.12+ engine exposing **61 MCP tools** (`poe2brain-mcp`) and **110 CLI commands** (`poe2 ... --json`) backed by live headless **PathOfBuilding-PoE2**, a synced offline PoE2 SQLite + FTS5 database, official `trade2` pricing, exact crafting probability solvers, and a self-validating loot filter studio.
 
 | Problem Players & AI Agents Hit | Generic LLM / Ad-Hoc Scripts | `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -150,7 +150,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (106 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (110 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (61 tools)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -265,7 +265,7 @@ uv run poe2brain-mcp
 
 ## MCP Tool & CLI Command Reference
 
-The **61 MCP tools** and **106 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
+The **61 MCP tools** and **110 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
 
 The three optimization previews use a scratch copy of the loaded slot. `max_evals` (`--max-evals`) counts the baseline, candidate builds and verification. A point budget counts refunds plus additions. Attribute requirements always apply. Use `cap_resists` for PoB's elemental caps and `min_life` for a Life floor.
 
@@ -309,6 +309,9 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **PoB2** | `poe2_pob_import_local` | `poe2 pob import-local [name_or_path] [--dir DIR] [--slot main] [--list] [--reload source\|keep] --json` | Track local XML. File-only changes refresh on access and appear in `local_sync`. If both changed, review the slot-to-file stat, skill and gear diff. Use `reload="source"` to replace the slot or `reload="keep"` to retain edits. Neither writes to the file. |
 | **PoB2** | `poe2_pob_undo` | `poe2 pob slots checkpoint save NAME\|list\|diff NAME OTHER\|restore NAME [--slot main] --json` | Use `checkpoint="save", name="base"` for named XML and DPS/EHP/life/resists, `"list"` to review, `"diff"` with `name` and `other` to compare, or `"restore"` with `name` to restore. Restore saves a `pre_restore` checkpoint and supports undo/redo. |
 | **PoB2** | `poe2_pob_stats` | `poe2 pob slots spec` or `poe2 pob slots itemset` followed by `list\|select TARGET\|copy NAME [--from TARGET] [--slot main] --json` | Set `spec` or `itemset` to `"list"`, `"select"` or `"copy"`. Use an ID or exact title as `target`. Copies use the active entry by default and stay inactive until selected. XML and code exports retain all entries. |
+| **PoB2** | `poe2_pob_what_if` | `poe2 pob preset save boss --slot ref`, `list`, `preview boss`, `apply boss` | Save combat settings with `preset_save="boss"`, list with `preset_list=true`, or preview DPS/EHP on the target with `preset_apply="boss"`. Add `apply=true` to persist. |
+| **PoB2** | `poe2_pob_export` | `poe2 pob export --format leveling_order --out order.json` | `fmt="leveling_order"` ranks connected paths by PoB DPS per point, then EHP, using target gear and gems. Includes quest area levels, trial rewards and equip requirements. |
+| **PoB2** | `poe2_pob_compare` | `poe2 pob compare --peers CODE1 --peers CODE2 --slot-b main` | Supply `peers=[...]` (codes or URLs) or a local `peer_filter={"skill":"Spark"}` (`--peers '{"skill":"Spark"}'`). Test the five most frequent missing supports, uniques, keystones and notables by DPS gain. |
 | **PoB2** | `poe2_pob_import_character` | `poe2 pob import-character [<character_name>] [--realm poe2] [--slot main] [--list] --json` | Import a direct WeGame `#/share/…` link, PoE2DB character page, PoB code, or GGG OAuth character. |
 | **PoB2** | `poe2_pob_fix_gaps` | `poe2 pob fix-gaps [--slot main] [--target-ele 75] [--target-chaos 60] [--attr-buffer 0] [--max-points 3] --json` | Solve resistance & attribute deficits via unselected quest rewards, overwriteable runes (PoB2-verified), 20% jewellery catalysts, and lowest-point passives. |
 | **PoB2** | `poe2_pob_spirit` | `poe2 pob spirit [--slot main] [--weapon-set 1\|2\|3] [--extra-spirit 0] [--include <csv>] [--exclude <csv>] [--candidates <csv>] [--objective balanced\|dps\|ehp] --json` | Audit Weapon Set 1/2/3 Spirit pools and optimize reservations. Uncalculated pools show `N/A` in text and `null` in JSON. |
@@ -334,6 +337,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | **Trade** | `poe2_trade_link` | `poe2 trade link [--preset triple_flat_ring] [--category ring] [--stat ...] [--any-stat ... --min-any 3] [--weight ...] [--exclude ...] [--max-price 5d] [--want/--have ...] [--live/--offline] --json` | Auto-generate verified Trade2 search or bulk exchange URLs for any item/stat/tier/crafting/endgame scenario with composable AND/COUNT/WEIGHT/NOT groups, stat lookup, and presets. |
 | **Trade** | `poe2_find_upgrades` | `poe2 trade upgrades --equip-slot "<slot>" [--include-unfinished] [--stat "movement speed >= 25"] [--max-exalted 50] [--min-spirit 0] [--include-whisper] [--normalize-topoff/--no-normalize-topoff] [--slot main] --json` | Query live `trade2` for slot upgrades, evaluate raw & craft-topped-off (`20%` Quality + Greater Runes) stats in PoB2, and rank by true all-in ROI. `include_unfinished=True` compares complete asks with listings missing one targeted affix plus expected Exalted Orb or Essence spend. |
 | **Trade** | `poe2_plan_upgrades` | `poe2 trade plan --budget 25 --budget 100 --equip-slot Gloves --equip-slot Boots --slot main [--include-unfinished] --json` | Compare complete gear combinations at each Exalted budget. Supply a JSON offer array in either realm, or sample international buyouts. Live `include_unfinished=True` reports per-slot comparisons separately from plan picks. Expected spend is currency price divided by hit probability. A miss can use up the slot. Replacement bases and recovery are excluded. [Offer format and replay](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
+| **Trade** | `poe2_plan_upgrades` | `poe2 trade plan --offers owned.json --floor Life=4000 --floor FireResist=75 --json` | Use `slot`, `listing_id` and pasted `item_text` per owned item. Omit price and budget for owned-only plans. `floors={"Life":4000,"FireResist":75}` replaces resistance/EHP non-regression. Check `floor_checks` for violations and the fewest-slot repair. |
 | **Crafting** | `poe2_craft_odds` | `poe2 craft odds --base "<base>" --ilvl 82 [--lever "<lever>"] [--target "<mod>"] [--omen "<omen>"] [--item-text "<ctrl_c>"] [--protect-existing/--no-protect-existing] --json` | Exact conditional mod-pool hit odds (`CraftActionEval`) with live currency pricing and mid-craft collateral protection. |
 | **Crafting** | `poe2_pob_eval_item(orb="Chaos Orb", equip_slot="Ring 1", item_text=...)` | `poe2 craft orb-value --file ring.txt --equip-slot "Ring 1" --orb "Chaos Orb" [--omen "Omen of Whittling"] --slot main --json` | Compare up to 60 weighted tier midpoints against the pasted item in a loaded build. Expected and P10/P50/P90 DPS/EHP deltas, improvement and new or worse resistance, attribute or Spirit deficits are conditional on measured mass. Check `unmodeled_mass`. |
 | **Crafting** | `poe2_craft_plan` | `poe2 craft plan --base "<base>" --ilvl 82 --target "<mod>"... [--flex "<M:mod1\|mod2>"] [--jackpot "<mod:ex>"] [--buy-exalted <p>] [--sims 3000] --json` | Optimal state-conditional MDP / Hypergraph SSP v2 policy + Monte Carlo cost (`expected_cost_exalted`, `p50`/`p80`/`p95`), jackpot credits, and `trade_vs_craft`. |

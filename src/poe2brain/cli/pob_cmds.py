@@ -261,12 +261,22 @@ def pob_compare_cmd(
             help="Score guide-vs-character per-slot stat coverage, config diff, & single-slot ROI.",
         ),
     ] = False,
+    peers: Annotated[
+        list[str] | None,
+        typer.Option("--peers", help="Repeat PoB codes/URLs or pass a local Ninja JSON filter."),
+    ] = None,
     json_output: JsonOpt = False,
     lang: BuildLangOpt = None,
 ) -> None:
     """Compare two persisted PoB2 slots across DPS/EHP, gear, skills, passives, and Gold respec."""
 
     def _compute() -> dict[str, Any]:
+        if peers:
+            from poe2brain.mcp.pob_tools import execute_pob_compare as compare
+
+            if len(peers) == 1 and peers[0].lstrip().startswith("{"):
+                return compare(slot_b=slot_b, peer_filter=json.loads(peers[0]))
+            return compare(slot_b=slot_b, peers=peers)
         return execute_pob_compare(
             slot_a=slot_a,
             slot_b=slot_b,
@@ -276,6 +286,10 @@ def pob_compare_cmd(
         )
 
     def _render(data: dict[str, Any]) -> None:
+        if peers:
+            console.print(f"{data['peer_count']} peers, {data['skipped_peers']} skipped")
+            console.print(data["frequencies"], data["changes"])
+            return
         respec = data["respec_estimate"]
         console.print(
             f"[bold cyan]PoB2 Slot Comparison[/bold cyan]  {data['slot_a']} -> {data['slot_b']} "
@@ -1281,6 +1295,46 @@ def pob_radius_jewels_cmd(
     _run_cli(json_output, _compute, _render)
 
 
+preset_app = typer.Typer(no_args_is_help=True)
+pob_app.add_typer(preset_app, name="preset", help="Manage named PoB2 combat settings.")
+
+
+@preset_app.command("list")
+def preset_list_cmd(json_output: JsonOpt = False) -> None:
+    from poe2brain.mcp.pob_tools import execute_pob_what_if
+
+    _run_cli(json_output, lambda: execute_pob_what_if(preset_list=True), console.print)
+
+
+@preset_app.command("save")
+@preset_app.command("apply")
+@preset_app.command("preview")
+def preset_cmd(
+    ctx: typer.Context,
+    name: str,
+    slot: Annotated[str, typer.Option("--slot", help="Source or target build.")] = "main",
+    json_output: JsonOpt = False,
+) -> None:
+    from poe2brain.mcp.pob_tools import execute_pob_what_if
+
+    def compute() -> dict[str, Any]:
+        if ctx.info_name == "save":
+            return execute_pob_what_if(slot=slot, preset_save=name)
+        return execute_pob_what_if(slot=slot, preset_apply=name, apply=ctx.info_name == "apply")
+
+    def render(data: dict[str, Any]) -> None:
+        if ctx.info_name == "save":
+            console.print(data)
+        else:
+            console.print(
+                f"{name} ({slot})  DPS {data['effective_dps_delta']:+,.2f}  "
+                f"EHP {data['total_ehp_delta']:+,.2f}  applied={data['applied']}",
+                markup=False,
+            )
+
+    _run_cli(json_output, compute, render)
+
+
 @pob_app.command("what-if")
 def pob_what_if_cmd(
     slot: Annotated[str, typer.Option("--slot", help="Target PoB2 build slot.")] = "main",
@@ -1603,7 +1657,7 @@ def pob_export_cmd(
         typer.Option(
             "--format",
             "-f",
-            help="Export format: code (eN...), xml, ggg_json, ggg_build_pack, or learning_html.",
+            help="code, xml, ggg_json, ggg_build_pack, leveling_order, learning_html.",
         ),
     ] = "code",
     out_file: Annotated[
@@ -1615,10 +1669,12 @@ def pob_export_cmd(
     """Export PoB2 code, XML, GGG .build JSON, leveling milestones or an offline HTML guide."""
 
     def _compute() -> dict[str, Any]:
-        if fmt not in ("code", "xml", "ggg_json", "ggg_build_pack", "learning_html"):
+        if fmt not in (
+            "code", "xml", "ggg_json", "ggg_build_pack", "leveling_order", "learning_html"
+        ):
             raise ValueError(
                 f"Unsupported --format {fmt!r}; "
-                "expected code, xml, ggg_json, ggg_build_pack, or learning_html."
+                "expected code, xml, ggg_json, ggg_build_pack, leveling_order, learning_html."
             )
         res = execute_pob_export(get_build_service(), slot, fmt)
         if out_file is not None:

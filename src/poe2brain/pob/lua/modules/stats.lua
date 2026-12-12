@@ -375,6 +375,7 @@ return function(ctx)
 				local entry = {
 					slot = slotName,
 					itemId = itemId,
+					requiredLevel = item.requirements.level or dkjson.null,
 					name = item.name or "",
 					title = item.title or "",
 					baseName = item.baseName or "",

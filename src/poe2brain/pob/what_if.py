@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import math
 import re
 import xml.etree.ElementTree as ET
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field, TypeAdapter
 
+from poe2brain.config import get_cache_dir
 from poe2brain.models.builds import (
     BuildStats,
     GemEdit,
@@ -20,6 +22,7 @@ from poe2brain.models.builds import (
     WhatIfScenarioPoint,
 )
 from poe2brain.models.common import Poe2Model
+from poe2brain.output_guard import _atomic_write_text
 from poe2brain.pob.bridge import Pob2BridgeError
 from poe2brain.pob.stats import _to_build_stats
 
@@ -29,6 +32,37 @@ if TYPE_CHECKING:
 CompareDomainKey = Literal["items", "passive_tree", "main_skill", "support_gems", "config"]
 VerifyDirection = Literal["up", "down", "flat"]
 VerifyMetric = Literal["dps", "ehp"]
+
+
+def combat_presets() -> dict[str, dict[str, Any]]:
+    path = get_cache_dir() / "combat_presets.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def save_combat_preset(service: BuildService, slot: str, name: str) -> dict[str, Any]:
+    if not name.strip():
+        raise ValueError("A preset name is required")
+    presets = combat_presets()
+    config = service.bridge.call("get_combat_config", {"slot": slot})
+    presets[name] = config
+    _atomic_write_text(
+        get_cache_dir() / "combat_presets.json", json.dumps(presets, sort_keys=True)
+    )
+    return {"slot": slot, "preset": name, "config": config}
+
+
+def combat_preset_diff(service: BuildService, slot: str, name: str) -> dict[str, Any]:
+    presets = combat_presets()
+    if name not in presets:
+        raise ValueError(f"Unknown combat preset {name!r}")
+    desired = presets[name]
+    current = service.bridge.call("get_combat_config", {"slot": slot})
+    # PoB omits unchecked options. Clear target-only combat inputs on replay.
+    return {
+        key: desired.get(key)
+        for key in sorted(current.keys() | desired.keys())
+        if current.get(key) != desired.get(key)
+    }
 
 
 def execute_solve_for(
