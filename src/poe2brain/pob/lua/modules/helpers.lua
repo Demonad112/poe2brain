@@ -361,12 +361,14 @@ return function(ctx)
 			node.attrib = {
 				sourceSocketGroup = self.sourceSocketGroup and tostring(self.sourceSocketGroup) or nil,
 				confirmed = self.confirmed and "true" or nil,
+				preserveQuestRewards = self.preserveQuestRewards and "true" or nil,
 				unresolvedEquipment = joinPipeList(self.unresolvedEquipment),
 				unplacedChakraRunes = joinPipeList(self.unplacedChakraRunes),
 				ambiguousGrantedSkills = joinPipeList(self.ambiguousGrantedSkills),
 			}
 		end
-		if cur.sourceSocketGroup or cur.confirmed or cur.unresolvedEquipment or cur.unplacedChakraRunes or cur.ambiguousGrantedSkills then
+		if cur.sourceSocketGroup or cur.confirmed or cur.preserveQuestRewards
+			or cur.unresolvedEquipment or cur.unplacedChakraRunes or cur.ambiguousGrantedSkills then
 			build.savers.Poe2Brain = cur
 		else
 			build.savers.Poe2Brain = nil
@@ -393,13 +395,14 @@ return function(ctx)
 		ctx.build = build
 		build.viewMode = "NOTES"
 		local remap = ctx.bindImportedGrantedSkills()
-		local savedGroup, sourceGroup, confirmed, unresolvedEq, unplacedChakra, ambiguousGrants
+		local savedGroup, sourceGroup, confirmed, unresolvedEq, unplacedChakra, ambiguousGrants, preserveQuestRewards
 		for _, node in ipairs(build.xmlSectionList) do
 			if node.elem == "Build" then
 				savedGroup = tonumber(node.attrib.mainSkillIndex) or tonumber(node.attrib.mainSocketGroup)
 			elseif node.elem == "Poe2Brain" then
 				sourceGroup = tonumber(node.attrib.sourceSocketGroup)
 				confirmed = node.attrib.confirmed == "true"
+				preserveQuestRewards = node.attrib.preserveQuestRewards == "true"
 				unresolvedEq = splitPipeList(node.attrib.unresolvedEquipment)
 				unplacedChakra = splitPipeList(node.attrib.unplacedChakraRunes)
 				ambiguousGrants = splitPipeList(node.attrib.ambiguousGrantedSkills)
@@ -408,11 +411,12 @@ return function(ctx)
 		sourceGroup = sourceGroup or savedGroup
 		if remap and sourceGroup then sourceGroup = remap[sourceGroup] end
 		local keepSource = (sourceGroup and (confirmed or sourceGroup ~= build.mainSocketGroup)) and sourceGroup or nil
-		if keepSource or unresolvedEq or unplacedChakra or ambiguousGrants then
+		if keepSource or unresolvedEq or unplacedChakra or ambiguousGrants or preserveQuestRewards then
 			local cur = build.savers.Poe2Brain or {}
-			setPoe2BrainMeta({
+			ctx.setPoe2BrainMeta({
 				sourceSocketGroup = keepSource,
 				confirmed = confirmed or nil,
+				preserveQuestRewards = preserveQuestRewards,
 				unresolvedEquipment = unresolvedEq or cur.unresolvedEquipment,
 				unplacedChakraRunes = unplacedChakra or cur.unplacedChakraRunes,
 				ambiguousGrantedSkills = ambiguousGrants or cur.ambiguousGrantedSkills,
@@ -758,13 +762,21 @@ return function(ctx)
 
 	local function replaceSlotBuild(slotName, loadBuild, errorPrefix, syncTag)
 		local previousXml, previousName = saveEngineToXML(), ctx.build.buildName
-		local ok, importedXml = pcall(function()
+		local previousWarning = ctx.build.configTab.campaignRewardWarning
+		local ok, importedXml, character, stats = pcall(function()
 			loadBuild()
-			claimFixedCampaignQuests()
-			return saveEngineToXML()
+			local meta = ctx.build.savers.Poe2Brain
+			if not (meta and meta.preserveQuestRewards) then
+				claimFixedCampaignQuests()
+				-- Replays must preserve subsequent edits, including clearing every reward.
+				ctx.setPoe2BrainMeta({ preserveQuestRewards = true })
+			end
+			return saveEngineToXML(), ctx.extractCharacterInfo(), ctx.extractStatsTable()
 		end)
 		if not ok then
-			loadEngineFromXML(previousXml, previousName)
+			ctx.loadEngineFromXML(previousXml, previousName)
+			-- The warning belongs to this import and is deliberately absent from exported XML.
+			ctx.build.configTab.campaignRewardWarning = previousWarning
 			error(errorPrefix .. ": " .. tostring(importedXml), 0)
 		end
 		local slots = ctx.slots
@@ -798,8 +810,8 @@ return function(ctx)
 		return {
 			slot = slotName,
 			rev = entry.rev,
-			character = ctx.extractCharacterInfo(),
-			stats = ctx.extractStatsTable(),
+			character = character,
+			stats = stats,
 		}
 	end
 
