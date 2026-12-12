@@ -158,6 +158,8 @@ flowchart TB
   curl -LsSf https://astral.sh/uv/install.sh | sh
   ```
 
+使用 **Claude Desktop** 的用户可从 [Releases](https://github.com/lifan-builds/poe2brain/releases) 下载 `poe2brain-<ver>.mcpb`，双击即可安装。
+
 ### 第 2 步：下载并初始化 `poe2brain`
 
 ```bash

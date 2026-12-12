@@ -24,8 +24,8 @@ MCPB_MANIFEST_VERSION = "0.3"
 def build_mcpb_manifest(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     """Build a spec-compliant MCPB v0.3 `manifest.json` from `pyproject.toml` & `server.json`."""
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    project = pyproject.get("project") or {}
-    version = str(project.get("version") or "0.4.2")
+    project = pyproject["project"]
+    version = project["version"]
     description = str(project.get("description") or "").strip()
 
     server_json_path = repo_root / "server.json"

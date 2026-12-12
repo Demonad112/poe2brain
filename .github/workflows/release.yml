@@ -68,6 +68,22 @@ jobs:
           uv run python scripts/package_pob2_engine.py --out-dir release-assets
           uv run python scripts/package_pob2_engine.py --out-dir release-assets --verify-only
 
+      - name: Build and verify Claude Desktop bundle (MCPB + SHA-256)
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          bundle="poe2brain-${version}"
+          uv run python scripts/build_mcpb.py --out "release-assets/${bundle}.mcpb"
+          cd release-assets
+          unzip -t "${bundle}.mcpb"
+          unzip -p "${bundle}.mcpb" manifest.json | jq -e --arg version "$version" '
+            .name == "poe2brain" and .version == $version and
+            .server.type == "binary" and .server.entry_point == "uvx" and
+            .server.mcp_config.command == "uvx" and
+            .server.mcp_config.args == ["--from", "poe2brain==\($version)", "poe2brain-mcp"]'
+          sha256sum "${bundle}.mcpb" > "${bundle}.sha256"
+
       - name: Upload dist artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
