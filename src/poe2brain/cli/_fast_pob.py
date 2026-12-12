@@ -306,6 +306,8 @@ def _summary_to_build_stats_dict(summary: Mapping[str, Any], slot: str) -> dict[
         )
 
     if isinstance(config, dict):
+        if warning := config.get("campaignRewardWarning"):
+            import_warnings.append(warning)
         cfg_input = config.get("input") if isinstance(config.get("input"), dict) else config
         enemy_boss = cfg_input.get("enemyIsBoss")
         custom_mods = str(config.get("customMods") or cfg_input.get("customMods") or "").strip()

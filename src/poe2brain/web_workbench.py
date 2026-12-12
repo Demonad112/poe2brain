@@ -119,6 +119,8 @@ def execute_workbench(
         build = svc.inspect_build(slot)
         summary = _summary(build)
         result: dict[str, Any] = {}
+        if isinstance(req, LoadRequest):
+            result["import_warnings"] = build["stats"].import_warnings
         if isinstance(req, EditRequest):
             edit = req.edit
             if isinstance(edit, TogglePassive):

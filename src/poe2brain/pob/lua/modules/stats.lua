@@ -479,6 +479,7 @@ return function(ctx)
 			customMods = ctx.getActiveCustomModsText(),
 			questRewards = quests,
 			unselectedQuestRewards = unselected,
+			campaignRewardWarning = build.configTab.campaignRewardWarning,
 		}
 	end
 

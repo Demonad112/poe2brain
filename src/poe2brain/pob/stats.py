@@ -318,6 +318,8 @@ def _to_build_stats(
         )
 
     if isinstance(config, Mapping):
+        if warning := config.get("campaignRewardWarning"):
+            import_warnings.append(warning)
         cfg_input = config.get("input") if isinstance(config.get("input"), Mapping) else config
         enemy_boss = cfg_input.get("enemyIsBoss")
         custom_mods = str(config.get("customMods") or cfg_input.get("customMods") or "").strip()

@@ -2,7 +2,9 @@
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
 from __future__ import annotations
 
+import base64
 import os
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -83,6 +85,26 @@ def _isolate_telemetry_log_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     log_dir = tmp_path / "_poe2_telemetry_logs"
     monkeypatch.setenv("POE2BRAIN_LOG_DIR", str(log_dir))
     return log_dir
+
+
+@pytest.fixture(scope="session")
+def unclaimed_campaign_code() -> str:
+    """PoB2 enables missing fixed inputs by default. Ninja exports explicitly disable them."""
+    from poe2brain.i18n.catalog import get_locale_catalog
+
+    inputs = "".join(
+        f'<Input name="{q["var"]}" boolean="false"/>'
+        for q in get_locale_catalog().quests
+        if q["kind"] == "permanent_stat"
+    )
+    xml = f"""<PathOfBuilding2>
+        <Build level="90" characterLevelAutoMode="false" targetVersion="0_1" mainSocketGroup="1"/>
+        <Skills><SkillSet id="1"><Skill enabled="true">
+            <Gem nameSpec="Spark" level="1" quality="0" enabled="true"/>
+        </Skill></SkillSet></Skills>
+        <Config activeConfigSet="1"><ConfigSet id="1">{inputs}</ConfigSet></Config>
+    </PathOfBuilding2>"""
+    return base64.urlsafe_b64encode(zlib.compress(xml.encode())).decode()
 
 
 @pytest.fixture(scope="session")
