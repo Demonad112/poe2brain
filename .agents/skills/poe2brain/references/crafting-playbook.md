@@ -6,3 +6,5 @@ Use `poe2 craft` / `poe2_craft_*` / `poe2_scan_craft_profit` (`poe2 craft --help
 2. **Plan & Tiers:** Compare `optimal_ev`, `safe_steady`, `low_click` via `plan-v2`/`plan`; honor Essence-tier warnings when tier is unspecified.
 3. **Fracture & Stop-Loss:** Fracture only at `>=4` Fracturable non-Desecrated mods. Use `poe2_craft_next` (`continue_ev_ex` vs `restart_ev_ex`/`sell_jackpot_ev_ex`), preferring 0%-collateral steps (`Crystallisation`, `Whittling` after `required_level` tie checks, `Omen of Light`).
 4. **Finishers LAST:** Apply Quality, Catalysts, and overwriteable sockets before irreversible locks (`Sanctification`/Divine or `Corruption`/Vaal). Verify `securable` exit depth before flips.
+
+Use `poe2 craft orb-value` to estimate PoB2 gains and check `unmodeled_mass`. Rehearse rolls locally with `poe2 craft practice start`, `apply`, `undo` and `show`.

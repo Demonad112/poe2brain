@@ -1,6 +1,10 @@
 # PoE2 Trade, Economy, Tablets & Relics
 
 - **Currency:** Exalted=`1.0` (never Chaos); fetch via `poe2_currency_price` (never hardcode or default missing quotes to `0`) and surface snapshot freshness (`fetched_at` & `data_age_seconds`). Anchor quotes/`buy_price_ex` to `recommended_market_value_exalted`/`securable_median_exalted` (never `min_exalted` when `fixer_warnings` fire) and show Gold `fee`. Use `poe2_parse_item`/`price_check`/`triage_dump` (`poe2 trade/econ/wiki --help`).
+- Read hourly Exalted prices with `poe2_currency_price("Divine Orb", history=True, days=7)` or `poe2 econ history "Divine Orb" --days 7 --json`. Include source, league and timestamps.
+- Check remaining requests and next available UTC time per GGG host and policy with `poe2_status(rate_limits=True)` or `poe2 econ rate-limits --json`.
+- Save a paste with `poe2_triage_dump(items=..., track=True, compare_to="previous")` or `poe2 trade stash track --file dump.txt`. Use `stash history` and `stash diff --compare-to TIMESTAMP` for league totals and separate quantity and price effects.
+- Replay Exalted prices with `poe2_market_scan(since="YYYY-MM-DD", date="YYYY-MM-DD", item="Divine")` or `poe2 econ replay [--since DATE] [item]`. Omit the item for movers and report actual archive dates.
 
 ## Multi-Slot Budget Plans
 
@@ -10,8 +14,12 @@ Use `poe2_plan_upgrades` to compare budgets against one offer set (reuse `listin
 [{"slot":"Boots","listing_id":"my-boots-1","price_exalted":12,"item_text":"Rarity: RARE\nWind Stride\nStraw Sandals\nImplicits: 0\n25% increased Movement Speed\n+35% to Fire Resistance"}]
 ```
 
+- For owned items omit `price_exalted` and use `poe2_plan_upgrades(offers=items, floors={"Life":4000})` or `poe2 trade plan --offers owned.json --floor Life=4000`. Custom floors replace resistance/EHP non-regression. Read `floor_checks` for the raw winner, binding constraints and fewest-slot repair.
+
 ## Links, Regex, Arbitrage, Tablets & Relics
 
+- Build a vendor regex with `poe2 wiki regex --from-build --slot main --equip-slot Boots`. Use `--include-unfinished` on live `trade upgrades` or `trade plan` to compare expected finishing costs.
 - `poe2_trade_link` (`list_presets`/`search_stats`; CN filter guide on CN) and `poe2_regex` (waystone hazard avoidance is opt-in).
+- Quote each leg with `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d`. Check stock and report Gold fees separately.
 - **Alva & Boss EV:** Post async limit orders; size bulk legs in Divine/Chaos for Gold efficiency (`profit_ex_per_10k_gold`). Use `poe2 econ bosses` for entry cost vs `expected_drop_ev_ex`.
 - **Tablets & Relics:** `poe2_tablet_plan` (3 Map Device slots; live `1.0.0` rules via `poe2_explain_mechanic`), `poe2_relic_plan` (75% Honour Res cap; Ward damage drains Honour in Sekhemas).
