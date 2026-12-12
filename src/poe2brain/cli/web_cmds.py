@@ -20,7 +20,7 @@ from poe2brain.upgrade_auditor import (
     parse_divine_budget,
 )
 from poe2brain.upgrade_card import render_upgrade_card_html
-from poe2brain.web_app import create_audit_http_server
+from poe2brain.web_app import LOCAL_HOSTS, create_audit_http_server
 
 
 def register_web_commands(app: typer.Typer) -> None:
@@ -181,7 +181,7 @@ def register_web_commands(app: typer.Typer) -> None:
     def web_cmd(
         host: Annotated[
             str,
-            typer.Option("--host", help="Bind address for the local Upgrade Auditor web server."),
+            typer.Option("--host", help="Local address (127.0.0.1 or localhost)."),
         ] = "127.0.0.1",
         port: Annotated[
             int,
@@ -204,7 +204,9 @@ def register_web_commands(app: typer.Typer) -> None:
         ] = False,
         lang: BuildLangOpt = None,
     ) -> None:
-        """Launch the local interactive PoE2 Build Upgrade Auditor web studio ('GET /')."""
+        """Launch the local PoE2 upgrade auditor and build workbench."""
+        if host not in LOCAL_HOSTS:
+            raise typer.BadParameter("--host must be 127.0.0.1 or localhost.")
         if not 0 <= port <= 65535:
             raise typer.BadParameter(f"--port must be between 0 and 65535 (got {port}).")
 
@@ -218,11 +220,10 @@ def register_web_commands(app: typer.Typer) -> None:
             default_live_trade=live_trade,
         )
         bound_host, bound_port = srv.server_address[:2]
-        display_host = "127.0.0.1" if bound_host in ("0.0.0.0", "::") else str(bound_host)
-        url = f"http://{display_host}:{bound_port}/" + ("?lang=zh" if zh else "")
+        url = f"http://{bound_host}:{bound_port}/" + ("?lang=zh" if zh else "")
 
         console.print(
-            f"[bold yellow]poe2brain Upgrade Auditor Web Studio[/bold yellow] listening at "
+            f"[bold yellow]poe2brain Upgrade Auditor & Build Workbench[/bold yellow] listening at "
             f"[bold cyan]{url}[/bold cyan] (Ctrl+C to stop)"
         )
         if open_browser:

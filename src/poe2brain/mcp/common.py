@@ -49,6 +49,7 @@ from poe2brain.pob.slot_state import (
     _HYDRATED_SLOTS,
     LocalSaveConflict,
     slot_events,
+    workbench_slot,
 )
 from poe2brain.pob.slot_state import (
     delete_pob_slot_snapshot as delete_pob_slot_snapshot,
@@ -327,6 +328,8 @@ def get_build_service() -> BuildService:
     global _BUILD_SVC
     from poe2brain.pob.bridge import get_default_pob2_bridge
 
+    if current := workbench_slot.get():
+        return current[0]
     bridge = get_default_pob2_bridge()
     if _BUILD_SVC is not None and _BUILD_SVC.bridge is not bridge:
         _BUILD_SVC.close()

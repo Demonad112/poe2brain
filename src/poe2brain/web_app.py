@@ -6,6 +6,8 @@ Exposes:
 - `GET /`: Clean dark PoE2-aesthetic web studio (EN / 中文) with 1-click example builds,
   Divine budget + priority controls, slot weakness diagnostics, and exportable PNG/HTML card.
 - `GET /api/health` & `GET /api/examples`: Lightweight JSON metadata endpoints.
+- `POST /api/workbench/{load,path,edit}`: Temporary PoB2 build editor.
+- `GET /api/assistant` and `POST /api/assistant`: Local catalog and opt-in provider chat.
 - `POST /api/audit`: Strict payload-size & schema-validated JSON audit endpoint.
 """
 
@@ -20,15 +22,19 @@ import zlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, field_validator
 
 from poe2brain import ATTRIBUTION, __version__
 from poe2brain.config import CN_REPO_URL, DEFAULT_LEAGUE, POE2_PATCH, REPO_URL
+from poe2brain.http import BrowserVerificationRequired
 from poe2brain.pob.bridge import Pob2BridgeError
 from poe2brain.pob.service import BuildService
+from poe2brain.pob.slots import EQUIPMENT_SLOTS
 from poe2brain.upgrade_auditor import (
     DEFAULT_DIVINE_BUDGET,
     MAX_DIVINE_BUDGET,
@@ -48,9 +54,10 @@ from poe2brain.upgrade_card import (
     render_upgrade_card_fragment,
     render_upgrade_card_html,
 )
+from poe2brain.web_workbench import MAX_POB_CODE_CHARS, WORKBENCH_ROUTES, execute_workbench
 
 MAX_AUDIT_PAYLOAD_BYTES: int = 512 * 1024  # 512 KiB strict HTTP body cap
-MAX_POB_CODE_CHARS: int = 400_000
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
 
 
 class AuditHttpRequest(BaseModel):
@@ -595,6 +602,11 @@ def render_web_studio_html(
   </header>
 
   <main class="studio-wrap">
+    <nav class="seg-tabs" id="studio-modes" style="grid-template-columns:1fr 1fr">
+      <button id="audit-tab" aria-pressed="true" data-zh="升级审计">Upgrade audit</button>
+      <button id="workbench-tab" aria-pressed="false" data-zh="构筑工作台">Build workbench</button>
+    </nav>
+    <div id="audit-view">
     <section class="hero-intro">
       <h1 id="hero-h1">{html.escape(c["h1"])}</h1>
       <p id="hero-lead">{html.escape(c["lead"])}</p>
@@ -709,6 +721,8 @@ def render_web_studio_html(
         </div>
       </section>
     </div>
+    </div>
+    {Path(__file__).with_name("web_workbench.html").read_text(encoding="utf-8")}
   </main>
 
   <footer class="site-footer">
@@ -718,6 +732,7 @@ def render_web_studio_html(
   </footer>
 
   <script>
+    const EQUIPMENT_SLOTS = {_safe_json_for_script(EQUIPMENT_SLOTS)};
     const EXAMPLES = {examples_json};
     const INSTALL_CMDS = {_safe_json_for_script({"en": INSTALL_CMD_EN, "zh": INSTALL_CMD_ZH})};
     const REPO_URLS = {_safe_json_for_script({"en": REPO_URL, "zh": CN_REPO_URL})};
@@ -771,6 +786,7 @@ def render_web_studio_html(
       currentLang = nextLang === "zh" ? "zh" : "en";
       const c = UI_COPY[currentLang];
       document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
+      setWorkbenchLanguage();
       const navEn = document.getElementById("nav-lang-en");
       const navZh = document.getElementById("nav-lang-zh");
       navEn.setAttribute("aria-pressed", String(currentLang === "en"));
@@ -1065,16 +1081,69 @@ class AuditWebEngine:
                 return _error_response(405, "method_not_allowed", "Use GET on /api/examples.")
             return _json_response(200, {"ok": True, "examples": list_example_builds()})
 
-        if path == "/api/audit":
+        if path == "/api/assistant" and verb == "GET":
+            return self._handle_assistant()
+
+        if path in ("/api/audit", "/api/assistant") or path in WORKBENCH_ROUTES:
             if verb != "POST":
                 return _error_response(
-                    405, "method_not_allowed", "Use POST with application/json on /api/audit."
+                    405, "method_not_allowed", f"Use POST with application/json on {path}."
                 )
-            return self._handle_post_audit(headers, body)
+            return self._handle_post(path, headers, body)
 
         return _error_response(404, "not_found", f"Unknown route {path!r}.")
 
-    def _handle_post_audit(self, headers: Mapping[str, str], body: bytes) -> HttpResponse:
+    def _handle_assistant(self, payload: dict[str, Any] | None = None) -> HttpResponse:
+        from poe2brain.web_assistant import (
+            AssistantRequest,
+            assistant_catalog,
+            assistant_settings,
+            execute_assistant,
+        )
+
+        try:
+            settings = assistant_settings()
+            if not settings:
+                message = "Assistant disabled. Set ANTHROPIC_API_KEY or OPENAI_API_KEY."
+                if payload is None:
+                    return _json_response(200, {"ok": True, "enabled": False, "message": message})
+                return _error_response(503, "assistant_disabled", message)
+            profile, server, catalog = assistant_catalog()
+        except (OSError, ValueError, httpx.InvalidURL):
+            return _error_response(
+                503,
+                "assistant_config",
+                "Check assistant.json (mode 0600), API base URL and MCP profile.",
+            )
+        if payload is None:
+            return _json_response(
+                200,
+                {
+                    "ok": True,
+                    "enabled": True,
+                    "profile": profile,
+                    "provider": settings["provider"],
+                    "tools": [
+                        {"name": t.name, "description": t.description} for t in catalog.values()
+                    ],
+                },
+            )
+        try:
+            req = AssistantRequest.model_validate(payload, strict=True)
+        except ValidationError:
+            return _error_response(422, "invalid_question", "Invalid assistant request.")
+        try:
+            result = execute_assistant(
+                req, settings, server, catalog, self._get_service, self._lock
+            )
+        except Exception:
+            # HTTP exceptions can include provider content or authentication details.
+            return _error_response(502, "assistant_failed", "Assistant request failed.")
+        if "error" in result:
+            return _json_response(502, {"ok": False, "error_code": "assistant_failed", **result})
+        return _json_response(200, {"ok": True, **result})
+
+    def _handle_post(self, path: str, headers: Mapping[str, str], body: bytes) -> HttpResponse:
         lower_headers = {k.lower(): v for k, v in headers.items()}
         ctype = lower_headers.get("content-type", "")
         if not ctype.lower().startswith("application/json"):
@@ -1110,6 +1179,24 @@ class AuditWebEngine:
                 "invalid_json_type",
                 "JSON payload must be an object.",
             )
+
+        if path == "/api/assistant":
+            return self._handle_assistant(raw_json)
+
+        if path in WORKBENCH_ROUTES:
+            try:
+                request = WORKBENCH_ROUTES[path].model_validate(raw_json, strict=True)
+                with self._lock:
+                    result = execute_workbench(self._get_service(), request)
+            except ValidationError as exc:
+                return _error_response(422, "validation_error", exc.errors()[0]["msg"])
+            except (httpx.HTTPError, BrowserVerificationRequired) as exc:
+                return _error_response(422, "import_failed", str(exc))
+            except (ValueError, LookupError, ET.ParseError, Pob2BridgeError) as exc:
+                return _error_response(422, "invalid_build_edit", str(exc))
+            except Exception:
+                return _error_response(500, "engine_error", "PoB2 calculation failed.")
+            return _json_response(200, {"ok": True, **result})
 
         # Allow `source` or `build` as ergonomic aliases if `pob_code` is omitted
         normalized_dict = {"league": self.default_league, **raw_json}
@@ -1198,6 +1285,8 @@ def create_audit_http_server(
     default_lang: CardLang = "en",
     default_live_trade: bool = True,
 ) -> ThreadingHTTPServer:
+    if host not in LOCAL_HOSTS:
+        raise ValueError("The web studio only listens on 127.0.0.1 or localhost.")
     app_engine = engine or AuditWebEngine(
         default_league=default_league,
         default_lang=default_lang,
@@ -1211,6 +1300,13 @@ def create_audit_http_server(
             return
 
         def _dispatch(self, method: str) -> None:
+            host = self.headers.get("Host", "")
+            origin = self.headers.get("Origin")
+            if host.partition(":")[0] not in LOCAL_HOSTS or (origin and origin != f"http://{host}"):
+                self._send(
+                    _error_response(403, "forbidden", "Local requests only."), close_conn=True
+                )
+                return
             hdrs = {k: v for k, v in self.headers.items()}
             body = b""
             if method == "POST":
@@ -1280,6 +1376,6 @@ def create_audit_http_server(
         def do_DELETE(self) -> None:  # noqa: N802
             self._dispatch("DELETE")
 
-    srv = ThreadingHTTPServer((host, port), _Handler)
+    srv = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
     srv.audit_engine = app_engine  # type: ignore[attr-defined]
     return srv

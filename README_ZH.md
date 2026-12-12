@@ -266,6 +266,14 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ---
 
+## 可选的构筑助手
+
+设置 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY` 后运行 `uv run poe2 web --lang zh --open`，进入 **构筑工作台 → 构筑助手**。未配置密钥时聊天停用。也可将同名设置写入 JSON 对象，保存在 `$XDG_CONFIG_HOME/poe2brain/assistant.json`（默认 `~/.config/poe2brain/assistant.json`，权限 `0600`）。环境变量中的密钥优先于文件，同一来源同时设置两个密钥时优先用 Anthropic。
+
+- 使用兼容 OpenAI Chat Completions 的服务时，在同一处设置含 API 前缀的 `OPENAI_BASE_URL`（例如 `http://localhost:8000/v1`）、OpenAI 密钥和两个模型 ID。远程服务须使用 HTTPS。
+- 宝石资料、价格和正则查询使用 `OPENAI_FAST_MODEL` 或 `ANTHROPIC_FAST_MODEL`，规划和对比使用 `OPENAI_MODEL` 或 `ANTHROPIC_MODEL`。每条回答显示模型。在**本次会话工具**中搜索并勾选 `POE2BRAIN_MCP_PROFILE`（`full` 或 `core`）范围内的工具，展开调用可查看参数、结果摘要和耗时。
+- **隐私。** 工作台只监听本机。提问时，服务商会收到近期对话、当前栏位名、技能、属性摘要和工具结果，费用和数据保留规则由服务商决定。实时工具可能访问游戏数据服务。构筑分享码留在本机，密钥仅供本地服务端使用，不写入日志、缓存或遥测。刷新页面会清空对话和工具选择。
+
 ## 完整工具与命令速查
 
 61 个 MCP 工具与 121 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
@@ -288,6 +296,8 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | 模块 | 代表 MCP 工具 | 对应 CLI 命令 | 核心用途 |
 | :--- | :--- | :--- | :--- |
 | **选择区服与语言** | `poe2_init` | `poe2 init cn\|international`、`poe2 lang en\|zh-CN\|zh-TW` | 首次交互选择区服并持久化 `en`/`zh-CN`/`zh-TW` 输出语言，CLI 与 MCP 共用 |
+| **[构筑助手](#可选的构筑助手)** | `poe2_inspect_gem(name="Ice Shot")`、`poe2_pob_audit()` | `poe2 web --lang zh --open` | 查询宝石或分析临时构筑，可选工具并查看调用记录与回答模型。 |
+| **本地构筑工作台** | `poe2_pob_tree(path_to=...)`、`poe2_pob_what_if(gem_edits=...)` | `poe2 web --lang zh --open` | 仅限本机。用 PoB2 分享码、支持的网址或已保存的栏位加载临时副本。按天赋全名或 ID 查看点数、分配路径或移除节点，粘贴装备换装，替换主技能组辅助宝石或调整宝石等级与品质。PoB2 逐步重算主技能 DPS、有效生命、生命、能量护盾、抗性和精魂并显示变化。可在当前标签页逐步撤销，刷新或加载其他构筑前请导出分享码，原存档不变。 |
 | **状态** | `poe2_status` | `poe2 version --json`、`poe2 plan "怎么开荒" --json` | `plan_for="怎么开荒"` 按顺序列出工具、参数及缺失输入，不执行调用。检查已同步游戏补丁、数据库、无头 PoB2 就绪度与版本更新提醒（升级执行 `uv run poe2 update --cn`，完成后在客户端重开一次 MCP 开关） |
 | **知识库 (11)** | `poe2_search_knowledge`, `poe2_explain_mechanic`, `poe2_inspect_gem/base/unique/augment/ascendancy`, `poe2_meta_ladder`, `poe2_regex`, `poe2_tablet_plan`, `poe2_relic_plan` | `poe2 wiki search/community/mechanic/companion/gem/base/unique/augment/ascendancy/meta/regex/tablet/relic` | `poe2 wiki community "Spirit"` 或 `source="wiki", query="Spirit"` 返回社区百科摘要、网址和修订时间，缓存一小时，与 GGG 数据分开引用。中英文 1.0 真值与批量检索（`queries`/`topics`）、10 职业 / 27 升华、全服 Meta、通用 10 域搜索正则（≤250 字符）、`poe2 wiki regex --from-build --slot main --equip-slot Boots`（`from_build=True`）按 PoB2 需求及权重打包 50 字符内的商店正则，解释词缀取舍，装备部位可选、丝克玛圣物 2D 精确拼盘 |
 | **请求限额** | `poe2_status(rate_limits=True)` | `poe2 econ rate-limits --json` | 按 GGG 主机和限流策略查看最近响应头中的剩余请求数及下次可用时间（UTC） |

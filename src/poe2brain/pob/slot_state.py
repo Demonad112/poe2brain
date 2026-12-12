@@ -20,6 +20,10 @@ if TYPE_CHECKING:
 
 _HYDRATED_SLOTS: dict[tuple[int, int, str], dict[str, str]] = {}
 slot_events: ContextVar[list[dict[str, str]] | None] = ContextVar("slot_events", default=None)
+# A studio request can lend its already loaded, unsaved slot to in-process tools.
+workbench_slot: ContextVar[tuple[BuildService, str] | None] = ContextVar(
+    "workbench_slot", default=None
+)
 
 
 class LocalSaveConflict(ValueError):
@@ -94,6 +98,8 @@ def _hydrate(svc: BuildService, slot: str, xml: str) -> None:
 def ensure_pob_slot_loaded(
     svc: BuildService, slot: str = "main", *, require_existing: bool = True
 ) -> bool:
+    if workbench_slot.get() == (svc, slot):
+        return True
     path = get_pob_slot_snapshot_path(slot)
     if path.is_file():
         if path.with_suffix(".source.json").is_file():
