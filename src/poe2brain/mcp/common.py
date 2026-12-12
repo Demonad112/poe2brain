@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -66,6 +67,10 @@ if TYPE_CHECKING:
 
 _MCP_TOOL_REGISTRY: list[Callable[..., Any]] = []
 _MCP_SERVERS: dict[str, Any] = {}
+# A studio request can lend its already loaded, unsaved slot to in-process tools.
+workbench_slot: ContextVar[tuple[BuildService, str] | None] = ContextVar(
+    "workbench_slot", default=None
+)
 
 
 def _mcp_tool(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -313,6 +318,8 @@ def get_build_service() -> BuildService:
     global _BUILD_SVC
     from poe2brain.pob.bridge import get_default_pob2_bridge
 
+    if current := workbench_slot.get():
+        return current[0]
     bridge = get_default_pob2_bridge()
     if _BUILD_SVC is not None and _BUILD_SVC.bridge is not bridge:
         _BUILD_SVC.close()
@@ -464,6 +471,8 @@ def ensure_pob_slot_loaded(
     *,
     require_existing: bool = True,
 ) -> bool:
+    if workbench_slot.get() == (svc, slot):
+        return True
     hydrated = _slot_hydration_bucket(svc)
     snap_path = get_pob_slot_snapshot_path(slot)
     if snap_path.is_file():

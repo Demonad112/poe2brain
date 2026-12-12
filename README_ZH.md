@@ -266,6 +266,14 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ---
 
+## 可选的构筑助手
+
+设置 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY` 后运行 `uv run poe2 web --lang zh --open`，进入 **构筑工作台 → 构筑助手**。未配置密钥时聊天停用。也可将同名设置写入 JSON 对象，保存在 `$XDG_CONFIG_HOME/poe2brain/assistant.json`（默认 `~/.config/poe2brain/assistant.json`，权限 `0600`）。环境变量中的密钥优先于文件，同一来源同时设置两个密钥时优先用 Anthropic。
+
+- 使用兼容 OpenAI Chat Completions 的服务时，在同一处设置含 API 前缀的 `OPENAI_BASE_URL`（例如 `http://localhost:8000/v1`）、OpenAI 密钥和两个模型 ID。远程服务须使用 HTTPS。
+- 宝石资料、价格和正则查询使用 `OPENAI_FAST_MODEL` 或 `ANTHROPIC_FAST_MODEL`，规划和对比使用 `OPENAI_MODEL` 或 `ANTHROPIC_MODEL`。每条回答显示模型。在**本次会话工具**中搜索并勾选 `POE2BRAIN_MCP_PROFILE`（`full` 或 `core`）范围内的工具，展开调用可查看参数、结果摘要和耗时。
+- **隐私。** 工作台只监听本机。提问时，服务商会收到近期对话、当前栏位名、技能、属性摘要和工具结果，费用和数据保留规则由服务商决定。实时工具可能访问游戏数据服务。构筑分享码留在本机，密钥仅供本地服务端使用，不写入日志、缓存或遥测。刷新页面会清空对话和工具选择。
+
 ## 完整工具与命令速查
 
 61 个 MCP 工具与 96 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
@@ -286,6 +294,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | 模块 | 代表 MCP 工具 | 对应 CLI 命令 | 核心用途 |
 | :--- | :--- | :--- | :--- |
 | **选择区服与语言** | `poe2_init` | `poe2 init cn\|international`、`poe2 lang en\|zh-CN\|zh-TW` | 首次交互选择区服并持久化 `en`/`zh-CN`/`zh-TW` 输出语言，CLI 与 MCP 共用 |
+| **[构筑助手](#可选的构筑助手)** | `poe2_inspect_gem(name="Ice Shot")`、`poe2_pob_audit()` | `poe2 web --lang zh --open` | 查询宝石或分析临时构筑，可选工具并查看调用记录与回答模型。 |
 | **状态** | `poe2_status` | `poe2 version --json` | 检查已同步游戏补丁、数据库、无头 PoB2 就绪度与版本更新提醒（升级执行 `uv run poe2 update --cn`，完成后在客户端重开一次 MCP 开关） |
 | **知识库 (11)** | `poe2_search_knowledge`, `poe2_explain_mechanic`, `poe2_inspect_gem/base/unique/augment/ascendancy`, `poe2_meta_ladder`, `poe2_regex`, `poe2_tablet_plan`, `poe2_relic_plan` | `poe2 wiki search/mechanic/companion/gem/base/unique/augment/ascendancy/meta/regex/tablet/relic` | 中英文 1.0 真值与批量检索（`queries`/`topics`）、10 职业 / 27 升华、全服 Meta、通用 10 域搜索正则（≤250 字符）、丝克玛圣物 2D 精确拼盘 |
 | **无头 PoB2 (23)** | `poe2_pob_load/export/stats/audit/ablate/compare/hc_audit/eval_item/stat_weights/suggest_nodes/optimize_runes/calc_breakdown/supports/radius_jewels/what_if/verify/import_local/import_character/fix_gaps/spirit/tree/undo/redo` | `poe2 pob load/export/stats/audit/ablate/compare/hc-audit/eval-item/weights/nodes/runes/calc-breakdown/supports/radius-jewels/what-if/verify/import-local/import-character/fix-gaps/spirit/tree/undo/redo/daemon` | 原生 `1_0` 天赋树、离线 GGG/PoE2DB 天赋链接与旧 `0_5` 存档迁移、真实攻坚体检（抗性反转/无视抗性反协同、神谕必爆 50%）、`--target-checklist` 攻略对照 ROI、`--format ggg_build_pack` 剧情到终局 5 阶段开荒包、全量消融/验证与零成本配平 |

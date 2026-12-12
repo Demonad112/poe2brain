@@ -20,6 +20,22 @@
   #workbench .loss { color: var(--crimson); }
   #wb-message { margin-bottom: 12px; display: block; }
   #wb-result { overflow-x: auto; }
+  #wb-chat { font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
+  #wb-chat summary { color: var(--brass); cursor: pointer; font-weight: 600; }
+  #wb-chat > summary { font: 600 1.1rem var(--font-display); }
+  #wb-chat-body { display: grid; gap: 12px; margin-top: 12px; }
+  #wb-chat-log, #wb-tools { max-height: 350px; overflow-y: auto; }
+  #wb-tools { max-height: 205px; }
+  #wb-tools label { display: block; cursor: pointer; padding: 7px 0; }
+  #wb-tools label, #wb-chat-log article { border-bottom: 1px solid var(--hairline); }
+  #wb-tools small { display: block; margin-left: 24px; }
+  #wb-chat input[type=checkbox] { accent-color: var(--brass); }
+  #wb-chat-log:empty { display: none; }
+  #wb-chat-log article { padding: 10px 0; }
+  #wb-chat-log strong { color: var(--jade); }
+  #wb-chat-log p, #wb-chat-log pre { white-space: pre-wrap; margin: 5px 0; }
+  #wb-chat-log pre { background: var(--obsidian); padding: 10px; font-size: .77rem; }
+  #wb-chat .stage-actions { margin-top: 8px; }
   @media (max-width: 960px) {
     #workbench table { font-size: .79rem; }
     #workbench .stage-panel { grid-row: 1; min-width: 0; }
@@ -47,6 +63,34 @@
         <input id="wb-slot" class="text-field" value="main" aria-label="Slot" disabled hidden required>
         <button class="btn btn-primary" data-zh="加载临时副本">Load temporary copy</button>
       </form>
+      <details class="forge-panel" id="wb-chat">
+        <summary data-zh="构筑助手 · 自备密钥">Build assistant · BYO key</summary>
+        <output id="wb-chat-status" role="status"></output>
+        <div id="wb-chat-body" hidden>
+          <small class="field-hint" data-zh="发送后，服务商会收到问题、近期对话、当前构筑摘要及工具结果，可能产生费用。请勿粘贴密钥。">Sending shares your question, recent chat, current build summary and tool results with your provider. Charges may apply. Never paste a key.</small>
+          <details>
+            <summary><span data-zh="本次会话工具">Session tools</span> · <span id="wb-count"></span></summary>
+            <div class="stage-actions">
+              <label for="wb-search" class="field-label" data-zh="搜索工具">Search tools</label>
+              <div>
+                <button type="button" class="btn btn-sm" id="wb-all" data-zh="全选">All</button>
+                <button type="button" class="btn btn-sm" id="wb-none" data-zh="清空">None</button>
+              </div>
+              <input type="search" class="text-field" id="wb-search" autocomplete="off">
+            </div>
+            <div id="wb-tools"></div>
+          </details>
+          <div id="wb-chat-log" role="log" tabindex="0"></div>
+          <form id="wb-ask">
+            <label for="wb-question" class="field-label" data-zh="询问游戏机制或当前构筑">Ask about PoE2 or your current build</label>
+            <textarea id="wb-question" class="code-input" required rows="2" autocomplete="off"></textarea>
+            <div class="stage-actions">
+              <button type="button" class="btn" id="wb-clear" data-zh="清除对话">Clear chat</button>
+              <button class="btn btn-primary" data-zh="发送">Send</button>
+            </div>
+          </form>
+        </div>
+      </details>
       <div class="forge-panel" id="wb-editor" hidden>
         <div class="seg-tabs" id="wb-tabs">
           <button aria-pressed="true" data-form="wb-tree" data-zh="天赋">Passive</button>
@@ -114,6 +158,101 @@ const setWorkbenchLanguage = (() => {
   const tr = (en, zh) => document.documentElement.lang.startsWith("zh") ? zh : en;
   const stack = [];
   const current = () => stack.at(-1);
+  const chat = [], log = el("wb-chat-log"), tools = el("wb-tools");
+  let origin = "workbench";
+  function toolSelection() {
+    return Array.from(tools.querySelectorAll(":checked"), box => box.value);
+  }
+  function updateCount() {
+    el("wb-count").textContent = toolSelection().length + " / " + tools.childElementCount;
+  }
+  tools.onchange = updateCount;
+  for (const id of ["wb-all", "wb-none"]) {
+    el(id).onclick = () => {
+      for (const box of tools.querySelectorAll("input")) box.checked = id === "wb-all";
+      updateCount();
+    };
+  }
+  el("wb-search").oninput = event => {
+    const query = event.target.value.trim().toLowerCase();
+    for (const label of tools.children) label.hidden = !label.textContent.toLowerCase().includes(query);
+  };
+  function append(parent, tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  el("wb-chat").ontoggle = async event => {
+    if (!event.target.open || tools.childElementCount) return;
+    const status = el("wb-chat-status");
+    status.textContent = tr("Loading tools…", "加载工具中…");
+    try {
+      const response = await fetch("/api/assistant");
+      const data = await response.json();
+      if (!data.ok) throw new Error(data.error);
+      if (!data.enabled) {
+        status.textContent = tr(data.message, "助手已停用。请设置 ANTHROPIC_API_KEY 或 OPENAI_API_KEY。");
+        return;
+      }
+      status.textContent = data.provider + " · " + data.profile;
+      for (const tool of data.tools) {
+        const label = append(tools, "label", tool.name);
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.value = tool.name;
+        box.checked = true;
+        label.prepend(box);
+        append(label, "small", tool.description).className = "field-hint";
+      }
+      updateCount();
+      el("wb-chat-body").hidden = false;
+    } catch (error) { status.textContent = error.message; }
+  };
+  function clearChat() {
+    chat.length = 0;
+    log.replaceChildren();
+  }
+  el("wb-clear").onclick = clearChat;
+  el("wb-ask").onsubmit = async event => {
+    event.preventDefault();
+    const input = el("wb-question"), question = input.value.trim();
+    if (!question) return;
+    const state = current();
+    const payload = {question, history:chat.slice(-12), tools:toolSelection(), lang:tr("en","zh")};
+    if (state) Object.assign(payload, {
+      slot:origin, pob_code:state.pob_code, main_skill:state.main_skill, summary:state.summary
+    });
+    el("wb-controls").disabled = true;
+    const turn = append(log, "article", "");
+    append(turn, "strong", tr("You", "你"));
+    append(turn, "p", question);
+    const model = append(turn, "strong", tr("Asking…", "正在提问…"));
+    log.scrollTop = log.scrollHeight;
+    try {
+      const response = await fetch("/api/assistant", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+      });
+      const data = await response.json();
+      for (const call of data.calls ?? []) {
+        const detail = append(turn, "details", "");
+        append(detail, "summary", call.name + " · " + call.latency_ms + " ms");
+        append(detail, "pre", JSON.stringify(call.arguments, null, 2) + "\n\n" + call.result);
+      }
+      if (!data.ok) throw new Error(data.error);
+      model.textContent = data.model;
+      append(turn, "p", data.answer);
+      chat.push({role:"user", content:question}, {role:"assistant", content:data.answer});
+      input.value = "";
+    } catch (error) {
+      model.textContent = error.message;
+      model.className = "loss";
+    } finally {
+      el("wb-controls").disabled = false;
+      log.scrollTop = log.scrollHeight;
+      input.focus();
+    }
+  };
   let route = null;
   const labels = {
     main_skill_dps: ["Main skill DPS", "主技能 DPS"], total_ehp: ["EHP", "有效生命"],
@@ -216,6 +355,8 @@ const setWorkbenchLanguage = (() => {
       message.hidden = true;
       if (action === "path") { showPath(data.path); return; }
       if (action === "load") {
+        origin = payload.slot ?? "workbench";
+        clearChat();
         stack.length = 0;
         el("wb-tree").reset();
         el("wb-gear").reset();

@@ -7,6 +7,7 @@ Exposes:
   Divine budget + priority controls, slot weakness diagnostics, and exportable PNG/HTML card.
 - `GET /api/health` & `GET /api/examples`: Lightweight JSON metadata endpoints.
 - `POST /api/workbench/{load,path,edit}`: Temporary PoB2 build editor.
+- `GET /api/assistant` and `POST /api/assistant`: Local catalog and opt-in provider chat.
 - `POST /api/audit`: Strict payload-size & schema-validated JSON audit endpoint.
 """
 
@@ -1080,7 +1081,10 @@ class AuditWebEngine:
                 return _error_response(405, "method_not_allowed", "Use GET on /api/examples.")
             return _json_response(200, {"ok": True, "examples": list_example_builds()})
 
-        if path == "/api/audit" or path in WORKBENCH_ROUTES:
+        if path == "/api/assistant" and verb == "GET":
+            return self._handle_assistant()
+
+        if path in ("/api/audit", "/api/assistant") or path in WORKBENCH_ROUTES:
             if verb != "POST":
                 return _error_response(
                     405, "method_not_allowed", f"Use POST with application/json on {path}."
@@ -1088,6 +1092,56 @@ class AuditWebEngine:
             return self._handle_post(path, headers, body)
 
         return _error_response(404, "not_found", f"Unknown route {path!r}.")
+
+    def _handle_assistant(self, payload: dict[str, Any] | None = None) -> HttpResponse:
+        from poe2brain.web_assistant import (
+            AssistantRequest,
+            assistant_catalog,
+            assistant_settings,
+            execute_assistant,
+        )
+
+        try:
+            settings = assistant_settings()
+            if not settings:
+                message = "Assistant disabled. Set ANTHROPIC_API_KEY or OPENAI_API_KEY."
+                if payload is None:
+                    return _json_response(200, {"ok": True, "enabled": False, "message": message})
+                return _error_response(503, "assistant_disabled", message)
+            profile, server, catalog = assistant_catalog()
+        except (OSError, ValueError, httpx.InvalidURL):
+            return _error_response(
+                503,
+                "assistant_config",
+                "Check assistant.json (mode 0600), API base URL and MCP profile.",
+            )
+        if payload is None:
+            return _json_response(
+                200,
+                {
+                    "ok": True,
+                    "enabled": True,
+                    "profile": profile,
+                    "provider": settings["provider"],
+                    "tools": [
+                        {"name": t.name, "description": t.description} for t in catalog.values()
+                    ],
+                },
+            )
+        try:
+            req = AssistantRequest.model_validate(payload, strict=True)
+        except ValidationError:
+            return _error_response(422, "invalid_question", "Invalid assistant request.")
+        try:
+            result = execute_assistant(
+                req, settings, server, catalog, self._get_service, self._lock
+            )
+        except Exception:
+            # HTTP exceptions can include provider content or authentication details.
+            return _error_response(502, "assistant_failed", "Assistant request failed.")
+        if "error" in result:
+            return _json_response(502, {"ok": False, "error_code": "assistant_failed", **result})
+        return _json_response(200, {"ok": True, **result})
 
     def _handle_post(self, path: str, headers: Mapping[str, str], body: bytes) -> HttpResponse:
         lower_headers = {k.lower(): v for k, v in headers.items()}
@@ -1125,6 +1179,9 @@ class AuditWebEngine:
                 "invalid_json_type",
                 "JSON payload must be an object.",
             )
+
+        if path == "/api/assistant":
+            return self._handle_assistant(raw_json)
 
         if path in WORKBENCH_ROUTES:
             try:

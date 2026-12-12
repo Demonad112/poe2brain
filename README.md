@@ -263,6 +263,14 @@ uv run poe2brain-mcp
 
 ---
 
+## Optional workbench assistant
+
+Set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` before running `uv run poe2 web --open`. Open **Build workbench → Build assistant**. Without a key, chat stays disabled. You can also put the same settings in a JSON object at `$XDG_CONFIG_HOME/poe2brain/assistant.json` (default `~/.config/poe2brain/assistant.json`, mode `0600`). An environment key takes precedence over the file. Anthropic wins if both keys are set in the same source.
+
+- For an OpenAI-compatible Chat Completions endpoint, set `OPENAI_BASE_URL` including the API prefix (e.g. `http://localhost:8000/v1`), the OpenAI key and both model IDs together. Remote endpoints require HTTPS.
+- Gem facts, prices and regex use `OPENAI_FAST_MODEL` or `ANTHROPIC_FAST_MODEL`. Planning and comparisons use `OPENAI_MODEL` or `ANTHROPIC_MODEL`. Each answer shows the model. Search **Session tools** to select tools within `POE2BRAIN_MCP_PROFILE` (`full` or `core`). Expand a call for its arguments, result preview and time.
+- **Privacy.** The studio listens on localhost. Sending a question shares recent chat, the current slot label, skill, stat summary and tool results with your provider. Provider charges and retention policies apply. Live tools can query game data services. The workbench share code stays local. Keys stay server-side and are excluded from logs, caches and telemetry. Refreshing clears chat and tool selections.
+
 ## MCP Tool & CLI Command Reference
 
 The **61 MCP tools** and **96 CLI commands** share the same engine. The CLI adds local utilities including `filter simulate`, `craft mods`, `pob equip`, `pob slots` and `translate`. Use `--compact`, `--fields <dot.paths>`, `--json-out <file>`, `--max-bytes <N>` or `--full` with `--json`.
@@ -275,6 +283,7 @@ For a loaded Ranger build, run `poe2 pob tree --class-region Ranger --reachable-
 | Pillar | MCP Tool (`poe2brain`) | CLI Command (`uv run ...`) | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Setup** | `poe2_init` | `poe2 init <realm> --json` | Save the player’s realm for the CLI and MCP. |
+| **[Build assistant](#optional-workbench-assistant)** | `poe2_inspect_gem(name="Ice Shot")`, `poe2_pob_audit()` | `poe2 web --open` | Ask about a gem or audit the current temporary build. Choose tools and inspect calls and model routing. |
 | **Health** | `poe2_status` | `poe2 version --json` | Verify synced PoE2 `1.0.0` gamedata patch, default league, SQLite DB, native `1_0` tree version, and headless PoB2 readiness. |
 | **Knowledge** | `poe2_search_knowledge` | `poe2 wiki search "<query>" [--category <cat>] [--limit 12] --json` | FTS5 + exact search (or MCP batch `queries=[...]` up to 12/call) across 918 GGG `KeywordPopups`, 116 mechanics cards for 1.0.0.2, 1,352 gems (1,107 live), 528 uniques (528 live), 4,071 live bases, 318 augments, 318 levers, and 882 runeforge recipes. |
 | **Knowledge** | `poe2_explain_mechanic` | `poe2 wiki mechanic "<topic>" --json` | Authoritative `MechanicFact` (`poe1_trap`, `poe2_live_rule`, `formula_expr`) + official GGG keyword popups (supports MCP batch `topics=[...]`). |
