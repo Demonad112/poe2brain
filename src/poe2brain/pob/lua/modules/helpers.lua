@@ -726,10 +726,41 @@ return function(ctx)
 		end
 	end
 
+	local CAMPAIGN_DONE_LEVEL = 65
+	local function claimFixedCampaignQuests()
+		local build = ctx.build
+		if build.characterLevel < CAMPAIGN_DONE_LEVEL then return end
+
+		-- A partial selection records player progress. Only repair fully unchecked exports.
+		local quests = ctx.extractQuestRewardsInfo()
+		local fixed = {}
+		for _, q in ipairs(quests) do
+			if q.kind == "fixed" and not q.key:lower():find("qimah", 1, true) then
+				if q.selected then return end
+				fixed[#fixed + 1] = q
+			end
+		end
+		if #fixed == 0 then return end
+
+		local config = build.configTab
+		local rewards = {}
+		for i, q in ipairs(fixed) do
+			config.input[q.key] = true
+			rewards[i] = q.reward
+		end
+		config:BuildModList()
+		refreshBuild()
+		config.campaignRewardWarning = string.format(
+			"Enabled %d fixed campaign quest rewards left unselected in the export "
+			.. "(level >= %d implies a finished campaign): %s. Choice rewards were left unchanged.",
+			#fixed, CAMPAIGN_DONE_LEVEL, table.concat(rewards, ", "))
+	end
+
 	local function replaceSlotBuild(slotName, loadBuild, errorPrefix, syncTag)
 		local previousXml, previousName = saveEngineToXML(), ctx.build.buildName
 		local ok, importedXml = pcall(function()
 			loadBuild()
+			claimFixedCampaignQuests()
 			return saveEngineToXML()
 		end)
 		if not ok then

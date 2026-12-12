@@ -55,6 +55,58 @@ def post(engine: AuditWebEngine, action: str, status: int = 200, **params: Any) 
     return data
 
 
+def test_load_build_claims_only_fully_unselected_fixed_rewards(
+    service: BuildService, unclaimed_campaign_code: str
+) -> None:
+    loaded = service.load_build(unclaimed_campaign_code)
+    assert loaded.spirit_total == loaded.spirit_unreserved == 100
+    assert any("level >= 65" in w for w in loaded.import_warnings)
+    rewards = service.inspect_build()["config"]["questRewards"]
+    assert all(q["selected"] == (q["kind"] == "fixed") for q in rewards)
+
+    saved = service.export_build()
+    reloaded = service.load_build(saved)
+    assert reloaded.spirit_total == loaded.spirit_total
+    assert not any("fixed campaign" in w for w in reloaded.import_warnings)
+
+    xml = decode_pob2_code_to_xml(unclaimed_campaign_code)
+    early = service.load_build(xml.replace('level="90"', 'level="64"'))
+    assert not any("fixed campaign" in w for w in early.import_warnings)
+    assert not any(q["selected"] for q in service.inspect_build()["config"]["questRewards"])
+
+    beira = 'name="questAct 1ClearfellBeira" boolean="false"'
+    partial = service.load_build(xml.replace(beira, beira.replace("false", "true")))
+    assert not any("fixed campaign" in w for w in partial.import_warnings)
+    assert sum(q["selected"] for q in service.inspect_build()["config"]["questRewards"]) == 1
+    assert partial.life < loaded.life
+    assert partial.fire_resist < loaded.fire_resist
+
+
+def test_load_build_preserves_choice_at_campaign_threshold(
+    service: BuildService, unclaimed_campaign_code: str
+) -> None:
+    xml = decode_pob2_code_to_xml(unclaimed_campaign_code).replace('level="90"', 'level="65"')
+    key = "questAct 3Venom CryptsVenom Draught"
+    choice = "25% increased Mana Regeneration Rate"
+    selected = f'<Input name="{key}" string="{choice}"/>'
+    loaded = service.load_build(xml.replace("</ConfigSet>", selected + "</ConfigSet>"))
+    assert loaded.spirit_total == 100
+    rewards = service.inspect_build()["config"]["questRewards"]
+    chosen = [q for q in rewards if q["kind"] == "choice" and q["selected"]]
+    assert [(q["key"], q["reward"]) for q in chosen] == [(key, choice)]
+
+
+def test_workbench_load_restores_campaign_spirit(
+    engine: AuditWebEngine, unclaimed_campaign_code: str
+) -> None:
+    loaded = post(engine, "load", pob_code=unclaimed_campaign_code)
+    assert loaded["summary"]["spirit_total"] == loaded["summary"]["spirit_unreserved"] == 100
+    assert any("fixed campaign" in w for w in loaded["import_warnings"])
+    saved = post(engine, "load", pob_code=loaded["pob_code"])
+    assert saved["summary"] == loaded["summary"]
+    assert not any("fixed campaign" in w for w in saved["import_warnings"])
+
+
 def test_workbench_edits_export_and_restore_snapshots(
     engine: AuditWebEngine, service: BuildService
 ) -> None:

@@ -1114,32 +1114,27 @@ def test_live_refresh_without_snapshot_uses_requested_league(tmp_path: Path) -> 
         assert not notes
 
 
-def test_claim_fixed_campaign_quests_for_live_ninja_import() -> None:
-    from poe2brain.ninja.fetchers import _claim_fixed_campaign_quests
+def test_claim_fixed_campaign_quests_for_live_ninja_import(
+    tmp_path: Path, unclaimed_campaign_code: str
+) -> None:
+    from poe2brain.pob import BuildService, Pob2Bridge
 
-    rewards = [
-        {"key": "a1", "act": "Act 1", "area": "Freythorn", "source": "King In The Mists",
-         "kind": "fixed", "selected": False, "reward": "+30 to Spirit"},
-        {"key": "i3", "act": "Interlude 3", "area": "Kriar Village", "source": "Lythara",
-         "kind": "fixed", "selected": False, "reward": "+40 to Spirit"},
-        {"key": "q", "act": "Interlude 2", "area": "Qimah", "source": "Seven Pillars",
-         "kind": "fixed", "selected": False, "reward": "+5% to all Elemental Resistances"},
-        {"key": "c", "act": "Act 3", "area": "Venom Crypts", "source": "Venom Draught",
-         "kind": "choice", "selected": False, "reward": None, "options": ["x", "y"]},
-    ]
-    calls: list[dict[str, object]] = []
-    summary = {"config": {"unselectedQuestRewards": rewards}}
-
-    class _Svc:
-        bridge = type("B", (), {"call": staticmethod(lambda *_a, **_k: summary)})()
-
-        def set_config(self, values: dict[str, object], *, slot: str) -> str:
-            calls.append(values)
-            return "stats"
-
-    notes: list[str] = []
-    assert _claim_fixed_campaign_quests(_Svc(), "main", notes) == "stats"
-    assert calls == [{"a1": True, "i3": True}]
+    handler, _ = _mock_ninja_handler_factory(unclaimed_campaign_code)
+    with (
+        BuildService(
+            bridge=Pob2Bridge(use_daemon=False, auto_bootstrap=False), owns_bridge=True
+        ) as pob,
+        NinjaBuildsService(
+            http_client=_make_mock_http_client(handler),
+            build_service=pob,
+            corpus_path=SAMPLE_FIXTURE_PATH,
+            cache_dir=tmp_path,
+        ) as ninja,
+    ):
+        result = ninja.fetch_character("acct-1234", "TestChar", load_into_pob=True)
+    assert result.pob_stats.spirit_total == 100
+    notes = [w for w in result.pob_stats.import_warnings if "fixed campaign" in w]
+    assert len(notes) == 1
     assert "+40 to Spirit" in notes[0] and "Choice rewards" in notes[0]
 
 
