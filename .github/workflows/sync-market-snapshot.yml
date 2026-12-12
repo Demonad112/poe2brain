@@ -37,6 +37,16 @@ jobs:
       - name: Install dependencies
         run: uv sync
 
+      - name: Restore daily market history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSETS="$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
+            --jq '.[] | select(.tag_name == "market-data") | .assets[].name')"
+          if grep -Fxq economy_archive.json.gz <<< "$ASSETS"; then
+            gh release download market-data -p economy_archive.json.gz -D dist/market-data
+          fi
+
       - name: Aggregate economy, uniques, boss EV & NeverSink bundle
         env:
           GGG_OAUTH_CLIENT_ID: ${{ secrets.GGG_OAUTH_CLIENT_ID }}
@@ -60,7 +70,9 @@ jobs:
           with open("dist/market-data/manifest.json", encoding="utf-8") as fh:
               m = json.load(fh)
           lines = [
-              f"Rolling hourly PoE2 `{m['patch']}` economy & NeverSink snapshot (updated `{m['updated_at']}`).",
+              f"Rolling 6-hourly PoE2 `{m['patch']}` economy & NeverSink snapshot (updated `{m['updated_at']}`).",
+              "",
+              f"Daily currency and unique history (UTC) in `{m['archive_asset']}`.",
               "",
               "| League | Mode | Priced Items | 1 Divine (Ex) | 1 Chaos (Ex) | Asset |",
               "|---|---|---:|---:|---:|---|",

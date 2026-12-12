@@ -97,10 +97,14 @@ def test_skill_readme_mcp_and_cli_catalogs() -> None:
     assert (REPO_ROOT / "docs" / "zh" / "CN_REALM.md").is_file()
 
     assert f"{full_count} MCP tools" in skill_text
-    cli_count = sum(
-        len(cmd.list_commands(Context(cmd))) if isinstance(cmd, TyperGroup) else 1
-        for cmd in get_command(app).commands.values()
-    )
+
+    def count_commands(cmd):
+        if not isinstance(cmd, TyperGroup):
+            return 1
+        ctx = Context(cmd)
+        return sum(count_commands(cmd.get_command(ctx, name)) for name in cmd.list_commands(ctx))
+
+    cli_count = count_commands(get_command(app))
     assert f"{cli_count} CLI commands" in skill_text
     assert f"{cli_count} CLI commands" in readme_text
     assert f"{cli_count} 个 CLI 命令" in readme_zh_text
@@ -174,6 +178,10 @@ def test_skill_readme_mcp_and_cli_catalogs() -> None:
         ["craft", "sweetspot", "--help"],
         ["craft", "omens", "--help"],
         ["trade", "triage", "--help"],
+        ["trade", "stash", "track", "--help"],
+        ["trade", "stash", "history", "--help"],
+        ["trade", "stash", "diff", "--help"],
+        ["econ", "replay", "--help"],
         ["trade", "plan", "--help"],
         ["ninja", "snapshots", "--help"],
         ["ninja", "search", "--help"],
