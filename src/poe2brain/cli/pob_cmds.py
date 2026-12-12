@@ -238,8 +238,11 @@ def pob_audit_cmd(
 @pob_app.command("compare")
 def pob_compare_cmd(
     slot_a: Annotated[
-        str, typer.Option("--slot-a", help="Baseline/earlier persisted PoB2 slot name.")
-    ] = "early",
+        str | None, typer.Option("--slot-a", help="Baseline (early) or guide character (main).")
+    ] = None,
+    guide_text: Annotated[
+        Path | None, typer.Option("--guide-text", help="Check this UTF-8 guide against the build.")
+    ] = None,
     slot_b: Annotated[
         str, typer.Option("--slot-b", help="Target/current persisted PoB2 slot name.")
     ] = "main",
@@ -283,12 +286,27 @@ def pob_compare_cmd(
             dewater=dewater,
             attribute=attribute,
             target_checklist=target_checklist,
+            guide_text=guide_text.read_text(encoding="utf-8-sig") if guide_text else None,
         )
 
     def _render(data: dict[str, Any]) -> None:
         if peers:
             console.print(f"{data['peer_count']} peers, {data['skipped_peers']} skipped")
             console.print(data["frequencies"], data["changes"])
+            return
+        if guide_text is not None:
+            checklist = data["target_checklist"]
+            console.print(f"Guide checklist for {checklist['current_slot']}", markup=False)
+            for warning in checklist["hard_warnings"]:
+                console.print(warning["message"], markup=False)
+            for req in checklist["requirements"]:
+                status = "Met" if req["met"] else "Missing"
+                console.print(
+                    f"{status}  {req['kind']}  {req['name']}  ({req['confidence']:.1%})",
+                    markup=False,
+                )
+            for line in checklist["ambiguous_lines"]:
+                console.print(f"Review line {line['line']}  {line['text']}", markup=False)
             return
         respec = data["respec_estimate"]
         console.print(

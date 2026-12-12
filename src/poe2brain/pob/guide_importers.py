@@ -17,6 +17,7 @@ from poe2brain.http import BrowserVerificationRequired, Poe2HttpClient
 from poe2brain.knowledge.db import GamedataDB
 from poe2brain.knowledge.tree import try_load_passive_tree
 from poe2brain.ninja.xml_inspector import decode_pob2_code_to_xml, is_non_primary_skill
+from poe2brain.pob.guide_text import GuideTextSpec, parse_guide_text
 from poe2brain.pob.guide_xml import (
     _FALLBACK_ASCENDANCY_INTERNAL_IDS,
     _FALLBACK_ASCENDANCY_TO_CLASS,
@@ -66,6 +67,7 @@ __all__ = [
     "GuideItemSpec",
     "GuideSkillGroup",
     "GuideSourceKind",
+    "GuideTextSpec",
     "_FALLBACK_ASCENDANCY_INTERNAL_IDS",
     "_FALLBACK_ASCENDANCY_TO_CLASS",
     "_FALLBACK_CLASSES",
@@ -87,6 +89,7 @@ __all__ = [
     "is_passive_tree_share_url",
     "is_supported_guide_url",
     "match_guide_url",
+    "parse_guide_text",
     "parse_maxroll_planner_payload",
     "parse_mobalytics_html_or_json",
     "synthesize_pob2_xml",

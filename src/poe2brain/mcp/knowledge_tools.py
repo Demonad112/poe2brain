@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -41,10 +41,14 @@ def poe2_init(
 
 
 @common._mcp_tool
-def poe2_status(rate_limits: bool = False) -> dict[str, Any]:
-    """Check patch, league, SQLite, PoB2 and updates. Set rate_limits for observed GGG quotas."""
+def poe2_status(rate_limits: bool = False, plan_for: str | None = None) -> dict[str, Any]:
+    """Check readiness and GGG rate_limits, or use plan_for to list calls and missing inputs."""
 
     def _run() -> dict[str, Any]:
+        if plan_for is not None:
+            from poe2brain.mcp.planner import execute_plan
+
+            return execute_plan(plan_for)
         status = common.collect_engine_status()
         upd = status.update
         if upd and upd.should_notify and upd.latest_version and not upd.patch_outdated:
@@ -108,8 +112,10 @@ def poe2_search_knowledge(
     queries: list[str] | None = None,
     patch_feed: bool = False,
     since: str | None = None,
+    source: Literal["sqlite", "wiki"] = "sqlite",
 ) -> dict[str, Any]:
-    """Search PoE2 data (batch up to 12 queries) or GGG patch_feed by entity since YYYY-MM-DD."""
+    """Search synced data (up to 12 queries), GGG patch_feed since YYYY-MM-DD
+    or a community page with source='wiki'."""
 
     def _search(term: str, count: int) -> dict[str, Any]:
         if patch_feed:
@@ -119,6 +125,12 @@ def poe2_search_knowledge(
         return _run_single_knowledge_search(term, category=category, limit=count)
 
     def _run() -> dict[str, Any]:
+        if source == "wiki":
+            from poe2brain.knowledge.community import execute_community_wiki
+
+            if queries is not None or category:
+                raise ValueError("Wiki lookup takes a single query without a category.")
+            return execute_community_wiki(query)
         if queries is not None:
             cleaned = [str(q).strip() for q in queries if str(q).strip()]
             if not cleaned:

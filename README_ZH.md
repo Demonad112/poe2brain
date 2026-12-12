@@ -35,7 +35,7 @@
 
 直接拿通用大模型问《流放之路 2》配装、做装或市集捡漏，90% 会翻车：AI 会用流放 1 的老黄历告诉你「75% 格挡上限」「改造石洗词缀」「用工艺台」「用已删除的同质化预兆」，甚至把 PoB 战神勾选的虚高面板当成真实伤害。
 
-**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **110 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
+**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **117 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
 
 | 玩家 / AI 常见痛点 | 直接问普通 AI / 手工查表 | 用 `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -118,7 +118,7 @@ uv run poe2 ninja search --preset sleeper --limit 5
 ```mermaid
 flowchart TB
     A["玩家 & AI 助手<br/>Claude Code · Cursor · Antigravity · Codex · Cherry Studio"]
-    A -->|JSON 命令行| CLI["poe2 (110 个命令)"]
+    A -->|JSON 命令行| CLI["poe2 (117 个命令)"]
     A -->|MCP 协议| MCP["poe2brain-mcp (61 个工具)"]
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
@@ -268,7 +268,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ## 完整工具与命令速查
 
-61 个 MCP 工具与 110 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
+61 个 MCP 工具与 117 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
 
 三种优化均在已载入存档的临时副本上预览，保留原存档。`max_evals`（`--max-evals`）包含基线、候选方案和复核次数。天赋点数预算按退点和加点之和计算，始终检查属性需求。
 
@@ -288,11 +288,11 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | 模块 | 代表 MCP 工具 | 对应 CLI 命令 | 核心用途 |
 | :--- | :--- | :--- | :--- |
 | **选择区服与语言** | `poe2_init` | `poe2 init cn\|international`、`poe2 lang en\|zh-CN\|zh-TW` | 首次交互选择区服并持久化 `en`/`zh-CN`/`zh-TW` 输出语言，CLI 与 MCP 共用 |
-| **状态** | `poe2_status` | `poe2 version --json` | 检查已同步游戏补丁、数据库、无头 PoB2 就绪度与版本更新提醒（升级执行 `uv run poe2 update --cn`，完成后在客户端重开一次 MCP 开关） |
-| **知识库 (11)** | `poe2_search_knowledge`, `poe2_explain_mechanic`, `poe2_inspect_gem/base/unique/augment/ascendancy`, `poe2_meta_ladder`, `poe2_regex`, `poe2_tablet_plan`, `poe2_relic_plan` | `poe2 wiki search/mechanic/companion/gem/base/unique/augment/ascendancy/meta/regex/tablet/relic` | 中英文 1.0 真值与批量检索（`queries`/`topics`）、10 职业 / 27 升华、全服 Meta、通用 10 域搜索正则（≤250 字符）、`poe2 wiki regex --from-build --slot main --equip-slot Boots`（`from_build=True`）按 PoB2 需求及权重打包 50 字符内的商店正则，解释词缀取舍，装备部位可选、丝克玛圣物 2D 精确拼盘 |
+| **状态** | `poe2_status` | `poe2 version --json`、`poe2 plan "怎么开荒" --json` | `plan_for="怎么开荒"` 按顺序列出工具、参数及缺失输入，不执行调用。检查已同步游戏补丁、数据库、无头 PoB2 就绪度与版本更新提醒（升级执行 `uv run poe2 update --cn`，完成后在客户端重开一次 MCP 开关） |
+| **知识库 (11)** | `poe2_search_knowledge`, `poe2_explain_mechanic`, `poe2_inspect_gem/base/unique/augment/ascendancy`, `poe2_meta_ladder`, `poe2_regex`, `poe2_tablet_plan`, `poe2_relic_plan` | `poe2 wiki search/community/mechanic/companion/gem/base/unique/augment/ascendancy/meta/regex/tablet/relic` | `poe2 wiki community "Spirit"` 或 `source="wiki", query="Spirit"` 返回社区百科摘要、网址和修订时间，缓存一小时，与 GGG 数据分开引用。中英文 1.0 真值与批量检索（`queries`/`topics`）、10 职业 / 27 升华、全服 Meta、通用 10 域搜索正则（≤250 字符）、`poe2 wiki regex --from-build --slot main --equip-slot Boots`（`from_build=True`）按 PoB2 需求及权重打包 50 字符内的商店正则，解释词缀取舍，装备部位可选、丝克玛圣物 2D 精确拼盘 |
 | **请求限额** | `poe2_status(rate_limits=True)` | `poe2 econ rate-limits --json` | 按 GGG 主机和限流策略查看最近响应头中的剩余请求数及下次可用时间（UTC） |
 | **补丁记录** | `poe2_search_knowledge(patch_feed=True, since="2026-12-10")` | `poe2 wiki patches [--since YYYY-MM-DD] [关键词] --json` | 列出官方补丁和热修，或按实体名（如「急冻陷阱」）检索改动，返回日期及 GGG 原帖链接，含起始日 |
-| **无头 PoB2 (23)** | `poe2_pob_load/export/stats/audit/ablate/compare/hc_audit/eval_item/stat_weights/suggest_nodes/optimize_runes/calc_breakdown/supports/radius_jewels/what_if/verify/import_local/import_character/fix_gaps/spirit/tree/undo/redo` | `poe2 pob load/export/stats/audit/ablate/compare/hc-audit/eval-item/weights/nodes/runes/calc-breakdown/supports/radius-jewels/what-if/verify/import-local/import-character/fix-gaps/spirit/tree/undo/redo/daemon` | 原生 `1_0` 天赋树、离线 GGG/PoE2DB 天赋链接与旧 `0_5` 存档迁移、真实攻坚体检（抗性反转/无视抗性反协同、神谕必爆 50%）、`--target-checklist` 攻略对照 ROI、`--format ggg_build_pack` 剧情到终局 5 阶段开荒包、全量消融/验证与零成本配平 |
+| **无头 PoB2 (23)** | `poe2_pob_load/export/stats/audit/ablate/compare/hc_audit/eval_item/stat_weights/suggest_nodes/optimize_runes/calc_breakdown/supports/radius_jewels/what_if/verify/import_local/import_character/fix_gaps/spirit/tree/undo/redo` | `poe2 pob load/export/stats/audit/ablate/compare/hc-audit/eval-item/weights/nodes/runes/calc-breakdown/supports/radius-jewels/what-if/verify/import-local/import-character/fix-gaps/spirit/tree/undo/redo/daemon` | `poe2 pob compare --guide-text FILE`（UTF-8）或 `guide_text="使用冰霜射击"` 将中英文攻略与 `slot_a`（默认 `main`）核对，显示置信度并单列歧义行。原生 `1_0` 天赋树、离线 GGG/PoE2DB 天赋链接与旧 `0_5` 存档迁移、真实攻坚体检（抗性反转/无视抗性反协同、神谕必爆 50%）、`--target-checklist` 攻略对照 ROI、`--format ggg_build_pack` 剧情到终局 5 阶段开荒包、全量消融/验证与零成本配平 |
 | **本地存档** | `poe2_pob_import_local` | `poe2 pob import-local [路径或名称] [--slot main] [--reload source\|keep] --json` | 仅文件变更时，下次访问自动刷新并返回 `local_sync`。两边都改过时，先查看从槽位到文件的属性、技能和装备差异。用 `reload="source"` 重新载入，或用 `reload="keep"` 保留槽位修改。两种选择都不会改写原文件。 |
 | **槽位检查点** | `poe2_pob_undo` | `poe2 pob slots checkpoint save NAME\|list\|diff NAME OTHER\|restore NAME [--slot main] --json` | 用 `checkpoint="save", name="base"` 保存 XML 和 DPS、EHP、生命、抗性。用 `"list"` 查看，`"diff"` 配合 `name` 和 `other` 比较，`"restore"` 配合 `name` 恢复。恢复前自动保存 `pre_restore` 检查点，支持撤销和重做。 |
 | **天赋与装备方案** | `poe2_pob_stats` | `poe2 pob slots spec` 或 `poe2 pob slots itemset` 后接 `list\|select TARGET\|copy NAME [--from TARGET] [--slot main] --json` | 将 `spec` 或 `itemset` 设为 `"list"`、`"select"` 或 `"copy"`。用编号或完整名称指定 `target`。默认复制当前方案，副本需手动选中。导出 XML 和分享码时保留全部方案。 |

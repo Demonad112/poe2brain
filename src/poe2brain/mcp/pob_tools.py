@@ -322,13 +322,14 @@ def poe2_pob_optimize_runes(
 
 def execute_pob_compare(
     *,
-    slot_a: str = "early",
+    slot_a: str | None = None,
     slot_b: str = "main",
     dewater: bool = False,
     attribute: bool = False,
     target_checklist: bool = False,
     peers: list[str] | None = None,
     peer_filter: dict[str, Any] | None = None,
+    guide_text: str | None = None,
 ) -> dict[str, Any]:
     svc = common.get_build_service()
     if peers is not None or peer_filter is not None:
@@ -348,6 +349,19 @@ def execute_pob_compare(
                 else:
                     records.append({"pob_code": source})
         return compare_peers(svc, slot_b, records)
+    if guide_text is not None:
+        from poe2brain.pob.guide_importers import parse_guide_text
+
+        if attribute:
+            raise ValueError("Attribution requires two builds. Guide text supplies names only.")
+        guide = parse_guide_text(guide_text)
+        current = slot_a or slot_b
+        common.ensure_pob_slot_loaded(svc, slot=current, require_existing=True)
+        return {
+            "target_checklist": svc.compare_target_checklist(current, guide, dewater=dewater)
+        }
+
+    slot_a = slot_a or "early"
     common.ensure_pob_slot_loaded(svc, slot=slot_a, require_existing=True)
     common.ensure_pob_slot_loaded(svc, slot=slot_b, require_existing=True)
     if dewater and attribute and hasattr(svc, "_reuse_dewatered_stats"):
@@ -432,7 +446,7 @@ def execute_pob_hc_audit(
 
 @common._mcp_tool
 def poe2_pob_compare(
-    slot_a: str = "early",
+    slot_a: str | None = None,
     slot_b: str = "main",
     dewater: bool = False,
     attribute: bool = False,
@@ -440,10 +454,10 @@ def poe2_pob_compare(
     lang: BuildLanguage | None = None,
     peers: list[str] | None = None,
     peer_filter: dict[str, Any] | None = None,
+    guide_text: str | None = None,
 ) -> dict[str, Any]:
-    """Compare two slots or test the five most common missing changes on slot_b
-    using peers (codes/URLs) or a local Ninja peer_filter.
-    """
+    """Compare slots, check guide_text against slot_a or test common changes on
+    slot_b using peers (codes/URLs) or a local Ninja peer_filter."""
     return common._safe_tool_call(
         lambda: execute_pob_compare(
             slot_a=slot_a,
@@ -453,6 +467,7 @@ def poe2_pob_compare(
             target_checklist=target_checklist,
             peers=peers,
             peer_filter=peer_filter,
+            guide_text=guide_text,
         ),
         lang=lang,
     )

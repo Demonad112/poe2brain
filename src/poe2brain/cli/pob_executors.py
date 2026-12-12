@@ -233,13 +233,14 @@ def execute_pob_calc_breakdown(
 
 def execute_pob_compare(
     *,
-    slot_a: str = "early",
+    slot_a: str | None = None,
     slot_b: str = "main",
     dewater: bool = False,
     attribute: bool = False,
     target_checklist: bool = False,
+    guide_text: str | None = None,
 ) -> dict[str, Any]:
-    if not _use_direct_cli_pob():
+    if guide_text is not None or not _use_direct_cli_pob():
         return dict(
             _mcp().execute_pob_compare(
                 slot_a=slot_a,
@@ -247,8 +248,10 @@ def execute_pob_compare(
                 dewater=dewater,
                 attribute=attribute,
                 target_checklist=target_checklist,
+                guide_text=guide_text,
             )
         )
+    slot_a = slot_a or "early"
     svc = get_build_service()
     ensure_pob_slot_loaded(svc, slot=slot_a, require_existing=True)
     ensure_pob_slot_loaded(svc, slot=slot_b, require_existing=True)
