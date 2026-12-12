@@ -35,7 +35,7 @@
 
 直接拿通用大模型问《流放之路 2》配装、做装或市集捡漏，90% 会翻车：AI 会用流放 1 的老黄历告诉你「75% 格挡上限」「改造石洗词缀」「用工艺台」「用已删除的同质化预兆」，甚至把 PoB 战神勾选的虚高面板当成真实伤害。
 
-**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **96 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
+**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **98 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
 
 | 玩家 / AI 常见痛点 | 直接问普通 AI / 手工查表 | 用 `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -118,7 +118,7 @@ uv run poe2 ninja search --preset sleeper --limit 5
 ```mermaid
 flowchart TB
     A["玩家 & AI 助手<br/>Claude Code · Cursor · Antigravity · Codex · Cherry Studio"]
-    A -->|JSON 命令行| CLI["poe2 (96 个命令)"]
+    A -->|JSON 命令行| CLI["poe2 (98 个命令)"]
     A -->|MCP 协议| MCP["poe2brain-mcp (61 个工具)"]
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
@@ -268,7 +268,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ## 完整工具与命令速查
 
-61 个 MCP 工具与 96 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
+61 个 MCP 工具与 98 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
 
 - PoB2 固定在 `3a815eba`，支持 Guard、Flask Guard、1.0 版 Decay、Prospero's Blade 和 Abyssal Lich 天赋。本地补丁修复了 Bone Shrapnel / Frozen Spite 导致的崩溃，避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
 - 1.0.0.2 的 116 张机制卡片涵盖全部基石天赋、Warband 选项和征服者的阵营、城堡与兵种，校验结果为 0 冲突。导入天赋树链接时会保留 `Lessons in War` 的 Warband 选择。
@@ -292,6 +292,8 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | **本地存档** | `poe2_pob_import_local` | `poe2 pob import-local [路径或名称] [--slot main] [--reload source\|keep] --json` | 仅文件变更时，下次访问自动刷新并返回 `local_sync`。两边都改过时，先查看从槽位到文件的属性、技能和装备差异。用 `reload="source"` 重新载入，或用 `reload="keep"` 保留槽位修改。两种选择都不会改写原文件。 |
 | **槽位检查点** | `poe2_pob_undo` | `poe2 pob slots checkpoint save NAME\|list\|diff NAME OTHER\|restore NAME [--slot main] --json` | 用 `checkpoint="save", name="base"` 保存 XML 和 DPS、EHP、生命、抗性。用 `"list"` 查看，`"diff"` 配合 `name` 和 `other` 比较，`"restore"` 配合 `name` 恢复。恢复前自动保存 `pre_restore` 检查点，支持撤销和重做。 |
 | **天赋与装备方案** | `poe2_pob_stats` | `poe2 pob slots spec` 或 `poe2 pob slots itemset` 后接 `list\|select TARGET\|copy NAME [--from TARGET] [--slot main] --json` | 将 `spec` 或 `itemset` 设为 `"list"`、`"select"` 或 `"copy"`。用编号或完整名称指定 `target`。默认复制当前方案，副本需手动选中。导出 XML 和分享码时保留全部方案。 |
+| **首领承伤** | `poe2_pob_hc_audit(boss="Xesht")` | `poe2 pob boss-check Xesht [--slot main] --json` | `boss_check` 对比巅峰或地图首领招式与可持续单次最大承伤。单列硬核重击安全线及按点数选取的 PoB 天赋模拟。未核实的伤害、生命、生存结论和击杀时间均为 null。 |
+| **清图模拟** | `poe2_farming_strategy(map_tier=15)` | `poe2 pob map-check --tier 15 [--slot main] --json` | 离线查询对应阶级的引路石词缀范围和碑牌规则。按 PoB 敌人等级估算普通怪击杀次数及普通怪、标准首领的单次承伤。地图实际等级、魔法与稀有怪倍率、传奇怪生命均为 null。 |
 | **经济搬砖 (5)** | `poe2_currency_price`, `poe2_market_scan`, `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_scan_arbitrage` | `poe2 econ price/scan/bosses/farming/arbitrage` | 崇高本位实时物价（含 `fetched_at` / `data_age_seconds` 时效戳）、赛季初/终局异界搬砖与大师策略、门票收益比、精确金币税感知套利与复利阶梯 |
 | **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/check/triage/link/upgrades/plan` | 中英文 `Ctrl+C` 解析、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。国际服实时 `upgrades` 和 `plan` 加 `--include-unfinished`（`include_unfinished=True`），比较成品价与缺一条词缀的底价加崇高石或精髓期望花费（单价除以命中率）。失败可能占用空位，不计换底和补救费用。各部位估价单列，不计入配装方案。[自选报价文件示例](.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans) |
 | **做装求解 (6)** | `poe2_craft_odds`, `poe2_craft_plan`, `poe2_craft_omens`, `poe2_scan_craft_profit`, `poe2_craft_next`, `poe2_craft_sweetspot` | `poe2 craft odds/plan/plan-v2/omens/profit/next/sweetspot` | 精确 MDP / Hypergraph SSP v2 做装求解（支持 `--auto-target-slot`、`--flex`、`--jackpot`）、预兆覆盖表、半成品下一步与止损、最佳物等甜点、高利润榜 |

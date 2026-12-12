@@ -26,6 +26,9 @@ from poe2brain.pob.upgrades import estimate_poe2_gold_respec
 if TYPE_CHECKING:
     from poe2brain.pob.service import BuildService
 
+SLAM_MAX_HIT_TARGET = 12_000
+ZAROKH_PHYS_TARGET = 6_000
+
 _ZH_ELEM_NAMES: dict[str, str] = {
     "Fire": "火焰",
     "Cold": "冰霜",
@@ -491,7 +494,7 @@ def _evaluate_hc_rip_risks(
                 )
             )
 
-    if sust_stats.level >= 75 and sust_stats.phys_max_hit < 12000.0:
+    if sust_stats.level >= 75 and sust_stats.phys_max_hit < SLAM_MAX_HIT_TARGET:
         p_sev: Literal["critical", "high"] = (
             "critical" if sust_stats.phys_max_hit < 8000.0 else "high"
         )
@@ -515,7 +518,7 @@ def _evaluate_hc_rip_risks(
                     f"格挡={sust_stats.effective_block_chance:.0f}%）。",
                 ),
                 metric_value=round(sust_stats.phys_max_hit, 1),
-                threshold_value=12000.0,
+                threshold_value=SLAM_MAX_HIT_TARGET,
                 mitigation=_loc(
                     "Increase Life, ES, Armour or Physical Taken as Elemental. Deflection "
                     "and Block are probabilistic and cannot guarantee a larger Max Hit.",
@@ -1293,7 +1296,7 @@ def evaluate_trial_readiness(
             )
         )
 
-    if phys_max_hit < 6000.0:
+    if phys_max_hit < ZAROKH_PHYS_TARGET:
         sp_sev: Literal["critical", "high"] = "critical" if phys_max_hit < 4000.0 else "high"
         sp_risk = HcRipRisk(
             risk_id="sekhema_low_phys_max_hit",
@@ -1309,7 +1312,7 @@ def evaluate_trial_readiness(
                 "一旦吃中物理重击或机关会瞬间打空荣誉甚至直接暴毙。",
             ),
             metric_value=phys_max_hit,
-            threshold_value=6000.0,
+            threshold_value=ZAROKH_PHYS_TARGET,
             mitigation=_loc(
                 "Raise Life/ES pool, add Physical Taken as Elemental, and cap "
                 "75% Honour Resistance on Relics.",
@@ -1493,7 +1496,7 @@ def evaluate_trial_readiness(
             )
         )
 
-    if phys_max_hit < 12000.0:
+    if phys_max_hit < SLAM_MAX_HIT_TARGET:
         cp_sev: Literal["critical", "high"] = "critical" if phys_max_hit < 8000.0 else "high"
         chaos_avoid.append(
             _loc(
@@ -1523,7 +1526,7 @@ def evaluate_trial_readiness(
                     "重击安全线），第 10 轮首领与试炼大师物理重击极易造成一击必杀。",
                 ),
                 metric_value=phys_max_hit,
-                threshold_value=12000.0,
+                threshold_value=SLAM_MAX_HIT_TARGET,
                 mitigation=_loc(
                     "Raise Life, ES, Armour or Physical Taken as Elemental to reach "
                     ">= 12,000 Phys Max Hit even on an unblocked, undeflected Hit.",
@@ -1736,7 +1739,7 @@ def evaluate_trial_readiness(
     if not has_crit_mit:
         crit_sev: Literal["high", "medium", "info"] = (
             "high"
-            if phys_max_hit < 12000.0
+            if phys_max_hit < SLAM_MAX_HIT_TARGET
             else ("medium" if phys_max_hit < 20000.0 else "info")
         )
         chaos_avoid.append(

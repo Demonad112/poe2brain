@@ -289,7 +289,16 @@ def execute_farming_strategy(
     slot: str | None = None,
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
+    map_tier: int | None = None,
 ) -> dict[str, Any]:
+    if map_tier is not None:
+        from poe2brain.pob.encounters import map_check
+
+        slot = slot or "main"
+        svc = common.get_build_service()
+        common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+        return map_check(svc, common.get_knowledge_service().db, slot, map_tier)
+
     from poe2brain.trade.farming import recommend_farming_strategies
 
     norm_stage = stage.strip().lower()
@@ -339,10 +348,10 @@ def poe2_farming_strategy(
     slot: str | None = None,
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
+    map_tier: int | None = None,
 ) -> dict[str, Any]:
-    """Rank PoE2 league-start & endgame Atlas farming loops with live prices,
-    Atlas Masters, Tablet/Waystone setups, and optional PoB2 build-fit scoring.
-    """
+    """Rank Atlas farming loops with live prices and build fit, or set map_tier for an offline
+    PoB2 map check by rarity."""
     return common._safe_tool_call(
         lambda: execute_farming_strategy(
             stage=stage,
@@ -351,6 +360,7 @@ def poe2_farming_strategy(
             slot=slot,
             league=league,
             force_refresh=force_refresh,
+            map_tier=map_tier,
         )
     )
 

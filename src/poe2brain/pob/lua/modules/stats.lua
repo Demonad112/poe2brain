@@ -970,6 +970,46 @@ return function(ctx)
 		return out
 	end
 
+	methods.map_bosses = function()
+		local bosses = {}
+		for _, area in pairs(data.worldAreas) do
+			if area.isMap and area.bossVarieties then
+				for _, name in ipairs(area.bossVarieties) do
+					bosses[name] = bosses[name] or {}
+					table.insert(bosses[name], area.baseName)
+				end
+			end
+		end
+		return bosses
+	end
+
+	methods.map_monster = function(params)
+		ctx.ensureSlot(params.slot, false)
+		local env = ctx.build.calcsTab.mainEnv
+		local level = env.enemyLevel
+		-- PoB stores attack AverageHit per hand. Do not combine distinct dual-wield hits.
+		local output = env.player.output
+		local main = output.MainHand and output.MainHand.AverageHit
+		local off = output.OffHand and output.OffHand.AverageHit
+		local average = output.AverageHit
+		if main and not off then
+			average = main
+		elseif off and not main then
+			average = off
+		end
+		local hits = {}
+		for _, kind in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+			hits[kind:lower()] = env.configPlaceholder["enemy"..kind.."Damage"]
+		end
+		return {
+			level = level,
+			life = data.monsterLifeTable[level],
+			mapLifeMultiplier = data.mapLevelLifeMult[level],
+			averageHit = average,
+			hits = hits,
+		}
+	end
+
 	methods.list_classes = function()
 		local tree = ctx.build.spec.tree
 		local out = {}

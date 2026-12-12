@@ -45,6 +45,8 @@ _READ_ONLY_RPC_METHODS: frozenset[str] = frozenset(
         "export_build_code",
         "export_ggg_build",
         "list_classes",
+        "map_bosses",
+        "map_monster",
         "search_nodes",
         "list_valid_supports",
         "calc_breakdown",

@@ -360,6 +360,7 @@ def execute_pob_hc_audit(
     lang: BuildLanguage | None = None,
     death_recap: str | None = None,
     client_log: str | None = None,
+    boss: str | None = None,
 ) -> dict[str, Any]:
     from poe2brain.pob.hc_audit import audit_hc_readiness
 
@@ -381,7 +382,18 @@ def execute_pob_hc_audit(
     )
     if apply_dewater:
         common.save_pob_slot_snapshot(svc, slot)
-    return report.model_dump(mode="json")
+    out = report.model_dump(mode="json")
+    if boss is not None:
+        from poe2brain.pob.encounters import boss_check
+
+        out["boss_check"] = boss_check(
+            svc,
+            slot,
+            boss,
+            report.dewatered_audit.sustainable_pinnacle_stats,
+            report.trial_readiness,
+        )
+    return out
 
 
 @common._mcp_tool
@@ -416,8 +428,9 @@ def poe2_pob_hc_audit(
     lang: BuildLanguage | None = None,
     death_recap: str | None = None,
     client_log: str | None = None,
+    boss: str | None = None,
 ) -> dict[str, Any]:
-    """Audit Hardcore Max Hits. Paste Client.txt and Death Recap text for deaths and fixes."""
+    """Audit HC max hits, named boss readiness, Client.txt deaths and Death Recap fixes."""
     return common._safe_tool_call(
         lambda: execute_pob_hc_audit(
             source=source,
@@ -425,6 +438,7 @@ def poe2_pob_hc_audit(
             top_nodes=top_nodes,
             death_recap=death_recap,
             client_log=client_log,
+            boss=boss,
             apply_dewater=apply_dewater,
             overcap_target=overcap_target,
             lang=lang,

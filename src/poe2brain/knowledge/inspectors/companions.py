@@ -192,6 +192,7 @@ def inspect_companion(
 _PINNACLE_BOSS_SPECS: tuple[dict[str, Any], ...] = (
     {
         "boss_key": "arbiter_of_ash",
+        "hits": (("Slam", "physical", None),),
         "name": "Arbiter of Ash",
         "encounter": "The Burning Monolith",
         "mechanic": "Atlas Citadel Pinnacle",
@@ -206,6 +207,11 @@ _PINNACLE_BOSS_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "boss_key": "xesht",
+        "hits": (
+            ("Hands slam", "physical", None),
+            ("Hands slam", "chaos", None),
+            ("Hands slam", "lightning", None),
+        ),
         "name": "Xesht, We That Are One",
         "encounter": "Twisted Domain",
         "mechanic": "Breach",
@@ -255,6 +261,7 @@ _PINNACLE_BOSS_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "boss_key": "zarokh",
+        "hits": (("Slam", "physical", None),),
         "name": "Zarokh, the Temporal",
         "encounter": "Trial of the Sekhemas (Floor 4)",
         "mechanic": "Trial of the Sekhemas",
@@ -269,6 +276,7 @@ _PINNACLE_BOSS_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "boss_key": "trialmaster",
+        "hits": (("Slam", "physical", None),),
         "name": "The Trialmaster",
         "encounter": "The Trial of Chaos (Room 10 Pinnacle)",
         "mechanic": "Ultimatum / Trial of Chaos",
@@ -314,6 +322,20 @@ _PINNACLE_BOSS_SPECS: tuple[dict[str, Any], ...] = (
         ],
     },
 )
+
+
+def pinnacle_encounter(name: str) -> dict[str, Any] | None:
+    """Match exact catalog names and aliases without the drop search's substring expansion."""
+    query = name.strip().casefold().removeprefix("the ")
+    for spec in _PINNACLE_BOSS_SPECS:
+        if query in (
+            spec["boss_key"],
+            spec["name"].casefold().removeprefix("the "),
+            spec["encounter"].casefold().removeprefix("the "),
+            *spec["aliases"],
+        ):
+            return spec
+    return None
 
 
 def inspect_boss(db: GamedataDB, name: str | None = None) -> BossCatalogReport:

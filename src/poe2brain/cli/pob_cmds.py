@@ -326,6 +326,116 @@ def pob_compare_cmd(
     _run_cli(json_output, _compute, _render, lang=lang)
 
 
+@pob_app.command("boss-check")
+def pob_boss_check_cmd(
+    boss: Annotated[str, typer.Argument(help="Pinnacle or map boss name.")],
+    slot: Annotated[str, typer.Option("--slot", help="Loaded PoB2 build slot.")] = "main",
+    json_output: JsonOpt = False,
+) -> None:
+    """Compare sustainable PoB2 max hits and DPS with known boss data."""
+    from poe2brain.mcp.pob_tools import execute_pob_hc_audit
+
+    def render(data: dict[str, Any]) -> None:
+        console.print(f"{data['boss']} — {data['encounter']}", style="bold")
+        dps = data["sustainable_pinnacle_dps"]
+        dps_label = f"{dps:,.1f}" if dps else "N/A"
+        console.print(
+            f"Verdict {data['verdict'] or 'unknown'}   "
+            f"Pinnacle DPS {dps_label}   "
+            f"Life {data['boss_life'] or 'N/A'}   TTK (s) {data['time_to_kill_seconds'] or 'N/A'}"
+        )
+        table = Table("Damage", "Max hit taken", "Attack", "Base hit", "Survives")
+        for kind, limit in data["max_hits"].items():
+            attacks = [h for h in data["hits"] or [] if h["damage_type"] == kind]
+            if not attacks:
+                table.add_row(kind, str(limit or "N/A"), "—", "—", "—")
+            for hit in attacks:
+                survives = hit["survives"]
+                table.add_row(
+                    kind,
+                    str(limit or "N/A"),
+                    hit["name"],
+                    str(hit["base_hit"] or "N/A"),
+                    "unknown" if survives is None else str(survives),
+                )
+        console.print(table)
+        if data["hc_trial_verdict"]:
+            console.print(f"HC trial verdict {data['hc_trial_verdict']}")
+        checks = list(data["hits"] or [])
+        benchmark = data["hc_slam_benchmark"]
+        if benchmark:
+            checks.append(benchmark)
+            meets = benchmark["meets_target"]
+            console.print(
+                f"HC physical slam target {benchmark['target']:,}   "
+                f"Meets target {'unknown' if meets is None else meets}"
+            )
+        for check in checks:
+            if fix := check["fix"]:
+                console.print(
+                    f"{check['damage_type']} — {fix['notable']} ({fix['points']} points) "
+                    f"{fix['before']:,} → {fix['after']:,} "
+                    f"({'meets target' if fix['meets_target'] else 'partial'})"
+                )
+        console.print(*data["notes"], sep="\n")
+
+    _run_cli(
+        json_output,
+        lambda: execute_pob_hc_audit(slot=slot, boss=boss, top_nodes=0)["boss_check"],
+        render,
+    )
+
+
+@pob_app.command("map-check")
+def pob_map_check_cmd(
+    tier: Annotated[int, typer.Option("--tier", help="Waystone tier.")],
+    slot: Annotated[str, typer.Option("--slot", help="Loaded PoB2 build slot.")] = "main",
+    json_output: JsonOpt = False,
+) -> None:
+    """Estimate map hits to kill and incoming hit survival by rarity."""
+    from poe2brain.mcp.trade_tools import execute_farming_strategy
+
+    def render(data: dict[str, Any]) -> None:
+        table = Table(
+            "Rarity",
+            "PoB lvl",
+            "Life",
+            "Avg hit",
+            "Hits to kill",
+            "Incoming / max hit",
+            title=f"Waystone T{tier} — PoB2 reference",
+        )
+        for rarity, row in data["rarities"].items():
+            incoming = []
+            for kind, hit in (row["incoming"] or {}).items():
+                survives = hit["survives"]
+                label = "unknown" if survives is None else ("survives" if survives else "lethal")
+                if survives and hit["survives_max_damage_roll"] is False:
+                    label += " (lethal at max damage roll)"
+                incoming.append(
+                    f"{kind} {hit['base_hit'] or 'N/A'} / {hit['max_hit_taken'] or 'N/A'} {label}"
+                )
+            hits = str(row["hits_to_kill"] or "N/A")
+            if bounds := row.get("hits_with_life_roll"):
+                hits += f"\n{bounds[0]}–{bounds[1]} with life roll"
+            average = row.get("average_hit")
+            table.add_row(
+                rarity,
+                str(row.get("pob_enemy_level") or "N/A"),
+                str(row["life"] or "N/A"),
+                f"{average:,.1f}" if average else "N/A",
+                hits,
+                "\n".join(incoming) or "N/A",
+            )
+        console.print(table)
+        for stat, roll in data["possible_modifiers"].items():
+            if roll:
+                console.print(f"{stat.removesuffix('_pct').replace('_', ' ')} {roll[0]}–{roll[1]}%")
+        console.print(*data["notes"], sep="\n")
+
+    _run_cli(json_output, lambda: execute_farming_strategy(slot=slot, map_tier=tier), render)
+
+
 @pob_app.command("hc-audit")
 def pob_hc_audit_cmd(
     source: Annotated[
