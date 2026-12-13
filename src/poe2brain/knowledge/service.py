@@ -323,6 +323,8 @@ class KnowledgeService:
         scored: dict[tuple[str, str], tuple[float, str, str]] = {}
 
         def _record_hit(doc_type: str, doc_id: str, title: str, cat: str, pts: float) -> None:
+            if doc_type == "mechanics_fact":
+                doc_type = "mechanic_fact"
             if doc_type_filter and doc_type != doc_type_filter:
                 return
             if subcat_filter and cat.lower() != subcat_filter and doc_type != subcat_filter:
@@ -335,7 +337,9 @@ class KnowledgeService:
         if doc_type_filter not in ("runeforge_recipe", "ascendancy", "class"):
             where_parts = ["knowledge_fts MATCH ?"]
             base_params: list[Any] = []
-            if doc_type_filter:
+            if doc_type_filter == "mechanic_fact":
+                where_parts.append("doc_type IN ('mechanic_fact', 'mechanics_fact')")
+            elif doc_type_filter:
                 where_parts.append("doc_type = ?")
                 base_params.append(doc_type_filter)
             if subcat_filter:
@@ -402,8 +406,6 @@ class KnowledgeService:
                     (f'"{tri_safe}"', max(limit * 2, 16)),
                 )
                 for tr in tri_rows:
-                    if doc_type_filter and str(tr["doc_type"]) != doc_type_filter:
-                        continue
                     _record_hit(
                         str(tr["doc_type"]),
                         str(tr["doc_id"]),

@@ -96,6 +96,7 @@ return function(ctx)
 	ctx.isPatch10OverlayActive = core.isPatch10OverlayActive
 	ctx.is10SocketBoundRune = core.is10SocketBoundRune
 	ctx.useSixCharmSlots = core.useSixCharmSlots
+	ctx.useSocketBoundTattoos10 = core.useSocketBoundTattoos10
 	ctx.ensureOverlayCharmSlots = core.ensureOverlayCharmSlots
 	ctx.getOverlayNodesInRadius = getOverlayNodesInRadius
 	ctx.applyPatchOverlayMode = applyPatchOverlayMode

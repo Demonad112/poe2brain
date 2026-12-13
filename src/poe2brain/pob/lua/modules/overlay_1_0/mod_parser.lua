@@ -9,6 +9,63 @@ return function(ctx, core, parseOverlay10ModLine)
 	local isPatch10OverlayActive = core.isPatch10OverlayActive
 	local origParseMod = core.origParseMod
 
+	-- Minimal self-retiring 1.0 mod-line fallback for native 1.0 data (zero dependency on legacy_mods.lua).
+	-- Runs ONLY after origParseMod fails to parse a line cleanly, so upstream ModParser always wins first.
+	local function parseNative10GapLine(line)
+		if type(line) ~= "string" or line == "" then
+			return nil
+		end
+		local low = normKey(line)
+		if low == "charms cannot be used" then
+			return { makeMod("CharmsCannotBeUsed10", "FLAG", true, 0, 0) }
+		end
+		if low == "increases and reductions to light radius also apply to ignite magnitude" then
+			return { makeMod("LightRadiusAppliesToIgniteMagnitude10", "FLAG", true, 0, 0) }
+		end
+		if low == "chaos resistance of enemies in your presence is 0"
+			or low == "chaos resistance of enemies in your presence is 0%" then
+			return {
+				makeMod(
+					"EnemyModifier",
+					"LIST",
+					{ mod = makeMod("ChaosResist", "OVERRIDE", 0, 0, 0) },
+					0,
+					0,
+					{ type = "Condition", var = "EnemyInPresence" }
+				),
+			}
+		end
+		if low == "pain attunement"
+			or low == "deal 20% more damage for 8 seconds when you are hit by an enemy when on low life" then
+			return { makeMod("PainAttunement10", "FLAG", true, 0, 0) }
+		end
+		if low == "hits against you have 50% more critical damage bonus" then
+			return { makeMod("PainAttunement10EnemyCrit", "FLAG", true, 0, 0) }
+		end
+		if low == "unwavering stance"
+			or low == "movement speed bonus from sprinting is halved"
+			or low == "sprint bonus is halved" then
+			return { makeMod("UnwaveringStance10", "FLAG", true, 0, 0) }
+		end
+		if low == "hits taken while sprinting only cause 35% heavy stun buildup" then
+			return { makeMod("UnwaveringStance10SprintStun", "FLAG", true, 0, 0) }
+		end
+		if low == "embrace the night"
+			or low == "base maximum nightguard is 100"
+			or low == "+10 to maximum nightguard per level" then
+			return { makeMod("EmbraceTheNight10", "FLAG", true, 0, 0) }
+		end
+		if low == "if you would lose energy shield or life from taking damage, reserve that much nightguard instead if able"
+			or low == "nightguard reservation lasts for 5 seconds" then
+			return { makeMod("EmbraceTheNight10Reservation", "FLAG", true, 0, 0) }
+		end
+		if low == "indomitable will"
+			or low == "modifiers which add a percentage of maximum energy shield to your stun or ailment threshold add a percentage of maximum mana to your stun or ailment threshold instead" then
+			return { makeMod("IndomitableWill10", "FLAG", true, 0, 0) }
+		end
+		return nil
+	end
+
 	do
 		if type(modLib) == "table" and type(origParseMod) == "function" then
 			modLib.parseMod = function(line, isComb)
@@ -16,13 +73,20 @@ return function(ctx, core, parseOverlay10ModLine)
 				if line == "Other Idols socketed in this item gain the benefits of their Bonded modifiers" then
 					return { makeMod("SocketedIdolsUseBondedModifiers", "FLAG", true, 0, 0) }, nil
 				end
-				if isPatch10OverlayActive(ctx.build) then
+				if isPatch10OverlayActive(ctx.build) and parseOverlay10ModLine then
 					local customList = parseOverlay10ModLine(line)
 					if customList then
 						return copyTable(customList), nil
 					end
 				end
-				return origParseMod(line, isComb)
+				local list, extra = origParseMod(line, isComb)
+				if core.hasNative10Data and (not list or #list == 0 or extra ~= nil) then
+					local gapList = parseNative10GapLine(line)
+					if gapList then
+						return copyTable(gapList), nil
+					end
+				end
+				return list, extra
 			end
 		end
 	end
@@ -94,17 +158,19 @@ return function(ctx, core, parseOverlay10ModLine)
 		return false
 	end
 
+	local activeTreeLineParser = parseOverlay10ModLine or (core.hasNative10Data and parseNative10GapLine) or nil
+
 	local function nodeHasOverlay10Lines(node)
-		if type(node) ~= "table" or type(node.sd) ~= "table" or #node.sd == 0 then
+		if not activeTreeLineParser or type(node) ~= "table" or type(node.sd) ~= "table" or #node.sd == 0 then
 			return false
 		end
 		for i, line in ipairs(node.sd) do
-			if parseOverlay10ModLine(line) ~= nil then
+			if activeTreeLineParser(line) ~= nil then
 				return true
 			end
 			if node.sd[i + 1] then
 				local comb = tostring(line) .. " " .. tostring(node.sd[i + 1])
-				if parseOverlay10ModLine(comb) ~= nil then
+				if activeTreeLineParser(comb) ~= nil then
 					return true
 				end
 			end
@@ -130,7 +196,7 @@ return function(ctx, core, parseOverlay10ModLine)
 					if nodeLooksSinister(node) then
 						node.sinister = true
 					end
-					if parseOverlay10ModLine and nodeHasOverlay10Lines(node) then
+					if activeTreeLineParser and nodeHasOverlay10Lines(node) then
 						tracked.nodes[#tracked.nodes + 1] = node
 						tracked.nodeIds[nid] = true
 					end
@@ -143,7 +209,7 @@ return function(ctx, core, parseOverlay10ModLine)
 								if sw.sd == nil then
 									sw.sd = sw.stats
 								end
-								if parseOverlay10ModLine and nodeHasOverlay10Lines(sw) then
+								if activeTreeLineParser and nodeHasOverlay10Lines(sw) then
 									tracked.switchNodes[#tracked.switchNodes + 1] = sw
 									tracked.nodeIds[nid] = true
 								end

@@ -121,9 +121,9 @@ def test_patch_1_0_removed_and_renamed_supports_coverage() -> None:
     ):
         assert expected_removed in removed_sups, f"Missing removed support: {expected_removed}"
 
-    # All 30 official renamed supports + renamed skills/bases/augments/uniques
+    # All 31 official renamed supports + renamed skills/bases/augments/uniques
     sup_renames = get_1_0_rename_map("support_gem")
-    assert len(sup_renames) == 30
+    assert len(sup_renames) == 31
     expected_sup_renames = {
         "blind i": "Surprise Attack",
         "blind ii": "Blinding Potency",
@@ -151,6 +151,7 @@ def test_patch_1_0_removed_and_renamed_supports_coverage() -> None:
         "rapid attacks iii": "Frantic Rapid Attacks",
         "refraction iii": "Subjugation",
         "remnant potency ii": "Remnant Resonance",
+        "rupture": "Compound Fracture",
         "stun iii": "Relentless Stun",
         "swift affliction iii": "Acute Affliction",
         "thrill of the kill": "Thrill of the Kill I",
@@ -160,7 +161,7 @@ def test_patch_1_0_removed_and_renamed_supports_coverage() -> None:
 
     all_renames = get_1_0_rename_map()
     reverse_renames = get_1_0_reverse_rename_map()
-    assert len(all_renames) == len(reverse_renames) == 40
+    assert len(all_renames) == len(reverse_renames) == 41
     assert all_renames["mirage archer"] == "Projected Mirage"
     assert all_renames["galvanic shards"] == "Shockburst Shards"
     assert all_renames["shockburst rounds"] == "Galvanic Rounds"
@@ -177,10 +178,10 @@ def test_patch_1_0_removed_and_renamed_supports_coverage() -> None:
     assert reverse_renames["pledge of absolution"] == "Aerisvane's Wings"
     assert reverse_renames["runemastered lace hood"] == "Runeforged Lace Hood"
 
-    # Regression: every single one of the 40 official renames must resolve cleanly from BOTH
+    # Regression: every single one of the 41 official renames must resolve cleanly from BOTH
     # its old 0.5.5 `renamed_from` name AND its canonical 1.0.0 `name` (exact priority first!).
     renamed_entries = [d for d in deltas if d.renamed_from]
-    assert len(renamed_entries) == 40
+    assert len(renamed_entries) == 41
     for entry in renamed_entries:
         assert entry.renamed_from is not None
         by_old = lookup_1_0_delta(entry.renamed_from, entity_type=entry.entity_type)
@@ -221,8 +222,8 @@ def test_patch_1_0_keystones_ascendancies_uniques_augments_and_bases_grounded() 
     assert "35% Heavy Stun" in " ".join(us.details)
 
     dwd = lookup_1_0_delta("Dance with Death", "keystone")
-    assert dwd is not None and dwd.change_type == "reworked"
-    assert "Parry" in dwd.summary
+    assert dwd is not None and dwd.change_type == "removed"
+    assert "Withering Disintegration" in dwd.summary
 
     for new_ks in (
         "Emergency Aid",

@@ -445,9 +445,10 @@
       ],
       "change_type": "buffed",
       "renamed_from": null,
-      "summary": "Earthbreaker now grants 35% Surpassing chance for self-used Slam Skills to cause an additional Aftershock (was 25%).",
+      "summary": "Earthbreaker grants 35% Surpassing Slam Aftershock chance (was 25%); 1.0.0 Hotfix 4 fixed Hulking Form so its 50% Small Passive bonus no longer applies to Campaign Quest Bonuses.",
       "details": [
-        "The Earthbreaker Ascendancy Passive Skill now grants 35% Surpassing chance for Slam Skills you use yourself to cause an additional Aftershock (previously 25%)."
+        "The Earthbreaker Ascendancy Passive Skill now grants 35% Surpassing chance for Slam Skills you use yourself to cause an additional Aftershock (previously 25%).",
+        "1.0.0 Hotfix 4 (https://pathofexile2.com/community/post/2895): Fixed a bug where Hulking Form's 50% increased Effect of Small Passive Skills applied to permanent Campaign Quest Bonuses."
       ],
       "pob2_0_5_status": "stale_in_0_5",
       "source_section": "Ascendancy Changes > Titan"
@@ -1791,6 +1792,20 @@
       "source_section": "Item Changes"
     },
     {
+      "id": "base_item:stout_crossbow",
+      "entity_type": "base_item",
+      "name": "Stout Crossbow",
+      "aliases": [],
+      "change_type": "removed",
+      "renamed_from": null,
+      "summary": "Removed from drop pool in 1.0.0 (11 Dec 2026 patch-notes addendum; existing items unaffected).",
+      "details": [
+        "Stout Crossbows can no longer be obtained (existing items are unaffected)."
+      ],
+      "pob2_0_5_status": "stale_in_0_5",
+      "source_section": "Item Changes"
+    },
+    {
       "id": "base_item:targes",
       "entity_type": "base_item",
       "name": "Targes",
@@ -1943,17 +1958,15 @@
       "aliases": [
         "与亡共舞"
       ],
-      "change_type": "reworked",
+      "change_type": "removed",
       "renamed_from": null,
-      "summary": "Reworked & moved to Duelist area: Parry Hits Heavily Stun unless Danced with Death (2s/Monster Power); Parry hits after 0.5s Heavily Stun you; using Parry causes 20% Heavy Stun buildup.",
+      "summary": "Removed in 1.0.0 (11 Dec 2026 final patch-notes update cancelled the earlier Duelist Parry draft; existing items granting Dance with Death now grant Withering Disintegration instead).",
       "details": [
-        "Moved to the Duelist area of the passive tree.",
-        "Hits with Parry Heavily Stun Enemies unless you have Danced with Death.",
-        "Gain Danced with Death when you Heavily Stun with Parry for 2 seconds per Monster Power.",
-        "Hits taken while using Parry Heavily Stun you, unless you started using Parry in the past 0.5 seconds.",
-        "Using Parry causes 20% Heavy Stun buildup on you."
+        "11 Dec 2026 Patch Notes Update: Dance with Death has been removed from the Passive Skill Tree.",
+        "Existing items which granted Dance with Death now grant Withering Disintegration instead.",
+        "Cancelled earlier 1.0 preview draft that had moved Dance with Death to the Duelist Parry area."
       ],
-      "pob2_0_5_status": "stale_in_0_5",
+      "pob2_0_5_status": "modeled_by_overlay",
       "source_section": "Passive Skill Tree Changes"
     },
     {
@@ -2803,7 +2816,8 @@
         "No longer has 100% increased magnitude of Jagged Ground it creates.",
         "The delay before Earthquake's Jagged Ground erupts is now a detonation time rather than a skill effect duration.",
         "Earthquake is no longer restricted from creating Jagged Ground on top of an existing patch.",
-        "Now has an Attack Speed of 100% of Base (previously 75%), and now has 0.2 seconds Added Attack Time."
+        "Now has an Attack Speed of 100% of Base (previously 75%), and now has 0.2 seconds Added Attack Time.",
+        "1.0.0 Hotfix 3 (https://pathofexile2.com/community/post/2591): Fixed a bug where Earthquake Aftershocks dealt no damage if you moved too far away."
       ],
       "pob2_0_5_status": "stale_in_0_5",
       "source_section": "Skill Changes > Mace Skill Changes"
@@ -4463,10 +4477,11 @@
       ],
       "change_type": "buffed",
       "renamed_from": null,
-      "summary": "Swarms attack 40% faster, no longer have a duration, and simply summon up to (3-5) Swarms at gem levels 4-20.",
+      "summary": "Swarms attack 40% faster, no longer have a duration, summon 3-5 Swarms at gem levels 4-20, and break 3-127 Armour per hit (11 Dec update; Hotfix 3 fixed disabling when moving away).",
       "details": [
         "Ravenous Swarm: Swarms now attack 40% faster, and no longer have a duration.",
-        "Ravenous Swarm: Now simply summons up to (3-5) Swarms at gem levels 4–20."
+        "Ravenous Swarm: Now simply summons up to (3-5) Swarms at gem levels 4-20, and breaks 3-127 Armour on hit.",
+        "1.0.0 Hotfix 3 (https://pathofexile2.com/community/post/2591): Fixed a bug where Ravenous Swarm disabled when moving away from spawned swarms."
       ],
       "pob2_0_5_status": "stale_in_0_5",
       "source_section": "Skill Changes > Occult Skill Changes"
@@ -4755,12 +4770,13 @@
       ],
       "change_type": "added",
       "renamed_from": null,
-      "summary": "New 1.0.0 active gem (Attack, Tier 1, Lv 20 preview, 81 Mana, 94% Attack Damage, 7.0s CD): Cloak yourself in shadow, dash in the target direction and enter Stealth, Triggering a Shade to appear at your previous location. Targets near the Shade take minor damage and ar...",
+      "summary": "New 1.0.0 Dagger Stealth/Shade travel Attack (Lv 20: 81 Mana, 94% Attack Damage, 7.0s CD); 1.0.0 Hotfix 4 temporarily prevents Shroud from killing with Hits or inflicting Damaging Ailments.",
       "details": [
         "Tags: attack, aoe, melee, trigger, duration, travel, dagger",
         "Requires: Level 90, 86 Dex, 86 Int",
         "Cloak yourself in shadow, dash in the target direction and enter Stealth, Triggering a Shade to appear at your previous location. Targets near the Shade take minor damage and are Blinded, and Unique monsters are Blinded in a much larger radius. This Skill can be used while using other Skills to interrupt them.",
-        "Requires: Dagger"
+        "Requires: Dagger",
+        "1.0.0 Hotfix 4 (https://pathofexile2.com/community/post/2895): Shroud temporarily cannot kill enemies with Hits and cannot inflict Damaging Ailments."
       ],
       "pob2_0_5_status": "missing_in_0_5",
       "source_section": "New Class: The Shadow"
@@ -6106,9 +6122,9 @@
       ],
       "change_type": "buffed",
       "renamed_from": null,
-      "summary": "Now deals 75-365% Attack Damage at levels 1-20, copying its parent Gem level (previously 30% of default Attack Damage), and now has an Explosion radius of 1.6 metres (previously 1.4).",
+      "summary": "Now deals 40-145% Attack Damage at levels 1-20 (11 Dec 2026 final adjustment; previously 30% of default Attack Damage), copying its parent Gem level, with an Explosion radius of 1.6 metres (previously 1.4).",
       "details": [
-        "Now deals 75-365% Attack Damage at levels 1-20, copying its parent Gem level (previously 30% of default Attack Damage), and now has an Explosion radius of 1.6 metres (previously 1.4)."
+        "Now deals 40-145% Attack Damage at levels 1-20, copying its parent Gem level (11 Dec 2026 update; previously 30% of default Attack Damage), and now has an Explosion radius of 1.6 metres (previously 1.4)."
       ],
       "pob2_0_5_status": "stale_in_0_5",
       "source_section": "Support Gem Changes"
@@ -6923,6 +6939,23 @@
         "Can no longer be obtained."
       ],
       "pob2_0_5_status": "modeled_by_overlay",
+      "source_section": "Support Gem Changes"
+    },
+    {
+      "id": "support_gem:compound_fracture",
+      "entity_type": "support_gem",
+      "name": "Compound Fracture",
+      "aliases": [
+        "Rupture",
+        "Rupture Support"
+      ],
+      "change_type": "renamed",
+      "renamed_from": "Rupture",
+      "summary": "Renamed from Rupture in 1.0.0 (11 Dec 2026 patch-notes addendum) to disambiguate from the Ruptured Bleeding keyword.",
+      "details": [
+        "Rupture Support has been renamed to Compound Fracture."
+      ],
+      "pob2_0_5_status": "stale_in_0_5",
       "source_section": "Support Gem Changes"
     },
     {
@@ -11914,10 +11947,11 @@
       ],
       "change_type": "buffed",
       "renamed_from": null,
-      "summary": "Buffed: 200-300% increased Flammability Magnitude (was 30-50%) and 75-100% increased Ignite Magnitude (was 10-20%).",
+      "summary": "Buffed: 200-300% increased Flammability Magnitude (was 30-50%) and 75-100% increased Ignite Magnitude (was 10-20%); 1.0.0 Hotfix 4 prevents its Spectral Fire from Igniting.",
       "details": [
         "Now has 200-300% increased Flammability Magnitude (previously 30-50%).",
-        "Now has 75-100% increased Ignite Magnitude (previously 10-20%)."
+        "Now has 75-100% increased Ignite Magnitude (previously 10-20%).",
+        "1.0.0 Hotfix 4 (https://pathofexile2.com/community/post/2895): Spectral Fire granted by Fairgraves' Curse can no longer Ignite."
       ],
       "pob2_0_5_status": "stale_in_0_5",
       "source_section": "Updates for 10/12/26 (NZT) > Unique Items"
@@ -12302,9 +12336,9 @@
       ],
       "change_type": "reworked",
       "renamed_from": null,
-      "summary": "Now grants Every 4 seconds, Recover 4 Life for every 0.5 Life Recovery per second from Regeneration (previously 1 life for every 0.2). This change affects existing versions of this Unique.",
+      "summary": "Grants free Persistent Aura Warmth; 1.0.0 Hotfix 5 temporarily reverted burst recovery to Every 4 seconds, Recover 1 Life per 0.2 Life Regen/s (after launch erroneously shipped 4 per 0.2 instead of 4 per 0.5).",
       "details": [
-        "Now grants Every 4 seconds, Recover 4 Life for every 0.5 Life Recovery per second from Regeneration (previously 1 life for every 0.2). This change affects existing versions of this Unique.",
+        "1.0.0 Hotfix 5 (https://pathofexile2.com/community/post/2941): Temporarily reverted Igniferis to Every 4 seconds, Recover 1 Life for every 0.2 Life Recovery per second from Regeneration (launch erroneously shipped 4 Life per 0.2 instead of the intended 4 Life per 0.5).",
         "Now grants the Warmth Skill which is a free Persistent Aura that grants Life Regeneration, Life Recoup, Mana Recoup and Recoup Speed to you and nearby allies."
       ],
       "pob2_0_5_status": "stale_in_0_5",
@@ -12723,6 +12757,23 @@
         "Now has Lose 50% of Current Runic Ward when effect ends to gain 200% of that amount as Guard for 10 seconds."
       ],
       "pob2_0_5_status": "stale_in_0_5",
+      "source_section": "Unique Items"
+    },
+    {
+      "id": "unique:original_sin",
+      "entity_type": "unique",
+      "name": "Original Sin",
+      "aliases": [
+        "原罪"
+      ],
+      "change_type": "reworked",
+      "renamed_from": null,
+      "summary": "Now grants Chaos Resistance of Enemies in your Presence is 0 (11 Dec 2026 patch-notes addendum; existing items unaffected).",
+      "details": [
+        "Now has Chaos Resistance of Enemies in your Presence is 0 (existing items are unaffected).",
+        "100% of Elemental Damage converted to Chaos Damage."
+      ],
+      "pob2_0_5_status": "modeled_by_overlay",
       "source_section": "Unique Items"
     },
     {
@@ -13429,6 +13480,22 @@
       "summary": "Now has a chance to be Corrupted into a Rare item.",
       "details": [
         "The Strugglescream Unique Amulet now has a chance to be Corrupted into a Rare."
+      ],
+      "pob2_0_5_status": "stale_in_0_5",
+      "source_section": "Unique Items"
+    },
+    {
+      "id": "unique:sunsplinter",
+      "entity_type": "unique",
+      "name": "Sunsplinter",
+      "aliases": [
+        "裂日"
+      ],
+      "change_type": "nerfed",
+      "renamed_from": null,
+      "summary": "Now grants +2/+1/+1 to random Elemental Skill levels (previously +3/+2/+1; 11 Dec 2026 patch-notes addendum, divinable).",
+      "details": [
+        "Now grants +2 to Level of all Cold/Fire/Lightning Skills and +1 to the other two Elemental Skill types (previously +3/+2/+1). Existing items can be updated with a Divine Orb."
       ],
       "pob2_0_5_status": "stale_in_0_5",
       "source_section": "Unique Items"

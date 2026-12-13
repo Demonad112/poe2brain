@@ -11,6 +11,9 @@ return function(ctx, catalog, core)
 	local recordPendingUnmodeled = core.recordPendingUnmodeled
 	local hasNative10Data = core.hasNative10Data
 	local isPatch10OverlayActive = core.isPatch10OverlayActive
+	local useQualityCap50 = core.useQualityCap50
+	local useUniqueFixes10 = core.useUniqueFixes10
+	local useFocusArmourScale10 = core.useFocusArmourScale10
 	local resolveProxyBase10 = core.resolveProxyBase10
 	local upstreamHandlesArcaneArcheryWand = core.upstreamHandlesArcaneArcheryWand
 
@@ -513,10 +516,12 @@ return function(ctx, catalog, core)
 		if type(origBuildForSlot) == "function" then
 			function common.classes.Item:BuildModListForSlotNum(baseList, slotNum)
 				local overlayOn = isPatch10OverlayActive(ctx.build)
+				local clampQualOn = overlayOn or useQualityCap50()
+				local uniqueFixesOn = overlayOn or useUniqueFixes10()
 				local origQuality = self.quality
 				local origCraftedQuality = self.craftedQuality
 				local didClampQuality = false
-				if overlayOn then
+				if clampQualOn then
 					-- 1. 50% Item Quality Cap (applies to on-item quality; external skill quality bonuses are unaffected)
 					if self.quality ~= nil then
 						local baseQ = self._p10BaseQuality
@@ -550,7 +555,15 @@ return function(ctx, catalog, core)
 					else
 						self._p10QualityClamped = nil
 					end
+				else
+					self._p10QualityClamped = nil
+					if self._p10BaseQuality ~= nil then
+						self.quality = self._p10BaseQuality
+						self.craftedQuality = nil
+					end
+				end
 
+				if overlayOn then
 					-- 2. Rune of Liberation (renamed from Rune of Acrobatics): +1 Charm Slot when socketed in Weapon
 					local isWeaponLike = self.base and (
 						self.base.weapon
@@ -574,15 +587,11 @@ return function(ctx, catalog, core)
 							baseList:NewMod("CharmLimit", "BASE", 1, "Rune of Liberation (1.0)")
 						end
 					end
+				end
 
+				if uniqueFixesOn then
 					-- 3. Deterministic 1.0 Reworked Meta Unique overrides
 					patchUniqueBaseList10(self, baseList)
-				else
-					self._p10QualityClamped = nil
-					if self._p10BaseQuality ~= nil then
-						self.quality = self._p10BaseQuality
-						self.craftedQuality = nil
-					end
 				end
 
 				local ok, res = pcall(origBuildForSlot, self, baseList, slotNum)
@@ -620,7 +629,7 @@ return function(ctx, catalog, core)
 			end
 
 			local savedModLines = nil
-			if overlayOn and (self.rarity == "UNIQUE" or self.rarity == "RELIC") then
+			if (overlayOn or useUniqueFixes10()) and (self.rarity == "UNIQUE" or self.rarity == "RELIC") then
 				local titleLow = normKey(self.title or self.name or "")
 				if titleLow == "runeseeker's call" or titleLow:find("^runeseeker's call,") then
 					savedModLines = {}
@@ -789,11 +798,11 @@ return function(ctx, catalog, core)
 					end
 					res = r
 				end
-				if overlayOn and type(res) == "table" and self.base then
-					if ctx._p10InitEnvArcaneArchery and not upstreamHandlesArcaneArcheryWand and self.base.type == "Wand" then
+				if type(res) == "table" and self.base then
+					if overlayOn and ctx._p10InitEnvArcaneArchery and not upstreamHandlesArcaneArcheryWand and self.base.type == "Wand" then
 						return cloneAndScaleModList10(res, 0.5, "_p10ArcaneArcheryScaled")
 					end
-					if ctx._p10InitEnvFocusCustomFactor and self.base.type == "Focus" then
+					if (overlayOn or useFocusArmourScale10()) and ctx._p10InitEnvFocusCustomFactor and self.base.type == "Focus" then
 						return cloneAndScaleModList10(res, ctx._p10InitEnvFocusCustomFactor, "_p10FocusScaled")
 					end
 				end

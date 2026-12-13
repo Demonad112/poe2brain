@@ -1003,7 +1003,11 @@ def optimize_spirit_reservations(
                     label_nm = str(it.get("name") or it.get("title") or needle.title())
                     shrine_sceptre_labels.append(f"{label_nm} ({desc})")
                     already_has_line = f"{deduct_val}% reduced spirit" in it_raw_low
-                    if overlay_mode == "off" and not already_has_line:
+                    if (
+                        overlay_mode == "off"
+                        and not bool(summary.get("hasNative10Data"))
+                        and not already_has_line
+                    ):
                         local_sceptre_deduction += deduct_val
                     break
 

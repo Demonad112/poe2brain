@@ -350,6 +350,96 @@ return function(ctx, catalog)
 		return legacyUmbralWell and (hasNative10Data or isPatch10OverlayActive())
 	end
 
+	-- Boot-time capability probes for 1.0 calculation rules not yet updated in PoB2 3a815eba.
+	-- Each auto-retires as soon as upstream PoB2 lands the corresponding rule, and stays off
+	-- when legacy_bridge explicitly runs set_patch_overlay("off").
+	local legacyExposure20 = false
+	do
+		local f = io.open("Modules/ConfigOptions.lua", "r")
+		if f then
+			local txt = f:read("*a") or ""
+			f:close()
+			if txt:find('"FireExposure", "BASE", 20', 1, true) then
+				legacyExposure20 = true
+			end
+		end
+	end
+
+	local legacySorceryWardCap = true
+	do
+		local sw = data and data.skills and data.skills["SorceryWardPlayer"]
+		local sm = sw and sw.statSets and sw.statSets[1] and sw.statSets[1].statMap
+		local list = sm and sm["aegis_unique_shield_max_value_from_%_armour_evasion"]
+		if type(list) == "table" and type(list[1]) == "table" then
+			for _, tag in ipairs(list[1]) do
+				if type(tag) == "table" and tag.type == "PercentStat" and type(tag.limit) == "number" and tag.limit <= 5000 then
+					legacySorceryWardCap = false
+					break
+				end
+			end
+		end
+	end
+
+	local calcDefenceScalesFocus = false
+	do
+		local f = io.open("Modules/CalcDefence.lua", "r")
+		if f then
+			local txt = f:read("*a") or ""
+			f:close()
+			if txt:find("EffectOfBonusesFromFocus", 1, true) then
+				calcDefenceScalesFocus = true
+			end
+		end
+	end
+
+	local itemHasQualityCap50 = false
+	do
+		local f = io.open("Classes/Item.lua", "r")
+		if f then
+			local txt = f:read("*a") or ""
+			f:close()
+			if txt:find("m_min(self.quality, 50)", 1, true) or txt:find("math.min(self.quality, 50)", 1, true) then
+				itemHasQualityCap50 = true
+			end
+		end
+	end
+
+	local legacyUniquesData = false
+	do
+		local f = io.open("Data/Uniques/sceptre.lua", "r")
+		if f then
+			local txt = f:read("*a") or ""
+			f:close()
+			if txt:find("Palm of the Dreamer", 1, true) and not txt:find("100%% reduced Spirit") then
+				legacyUniquesData = true
+			end
+		end
+	end
+
+	local function useExposure30()
+		return legacyExposure20 and (hasNative10Data or isPatch10OverlayActive())
+	end
+
+	local function useSorceryWardCap10()
+		return legacySorceryWardCap and (hasNative10Data or isPatch10OverlayActive())
+	end
+
+	local function useFocusArmourScale10()
+		return (not calcDefenceScalesFocus) and (hasNative10Data or isPatch10OverlayActive())
+	end
+
+	local function useQualityCap50()
+		return (not itemHasQualityCap50) and (hasNative10Data or isPatch10OverlayActive())
+	end
+
+	local function useSocketBoundTattoos10()
+		return hasNative10Data or isPatch10OverlayActive()
+	end
+
+	local function useUniqueFixes10()
+		return legacyUniquesData and (hasNative10Data or isPatch10OverlayActive())
+	end
+
 	-- Ensure Charm 4..6 slots exist on an ItemsTab instance (preserving orderedSlots order).
 	local function ensureOverlayCharmSlots(itemsTab)
 		if not itemsTab or type(itemsTab.slots) ~= "table" then
@@ -439,19 +529,39 @@ return function(ctx, catalog)
 	-- Probe the original parser before installing the 1.0 parsing hook.
 	local origParseMod = (type(modLib) == "table" and type(modLib.parseMod) == "function") and modLib.parseMod or nil
 
-	-- Forward-guards: detect if upstream PoB2 already merged PR #2703 (Arcane Archery) or #2701 (Withering Disintegration)
-	-- so overlay never double-halves Wand bonuses or double-applies Withered Chaos Hit damage taken.
-	local upstreamHandlesArcaneArcheryWand = false
-	local upstreamHandlesWitheringDisintegration = false
-	if not hasNative10Data and origParseMod then
-		local lAA, exAA = origParseMod("50% less bonuses gained from Equipped Wand")
-		if type(lAA) == "table" and #lAA > 0 and not exAA then
-			upstreamHandlesArcaneArcheryWand = true
+	-- Forward-guards: detect which 1.0 keystones upstream PoB2 ModParser already parses cleanly
+	-- so our hooks never double-apply once upstream merges individual keystone handlers.
+	local function origParsesCleanly(line)
+		if not origParseMod then
+			return false
 		end
-		local lWD, exWD = origParseMod("Withered you inflict also increases Chaos Hit Damage Taken")
-		if type(lWD) == "table" and #lWD > 0 and not exWD then
-			upstreamHandlesWitheringDisintegration = true
+		local list, extra = origParseMod(line)
+		return type(list) == "table" and #list > 0 and not extra
+	end
+
+	local upstreamHandlesArcaneArcheryWand = origParsesCleanly("50% less bonuses gained from Equipped Wand")
+	local upstreamHandlesWitheringDisintegration = origParsesCleanly("Withered you inflict also increases Chaos Hit Damage Taken")
+	local upstreamHandlesPainAttunement = origParsesCleanly("Deal 20% more Damage for 8 seconds when you are Hit by an Enemy when on Low Life")
+	local upstreamHandlesUnwaveringStance = origParsesCleanly("Movement Speed bonus from Sprinting is halved")
+	local upstreamHandlesEmbraceTheNight = origParsesCleanly("+10 to Maximum Nightguard per Level")
+	local upstreamHandlesIndomitableWill = origParsesCleanly(
+		"Modifiers which add a percentage of maximum Energy Shield to your Stun or Ailment Threshold add a percentage of maximum Mana to your Stun or Ailment Threshold instead"
+	)
+
+	local function useKeystoneFixes10(build)
+		local anyMissing = not (
+			upstreamHandlesPainAttunement
+			and upstreamHandlesUnwaveringStance
+			and upstreamHandlesEmbraceTheNight
+			and upstreamHandlesIndomitableWill
+		)
+		if not anyMissing then
+			return false
 		end
+		if isPatch10OverlayActive() then
+			return true
+		end
+		return hasNative10Data and getTreeVersion(build) ~= "0_5"
 	end
 
 	return {
@@ -474,9 +584,20 @@ return function(ctx, catalog)
 		threeCharmCap = threeCharmCap,
 		useSixCharmSlots = useSixCharmSlots,
 		useUmbralWell10 = useUmbralWell10,
+		useExposure30 = useExposure30,
+		useSorceryWardCap10 = useSorceryWardCap10,
+		useFocusArmourScale10 = useFocusArmourScale10,
+		useQualityCap50 = useQualityCap50,
+		useSocketBoundTattoos10 = useSocketBoundTattoos10,
+		useUniqueFixes10 = useUniqueFixes10,
+		useKeystoneFixes10 = useKeystoneFixes10,
 		ensureOverlayCharmSlots = ensureOverlayCharmSlots,
 		origParseMod = origParseMod,
 		upstreamHandlesArcaneArcheryWand = upstreamHandlesArcaneArcheryWand,
 		upstreamHandlesWitheringDisintegration = upstreamHandlesWitheringDisintegration,
+		upstreamHandlesPainAttunement = upstreamHandlesPainAttunement,
+		upstreamHandlesUnwaveringStance = upstreamHandlesUnwaveringStance,
+		upstreamHandlesEmbraceTheNight = upstreamHandlesEmbraceTheNight,
+		upstreamHandlesIndomitableWill = upstreamHandlesIndomitableWill,
 	}
 end

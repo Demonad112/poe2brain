@@ -689,6 +689,96 @@ def _prune_stale_gamedata_dbs(out_path: Path) -> list[Path]:
     return removed
 
 
+def _is_direct_datc64_db(db_path: Path) -> bool:
+    if not db_path.is_file():
+        return False
+    try:
+        with sqlite3.connect(db_path) as conn:
+            row = conn.execute(
+                "SELECT value FROM meta WHERE key = 'source_pipeline'"
+            ).fetchone()
+            return bool(row and row[0] == "direct-datc64")
+    except sqlite3.Error:
+        return False
+
+
+def refresh_direct_datc64_bundled_tables(
+    bundled_dir: Path,
+    out_sqlite: Path,
+) -> dict[str, str]:
+    """Refresh bundled `mechanics_facts` and `patch_1_0_deltas` on a `direct-datc64` SQLite DB."""
+    mechanics_facts = json.loads((bundled_dir / "mechanics_facts.json").read_text(encoding="utf-8"))
+    mf_rows, mf_fts = build_mechanics_fact_rows(mechanics_facts)
+    delta_rows, delta_fts_rows, delta_cjk_by_id = build_patch_1_0_delta_rows(
+        bundled_dir / "patch_1_0_deltas.json"
+    )
+    overlay_fts = [*mf_fts, *delta_fts_rows]
+
+    tmp_sqlite = out_sqlite.with_name(f".{out_sqlite.name}.{os.getpid()}.tmp")
+    if tmp_sqlite.exists():
+        tmp_sqlite.unlink()
+    import shutil
+
+    shutil.copy2(out_sqlite, tmp_sqlite)
+    conn = sqlite3.connect(tmp_sqlite)
+    try:
+        cur = conn.cursor()
+        zh_by_en_lower: dict[str, set[str]] = {}
+        for en_nm, zh_nm in cur.execute("SELECT en_name, zh_name FROM entity_names"):
+            if en_nm and zh_nm:
+                zh_by_en_lower.setdefault(str(en_nm).lower(), set()).add(str(zh_nm))
+
+        cur.execute("DELETE FROM mechanics_facts")
+        cur.executemany(
+            "INSERT INTO mechanics_facts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            mf_rows,
+        )
+        cur.execute("DELETE FROM patch_1_0_deltas")
+        if delta_rows:
+            cur.executemany(
+                "INSERT INTO patch_1_0_deltas VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                delta_rows,
+            )
+
+        cur.execute(
+            "DELETE FROM knowledge_fts WHERE doc_type IN "
+            "('mechanic_fact', 'mechanics_fact', 'patch_delta')"
+        )
+        cur.executemany("INSERT INTO knowledge_fts VALUES (?, ?, ?, ?, ?)", overlay_fts)
+
+        cur.execute(
+            "DELETE FROM knowledge_cjk_fts WHERE doc_type IN "
+            "('mechanic_fact', 'mechanics_fact', 'patch_delta')"
+        )
+        cjk_fts_rows: list[tuple[str, str, str, str, str]] = []
+        for dt, did, title, cat, _body in overlay_fts:
+            zh_terms = set(zh_by_en_lower.get(title.lower(), ()))
+            if dt == "patch_delta" and did in delta_cjk_by_id:
+                zh_terms.update(delta_cjk_by_id[did])
+            cjk_fts_rows.append((dt, did, title, " ".join(sorted(zh_terms)), cat))
+        cur.executemany("INSERT INTO knowledge_cjk_fts VALUES (?, ?, ?, ?, ?)", cjk_fts_rows)
+
+        fts_total = int(cur.execute("SELECT COUNT(*) FROM knowledge_fts").fetchone()[0])
+        for meta_key, meta_val in (
+            ("mechanics_facts_count", str(len(mf_rows))),
+            ("patch_1_0_deltas_count", str(len(delta_rows))),
+            ("fts_docs_count", str(fts_total)),
+        ):
+            cur.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (meta_key, meta_val))
+
+        counts = dict(cur.execute("SELECT key, value FROM meta").fetchall())
+        conn.commit()
+        cur.execute("VACUUM")
+        conn.close()
+        os.replace(tmp_sqlite, out_sqlite)
+        return counts
+    except BaseException:
+        conn.close()
+        if tmp_sqlite.exists():
+            tmp_sqlite.unlink()
+        raise
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build PoE2 SQLite + FTS5 gamedata database")
     parser.add_argument("--bundled-dir", type=Path, default=BUNDLED_DATA_DIR)
@@ -706,20 +796,23 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=get_target_gamedata_db_path())
     args = parser.parse_args()
 
-    repoe_dir, ee2_data_dir = ensure_upstream_cache(args.cache_dir)
-    if args.tree_json is None:
-        pob_ver_tuple, _pob_ver_str, _pob_path = discover_pob2_tree_data(args.pob_data_dir)
-        if pob_ver_tuple is None or pob_ver_tuple < (1, 0):
-            ensure_ggg_skilltree_cache(args.cache_dir)
-    counts = build_database(
-        repoe_dir,
-        ee2_data_dir,
-        args.pob_data_dir,
-        args.bundled_dir,
-        args.out,
-        tree_json=args.tree_json,
-        cache_dir=args.cache_dir,
-    )
+    if _is_direct_datc64_db(args.out):
+        counts = refresh_direct_datc64_bundled_tables(args.bundled_dir, args.out)
+    else:
+        repoe_dir, ee2_data_dir = ensure_upstream_cache(args.cache_dir)
+        if args.tree_json is None:
+            pob_ver_tuple, _pob_ver_str, _pob_path = discover_pob2_tree_data(args.pob_data_dir)
+            if pob_ver_tuple is None or pob_ver_tuple < (1, 0):
+                ensure_ggg_skilltree_cache(args.cache_dir)
+        counts = build_database(
+            repoe_dir,
+            ee2_data_dir,
+            args.pob_data_dir,
+            args.bundled_dir,
+            args.out,
+            tree_json=args.tree_json,
+            cache_dir=args.cache_dir,
+        )
     pruned = _prune_stale_gamedata_dbs(args.out)
     if pruned:
         print(f"Pruned stale gamedata DBs: {', '.join(p.name for p in pruned)}", file=sys.stderr)

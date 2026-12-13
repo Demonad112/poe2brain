@@ -14,9 +14,20 @@ return function(ctx, catalog, core, items)
 	local threeCharmCap = core.threeCharmCap
 	local useSixCharmSlots = core.useSixCharmSlots
 	local useUmbralWell10 = core.useUmbralWell10
+	local useExposure30 = core.useExposure30
+	local useSorceryWardCap10 = core.useSorceryWardCap10
+	local useFocusArmourScale10 = core.useFocusArmourScale10
+	local useQualityCap50 = core.useQualityCap50
+	local useSocketBoundTattoos10 = core.useSocketBoundTattoos10
+	local useUniqueFixes10 = core.useUniqueFixes10
+	local useKeystoneFixes10 = core.useKeystoneFixes10
 	local ensureOverlayCharmSlots = core.ensureOverlayCharmSlots
 	local upstreamHandlesArcaneArcheryWand = core.upstreamHandlesArcaneArcheryWand
 	local upstreamHandlesWitheringDisintegration = core.upstreamHandlesWitheringDisintegration
+	local upstreamHandlesPainAttunement = core.upstreamHandlesPainAttunement
+	local upstreamHandlesUnwaveringStance = core.upstreamHandlesUnwaveringStance
+	local upstreamHandlesEmbraceTheNight = core.upstreamHandlesEmbraceTheNight
+	local upstreamHandlesIndomitableWill = core.upstreamHandlesIndomitableWill
 	local scaleModByFactor10 = items.scaleModByFactor10
 
 	-- Scoped data.misc & inevitableCritDamageBonusPerReroll swap with nesting depth guard (zero leak on error or OFF mode).
@@ -396,7 +407,7 @@ return function(ctx, catalog, core, items)
 		--    Strip obsolete 0.5.5 Full-Life -30% CritMult & Low-Life +30% CritMult.
 		--    Apply 1.0: "Deal 20% more Damage for 8 seconds when you are Hit by an Enemy when on Low Life"
 		--    and "Hits against you have 50% more Critical Damage Bonus".
-		if hasKeystone10(env, "pain attunement", "PainAttunement10", {
+		if not upstreamHandlesPainAttunement and hasKeystone10(env, "pain attunement", "PainAttunement10", {
 			"deal 20% more damage for 8 seconds when you are hit by an enemy when on low life",
 		}) then
 			removeAllModsMatching(playerDB, function(m)
@@ -437,8 +448,9 @@ return function(ctx, catalog, core, items)
 		-- 2. Reworked Unwavering Stance (post/683):
 		--    Keep Cannot be Light Stunned (StunImmune); strip obsolete 0.5.5 CannotDodgeRoll / CannotSprint;
 		--    apply "Sprint bonus is halved" (-25% MovementSpeed INC while Sprinting).
-		if hasKeystone10(env, "unwavering stance", "UnwaveringStance10", {
+		if not upstreamHandlesUnwaveringStance and hasKeystone10(env, "unwavering stance", "UnwaveringStance10", {
 			"sprint bonus is halved",
+			"movement speed bonus from sprinting is halved",
 		}) then
 			removeAllModsMatching(playerDB, function(m)
 				if not m then return false end
@@ -455,7 +467,7 @@ return function(ctx, catalog, core, items)
 
 		-- 3. Reworked Dance with Death (post/683):
 		--    Strip obsolete 0.5.5 "25% more Skill Speed if your Off Hand is empty" (Tree:14226).
-		if hasKeystone10(env, "dance with death", "DanceWithDeath10", {}) then
+		if isPatch10OverlayActive(env.build) and hasKeystone10(env, "dance with death", "DanceWithDeath10", {}) then
 			removeAllModsMatching(playerDB, function(m)
 				return m and m.source == "Tree:14226"
 			end)
@@ -464,7 +476,10 @@ return function(ctx, catalog, core, items)
 
 		-- 4. New Keystone: Embrace the Night (post/683):
 		--    You have no Spirit; Base Maximum Nightguard is 100 + 10 per level.
-		if hasKeystone10(env, "embrace the night", "EmbraceTheNight10", {}) then
+		if not upstreamHandlesEmbraceTheNight and hasKeystone10(env, "embrace the night", "EmbraceTheNight10", {
+			"base maximum nightguard is 100",
+			"+10 to maximum nightguard per level",
+		}) then
 			playerDB:NewMod("Spirit", "OVERRIDE", 0, "Embrace the Night (1.0)")
 			local charLvl = (env.build and tonumber(env.build.characterLevel)) or 1
 			output.NightguardMax = 100 + 10 * charLvl
@@ -474,7 +489,7 @@ return function(ctx, catalog, core, items)
 		-- 5. New Keystone: Arcane Archery (verbatim GGG 1.0 tree id 55208):
 		--    50% less bonuses gained from Equipped Wand (including socketed Augments & +Levels).
 		--    Forward-guarded against double-halving once upstream PR #2703 merges.
-		if hasKeystone10(env, "arcane archery", "ArcaneArchery10", {
+		if isPatch10OverlayActive(env.build) and hasKeystone10(env, "arcane archery", "ArcaneArchery10", {
 			"50% less bonuses gained from equipped wand",
 			"50% reduced bonuses gained from equipped wand",
 			"you can equip a wand while wielding a bow",
@@ -515,7 +530,7 @@ return function(ctx, catalog, core, items)
 		-- 6. New Keystone: Indomitable Will (post/683 & GGG 1.0 tree id 16498):
 		--    Modifiers which add a percentage of maximum Energy Shield to your Stun or Ailment Threshold
 		--    add a percentage of maximum Mana to your Stun or Ailment Threshold instead.
-		if hasKeystone10(env, "indomitable will", "IndomitableWill10", {
+		if not upstreamHandlesIndomitableWill and hasKeystone10(env, "indomitable will", "IndomitableWill10", {
 			"energy shield to your stun or ailment threshold",
 		}) then
 			-- (a) Rewrite PercentStat EnergyShield -> Mana on StunThreshold / AilmentThreshold / FreezeThreshold mods
@@ -576,9 +591,15 @@ return function(ctx, catalog, core, items)
 		}) then
 			output.TrarthanIngenuityActive = true
 		end
+	end
 
-		-- 8. Radiant Grief 1.0: Increases and Reductions to Light Radius also apply to Ignite Magnitude
-		if playerDB:Flag(nil, "LightRadiusAppliesToIgniteMagnitude10") then
+	local function applyRadiantGrief10(env)
+		if env._p10RadiantGriefApplied then
+			return
+		end
+		env._p10RadiantGriefApplied = true
+		local playerDB = env.player and env.player.modDB
+		if playerDB and playerDB:Flag(nil, "LightRadiusAppliesToIgniteMagnitude10") then
 			local lightInc = playerDB:Sum("INC", nil, "LightRadius")
 			if lightInc ~= 0 then
 				playerDB:NewMod("AilmentMagnitude", "INC", lightInc, "Radiant Grief (1.0)", 0, KeywordFlag.Ignite)
@@ -1417,9 +1438,12 @@ return function(ctx, catalog, core, items)
 				local prevFocusCustom = ctx._p10InitEnvFocusCustomFactor
 				if active then
 					ctx._p10InitEnvArcaneArchery = (not upstreamHandlesArcaneArcheryWand) and buildHasArcaneArchery10(build) or false
-					ctx._p10InitEnvFocusCustomFactor = getBuildCustomFocusFactor10(build)
 				else
 					ctx._p10InitEnvArcaneArchery = false
+				end
+				if active or useFocusArmourScale10() then
+					ctx._p10InitEnvFocusCustomFactor = getBuildCustomFocusFactor10(build)
+				else
 					ctx._p10InitEnvFocusCustomFactor = nil
 				end
 				local ok, env, cachedPlayerDB, cachedEnemyDB, cachedMinionDB = pcall(origInitEnv, build, mode, override, specEnv)
@@ -1433,6 +1457,7 @@ return function(ctx, catalog, core, items)
 					-- re-apply 1.0 overlays on freshly wiped modDB/enemyDB tables.
 					env._p10CharmsApplied = nil
 					env._p10KeystonesApplied = nil
+					env._p10RadiantGriefApplied = nil
 					env._p10WitheredApplied = nil
 					env._p10ExposureApplied = nil
 					env._p10CritWeaknessPrepared = nil
@@ -1445,13 +1470,15 @@ return function(ctx, catalog, core, items)
 					env._p10AllocNodeNamesLow = nil
 					env._p10CustomLow = nil
 				end
-				if env and active then
+				if env then
 					local accelItems = specEnv and specEnv.accelerate and specEnv.accelerate.requirementsItems
-					shrinkRadiusJewels10(env)
-					if not accelItems or env._p10HasSocketBoundTattoo ~= false then
+					if active then
+						shrinkRadiusJewels10(env)
+					end
+					if (active or useSocketBoundTattoos10()) and (not accelItems or env._p10HasSocketBoundTattoo ~= false) then
 						stripSocketBoundTattoos10(env, build)
 					end
-					if not accelItems then
+					if (active or useQualityCap50()) and not accelItems then
 						collectQualityCapWarnings10(env, build)
 					end
 				end
@@ -1477,23 +1504,39 @@ return function(ctx, catalog, core, items)
 		if type(origDefence) == "function" then
 			function calcsMod.defence(env, actor)
 				local savedFocusArmour = nil
-				if actor == env.player and threeCharmCap and useSixCharmSlots() then
-					applyCharms10(env)
-				end
-				if actor == env.player and useUmbralWell10() then
-					applyUmbralWell10(env, calcsMod)
-				end
-				if actor == env.player and isPatch10OverlayActive(env and env.build) then
-					applyKeystones10(env)
-					applySorceryWardCap10(env)
-					applyBeidat10(env)
-					applyPuritySupportReservation10(env)
-					applyUmbralWell10(env, calcsMod)
-					applyUnboundAvatar10(env)
-					applyWithered10(env)
-					applyExposure10(env)
-					prepareCritWeakness10(env)
-					savedFocusArmour = pushFocusArmourDataScale10(env, actor)
+				if actor == env.player then
+					if threeCharmCap and useSixCharmSlots() then
+						applyCharms10(env)
+					end
+					if useUmbralWell10() then
+						applyUmbralWell10(env, calcsMod)
+					end
+					if useKeystoneFixes10(env and env.build) then
+						applyKeystones10(env)
+					end
+					if useUniqueFixes10() or isPatch10OverlayActive(env and env.build) then
+						applyRadiantGrief10(env)
+					end
+					if useSorceryWardCap10() then
+						applySorceryWardCap10(env)
+					end
+					if useExposure30() then
+						applyExposure10(env)
+					end
+					if isPatch10OverlayActive(env and env.build) then
+						applyKeystones10(env)
+						applySorceryWardCap10(env)
+						applyBeidat10(env)
+						applyPuritySupportReservation10(env)
+						applyUmbralWell10(env, calcsMod)
+						applyUnboundAvatar10(env)
+						applyWithered10(env)
+						applyExposure10(env)
+						prepareCritWeakness10(env)
+					end
+					if isPatch10OverlayActive(env and env.build) or useFocusArmourScale10() then
+						savedFocusArmour = pushFocusArmourDataScale10(env, actor)
+					end
 				end
 				local ok, res = pcall(origDefence, env, actor)
 				popFocusArmourDataScale10(savedFocusArmour)
@@ -1515,14 +1558,26 @@ return function(ctx, catalog, core, items)
 				end
 				local active = isPatch10OverlayActive(env and env.build)
 				if not active then
-					if actor == env.player and useUmbralWell10() then
-						applyUmbralWell10(env, calcsMod)
+					if actor == env.player then
+						if useKeystoneFixes10(env and env.build) then
+							applyKeystones10(env)
+						end
+						if useUniqueFixes10() then
+							applyRadiantGrief10(env)
+						end
+						if useUmbralWell10() then
+							applyUmbralWell10(env, calcsMod)
+						end
+						if useExposure30() then
+							applyExposure10(env)
+						end
 					end
 					return origOffence(env, actor, activeSkill)
 				end
 				local pushed = pushAilmentConstants(true)
 				-- Idempotent guards in case direct calcs.offence fast-path was invoked without calcs.defence
 				applyKeystones10(env)
+				applyRadiantGrief10(env)
 				applyUmbralWell10(env, calcsMod)
 				applyUnboundAvatar10(env)
 				applyWithered10(env)

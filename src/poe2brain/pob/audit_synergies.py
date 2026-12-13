@@ -149,6 +149,62 @@ _UNMODELED_SKILL_RULES: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
         "PoB2 only models static single-skill hit stats for unarmed/Stonefist setups and "
         "underweights multi-skill combo/Bell/Wave interactions.",
     ),
+    (
+        "unmodeled_master_at_arms_weapon_mastery",
+        (
+            "lessons in war",
+            "manifold master",
+            "forge of the molten one",
+            "tempest of the snowy peaks",
+            "conduit of the stormy seas",
+            "blades of the blackguard",
+            "blackguard training",
+        ),
+        "high",
+        "PoB2 3a815eba parses only 6/35 Master at Arms nodes and does not simulate Weapon "
+        "Mastery cross-weapon bonuses, Blackguard Mirage Strikes, or elemental weapon-swap procs.",
+    ),
+    (
+        "unmodeled_infiltrator_heist_trap_notables",
+        (
+            "leave no trace",
+            "target: maligaro's workshop",
+            "target: the lord's labyrinth",
+            "grand heist",
+            "clandestine craft",
+        ),
+        "high",
+        "PoB2 3a815eba does not model Infiltrator Heist target notables (Neurotoxin poison-to-"
+        "impale conversion, Izaro's Trap Coat, or Leave No Trace stealth/trap scaling).",
+    ),
+    (
+        "unmodeled_assassin_necrotic_poison",
+        ("lethal venom",),
+        "high",
+        "PoB2 3a815eba does not convert Poison Damage to Necrotic Damage or bypass Enemy Chaos "
+        "Resistance under Assassin's Lethal Venom.",
+    ),
+    (
+        "unmodeled_shroud_hotfix4_nonlethal",
+        ("=shroud",),
+        "high",
+        "In PoE2 1.0.0 Hotfix 4 (https://pathofexile2.com/community/post/2895), Shroud "
+        "temporarily cannot kill enemies with Hits and cannot inflict Damaging Ailments.",
+    ),
+    (
+        "unmodeled_knight_squire_banners",
+        ("esteemed mentor", "summon squire", "bannerlord", "lead from the front"),
+        "medium",
+        "PoB2 3a815eba does not simulate Knight's Squire companion equipment/attacks or "
+        "Banner Valour aura stacking.",
+    ),
+    (
+        "unmodeled_order_of_the_keepers_ring_mirror",
+        ("order of the keepers", "shared teachings"),
+        "medium",
+        "PoB2 3a815eba does not dynamically mirror Ring 1/2 modifiers across ring-sharing "
+        "Ascendancy/Bloodline notables.",
+    ),
 )
 
 
@@ -351,7 +407,10 @@ def _detect_unmodeled_poe2_mechanics(
     for code, needles, severity, reason in _UNMODELED_SKILL_RULES:
         for label in observed:
             low = label.lower()
-            if any(nd in low for nd in needles):
+            if any(
+                (low == nd[1:]) if nd.startswith("=") else (nd in low)
+                for nd in needles
+            ):
                 if code not in seen_codes:
                     seen_codes.add(code)
                     out.append(

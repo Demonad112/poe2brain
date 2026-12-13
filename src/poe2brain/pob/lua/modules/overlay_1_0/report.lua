@@ -75,6 +75,7 @@ return function(ctx, core, items)
 					local out = val(params)
 					if type(out) == "table" and ctx.build then
 						local unmodeled, renamed, clamped = collectOverlay10Report(ctx.build)
+						out.hasNative10Data = core.hasNative10Data == true
 						out.unmodeled10Elements = unmodeled
 						out.renamedGems10 = renamed
 						out.qualityClampedItems = clamped
