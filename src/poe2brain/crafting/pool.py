@@ -1145,6 +1145,257 @@ class ActionTransitionKernel:
                 + ")",
             )
 
+        if spec.kind == OperatorKind.FORGEMARK:
+            if state.has_fractured:
+                return PoolEvalResult(
+                    lever,
+                    omen_entries,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                    (),
+                    "Cannot Forgemark an item that already has a Fractured modifier",
+                )
+            rem = self._engine._removable_indices(state)
+            if not rem:
+                return PoolEvalResult(
+                    lever,
+                    omen_entries,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                    (),
+                    "Requires a Rare item with at least 1 modifier to replace",
+                )
+            safe_choices = [i for i in rem if state.mods[i].mod_id not in protected]
+            collat = 0.0 if safe_choices else 1.0
+            choices = safe_choices or rem
+            best_p = -1.0
+            best_res: tuple[int, int, tuple[ModEntry, ...]] = (0, 0, ())
+            for idx in choices:
+                sub = state.clone()
+                sub.mods.pop(idx)
+                elig = self._engine.eligible_pool(
+                    sub,
+                    source_pool="normal",
+                    target_rarity=ItemRarity.RARE,
+                    min_mod_level=floor,
+                )
+                tot_w = sum(w for _, w in elig)
+                hit_w = sum(w for m, w in elig if m.mod_id in target_mod_ids)
+                hits = tuple(m for m, _ in elig if m.mod_id in target_mod_ids)
+                p_idx = _single_draw_hit_prob(elig, target_mod_ids, side_split=side_split)
+                if p_idx > best_p:
+                    best_p = p_idx
+                    best_res = (tot_w, hit_w, hits)
+            eff_p = 0.0 if collat >= 1.0 else max(0.0, best_p)
+            return PoolEvalResult(
+                lever=lever,
+                omens=omen_entries,
+                hit_probability=eff_p,
+                collateral_remove_probability=collat,
+                eligible_pool_weight=best_res[0],
+                target_weight=best_res[1],
+                matching_tiers=best_res[2],
+                notes=(
+                    f"Replaces chosen modifier with Fractured roll at Forgemaster's Bench "
+                    f"(floor={floor}; blocks further Forgemarks)"
+                ),
+            )
+
+        if spec.kind == OperatorKind.UPGRADING_FORGEMARK:
+            if state.has_fractured:
+                return PoolEvalResult(
+                    lever,
+                    omen_entries,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                    (),
+                    "Cannot apply an Upgrading Forgemark to an item that already has a "
+                    "Fractured modifier",
+                )
+            rem = self._engine._removable_indices(state)
+            if not rem:
+                return PoolEvalResult(
+                    lever,
+                    omen_entries,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                    (),
+                    "Requires a Rare item with at least 1 modifier to upgrade",
+                )
+            normal_tiers = self._engine.get_mod_tiers(state.base.poe2db_slug, "normal")
+            by_family: dict[tuple[str, AffixSide], list[ModEntry]] = {}
+            for e in normal_tiers:
+                by_family.setdefault((e.family_id, e.affix_side), []).append(e)
+            upgraded_hits: list[ModEntry] = []
+            upgradable_count = 0
+            for idx in rem:
+                mod = state.mods[idx]
+                ladder = by_family.get((mod.family_id, mod.affix_side), ())
+                cur_entry = next((e for e in ladder if e.mod_id == mod.mod_id), None)
+                if cur_entry is None:
+                    continue
+                nxt_entry = next(
+                    (
+                        e
+                        for e in ladder
+                        if e.internal_rank_asc == cur_entry.internal_rank_asc + 1
+                        and e.required_level <= state.ilvl
+                    ),
+                    None,
+                )
+                if nxt_entry is not None:
+                    upgradable_count += 1
+                    if nxt_entry.mod_id in target_mod_ids:
+                        upgraded_hits.append(nxt_entry)
+            is_hit = 1.0 if upgraded_hits else 0.0
+            return PoolEvalResult(
+                lever=lever,
+                omens=omen_entries,
+                hit_probability=is_hit,
+                collateral_remove_probability=0.0,
+                eligible_pool_weight=max(1, upgradable_count) if upgradable_count else 0,
+                target_weight=len(upgraded_hits),
+                matching_tiers=tuple(upgraded_hits),
+                notes=(
+                    "Upgrades chosen modifier tier by +1 at Forgemaster's Bench "
+                    "(Acts 1-2, ilvl<=35, lands Fractured)"
+                ),
+            )
+
+        if spec.kind == OperatorKind.BLOODMARK:
+            if state.has_fractured:
+                return PoolEvalResult(
+                    lever,
+                    omen_entries,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                    (),
+                    "Cannot Bloodmark an item that already has a Fractured modifier",
+                )
+            rem = self._engine._removable_indices(state, side_constraint=AffixSide.SUFFIX)
+            if not rem:
+                return PoolEvalResult(
+                    lever,
+                    omen_entries,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                    (),
+                    "Requires a Rare item with at least 1 removable Suffix modifier",
+                )
+            safe_choices = [i for i in rem if state.mods[i].mod_id not in protected]
+            collat = 0.0 if safe_choices else 1.0
+            return PoolEvalResult(
+                lever=lever,
+                omens=omen_entries,
+                hit_probability=0.0,
+                collateral_remove_probability=collat,
+                eligible_pool_weight=0,
+                target_weight=0,
+                matching_tiers=(),
+                notes=(
+                    f"Replaces chosen Suffix with 1 exclusive Bloodforged Fractured Suffix at "
+                    f"Forgemaster's Bench (floor={floor}, max 1 Bloodmark/item; "
+                    "Bloodforged pool unmodeled)"
+                ),
+            )
+
+        if spec.kind == OperatorKind.RESIST_FLUX:
+            dst = spec.rule.flux_to_type
+            srcs = spec.rule.flux_from_types
+            if not dst or not srcs:
+                return PoolEvalResult(
+                    lever, omen_entries, 0.0, 0.0, 0, 0, (), "Unsupported flux rule"
+                )
+
+            def _single_resist_type(stat_text: str) -> str | None:
+                low = stat_text.lower()
+                if "all elemental" in low:
+                    return None
+                matched = [
+                    r for r in ("fire", "cold", "lightning", "chaos") if f"to {r} resistance" in low
+                ]
+                return matched[0] if len(matched) == 1 else None
+
+            if any(_single_resist_type(m.stat_text) == dst for m in state.mods):
+                return PoolEvalResult(
+                    lever,
+                    omen_entries,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                    (),
+                    f"Item already has a {dst.capitalize()} Resistance modifier "
+                    "(Flux cannot create duplicate resistance modifiers)",
+                )
+            rem_src = [
+                idx
+                for idx in self._engine._removable_indices(state)
+                if _single_resist_type(state.mods[idx].stat_text) in srcs
+            ]
+            if not rem_src:
+                return PoolEvalResult(
+                    lever,
+                    omen_entries,
+                    0.0,
+                    0.0,
+                    0,
+                    0,
+                    (),
+                    f"Requires a removable {'/'.join(s.capitalize() for s in srcs)} "
+                    "Resistance modifier",
+                )
+            dst_pool = [
+                e
+                for e in self._engine.get_mod_tiers(state.base.poe2db_slug, "normal")
+                if e.affix_side == AffixSide.SUFFIX
+                and _single_resist_type(e.stat_text) == dst
+                and e.required_level <= state.ilvl
+            ]
+            dst_by_tier = {e.display_tier: e for e in dst_pool}
+            hit_cnt = 0
+            prot_cnt = 0
+            matched_dst: dict[str, ModEntry] = {}
+            for idx in rem_src:
+                src_mod = state.mods[idx]
+                if src_mod.mod_id in protected:
+                    prot_cnt += 1
+                    continue
+                equiv = dst_by_tier.get(src_mod.display_tier)
+                if equiv is None and dst_pool:
+                    equiv = min(
+                        dst_pool, key=lambda e: abs(e.display_tier - src_mod.display_tier)
+                    )
+                if equiv is not None and equiv.mod_id in target_mod_ids:
+                    hit_cnt += 1
+                    matched_dst[equiv.mod_id] = equiv
+            n_src = len(rem_src)
+            return PoolEvalResult(
+                lever=lever,
+                omens=omen_entries,
+                hit_probability=hit_cnt / n_src,
+                collateral_remove_probability=prot_cnt / n_src,
+                eligible_pool_weight=n_src,
+                target_weight=hit_cnt,
+                matching_tiers=tuple(matched_dst.values()),
+                notes=(
+                    f"Transforms 1 random {'/'.join(s.capitalize() for s in srcs)} Resistance "
+                    f"modifier into an equivalent-tier {dst.capitalize()} Resistance modifier"
+                ),
+            )
+
         return PoolEvalResult(lever, omen_entries, 0.0, 0.0, 0, 0, (), "Unsupported action state")
 
     def sample_transition(

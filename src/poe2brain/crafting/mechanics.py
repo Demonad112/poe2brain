@@ -36,6 +36,7 @@ class OperatorKind(StrEnum):
     FORGEMARK = "forgemark"
     UPGRADING_FORGEMARK = "upgrading_forgemark"
     BLOODMARK = "bloodmark"
+    RESIST_FLUX = "resist_flux"
     DESECRATION_BONE = "desecration_bone"
 
 
@@ -86,6 +87,8 @@ class CurrencyRule:
     min_mod_level: int | None = None
     max_ilvl: int | None = None
     max_per_item: int | None = None
+    flux_from_types: tuple[str, ...] = ()
+    flux_to_type: str | None = None
 
     @property
     def rerolls_all(self) -> bool:
@@ -206,6 +209,11 @@ _FRACTURE_RE = re.compile(
 )
 _DESECRATE_RE = re.compile(
     r"^desecrates an? (?P<rar>[a-z]+) (?P<what>.+?)(?P<extra> with a chance for .+)?$"
+)
+_FLUX_RE = re.compile(
+    r"^transforms a random (?P<src>(?:fire|cold|lightning|chaos)"
+    r"(?:(?:, | or )(?:fire|cold|lightning|chaos))+) resistance modifier on an item "
+    r"to an equivalent (?P<dst>fire|cold|lightning|chaos) resistance modifier$"
 )
 _OMEN_RE = re.compile(
     r"(?:your next (?P<target>.+?) will (?P<clause>.+)"
@@ -378,6 +386,21 @@ def parse_currency_text(
             item_classes=tuple(
                 w.strip().title() for w in re.split(r",| or ", m["what"]) if w.strip()
             ),
+        )
+
+    if m := _FLUX_RE.match(text):
+        src_types = tuple(
+            w.strip() for w in re.split(r", | or ", m["src"]) if w.strip()
+        )
+        return CurrencyRule(
+            OperatorKind.RESIST_FLUX,
+            (ItemRarity.MAGIC, ItemRarity.RARE),
+            None,
+            adds=1,
+            removes=1,
+            unmodeled_outcomes=True,
+            flux_from_types=src_types,
+            flux_to_type=m["dst"],
         )
 
     return None

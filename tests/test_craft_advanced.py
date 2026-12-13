@@ -668,6 +668,6 @@ def test_recipe_slam_restarts_and_augmentation_costs_are_realizable(engine, monk
                      lever="Orb of Transmutation", secondary_lever="Orb of Augmentation",
                      target_mod="FireResist8")]
     bases, spend, total, *_ = scanner._simulate_recipe(recipe, **args)
-    assert bases == 39
-    assert (spend - bases) / 2 == 14
-    assert total == 457
+    assert bases == 41
+    assert (spend - bases) / 2 == 13
+    assert total == 477

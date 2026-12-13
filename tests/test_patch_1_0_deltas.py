@@ -619,3 +619,36 @@ def test_dec_8_post_683_unique_renames_additions_and_exact_wording(
     assert insp_pledge.patch_1_0_delta is not None
     assert insp_pledge.patch_1_0_delta.renamed_from == "Aerisvane's Wings"
 
+
+def test_patch_1_0_crafting_deltas_forgemarks_fluxes_traps_and_hotfix7() -> None:
+    fm = lookup_1_0_delta("Forgemarks", "augment")
+    assert fm is not None and fm.change_type == "added"
+    assert lookup_1_0_delta("Sovereign Iron", "augment") == fm
+    assert lookup_1_0_delta("Raw Bloodstone", "augment") == fm
+    assert "Forgemaster's Bench" in fm.summary
+
+    bm = lookup_1_0_delta("Bloodmarks", "augment")
+    assert bm is not None and bm.change_type == "added"
+    assert lookup_1_0_delta("Bloodvial of Komaki", "augment") == bm
+    assert "65" in bm.summary
+
+    flux = lookup_1_0_delta("Resistance Fluxes", "augment")
+    assert flux is not None and lookup_1_0_delta("Void Flux", "augment") == flux
+    assert "duplicate" in flux.summary.lower()
+
+    sanct = lookup_1_0_delta("Omen of Sanctification", "augment")
+    assert sanct is not None and "78%" in sanct.summary and "122%" in sanct.summary
+
+    chaotic = lookup_1_0_delta("Ritual Chaotic Omens", "augment")
+    assert chaotic is not None and chaotic.change_type == "removed"
+    assert lookup_1_0_delta("Omen of Chaotic Rarity", "augment") == chaotic
+
+    traps = lookup_1_0_delta("Traps", "base_item")
+    assert traps is not None and traps.change_type == "added"
+    assert "2H Perfect Essences" in traps.summary
+
+    assassin = lookup_1_0_delta("The Assassin", "ascendancy")
+    assert assassin is not None and "Hotfix 7" in assassin.summary
+    assert any("Prospero's Coins" in d for d in assassin.details)
+
+

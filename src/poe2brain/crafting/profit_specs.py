@@ -1118,6 +1118,236 @@ def default_curated_recipes() -> list[CraftRecipeSpec]:
             ),
         ),
         CraftRecipeSpec(
+            recipe_id="trap_masterwork_limit_battle_1_0",
+            name=(
+                "Masterwork Trap (ilvl 82): +2 Trap Limit + +3 Attack Skills + "
+                "(25-33)% Extra Lightning (2H)"
+            ),
+            budget_tier="mid",
+            archetype="1.0 Trap Limit Opener + 2H Perfect Essences (No Alloys/Abyss)",
+            base_type="Masterwork Trap",
+            ilvl=82,
+            live_trade_priority=9,
+            base_market=MarketQuerySpec(
+                category="weapon",
+                base_type="Masterwork Trap",
+                rarity="normal",
+                min_ilvl=82,
+                fallback_price_ex=25.0,
+            ),
+            exit_market=MarketQuerySpec(
+                category="weapon",
+                base_type="Masterwork Trap",
+                stat_filters=[
+                    ("Level of all Attack Skills", 3, None),
+                    ("Damage as Extra Lightning Damage", 25, None),
+                ],
+                fallback_price_ex=4800.0,
+                fallback_liquidity_count=18,
+            ),
+            stages=[
+                CraftStageSpec(
+                    kind="magic_opener",
+                    description=(
+                        "Roll +2 to Trap Limit Suffix (req_lvl=70) via Perfect Transmute/Aug"
+                    ),
+                    lever="Perfect Orb of Transmutation",
+                    secondary_lever="Perfect Orb of Augmentation",
+                    target_mod="TrapGlobalLimit2",
+                ),
+                CraftStageSpec(
+                    kind="regal_step",
+                    description="Upgrade Magic -> Rare adding 1 disposable Prefix",
+                    lever="Regal Orb",
+                    omens=["Omen of Sinistral Coronation"],
+                ),
+                CraftStageSpec(
+                    kind="pad_mods",
+                    description="Ensure 2 disposable Prefixes (protecting +2 Trap Limit Suffix)",
+                    pad_side=AffixSide.PREFIX,
+                    pad_count=2,
+                ),
+                CraftStageSpec(
+                    kind="crystallisation_swap",
+                    description="Remove Prefix #1 & force 2H +3 All Attack Skills Suffix",
+                    lever="Perfect Essence of Battle",
+                    omens=["Omen of Sinistral Crystallisation"],
+                ),
+                CraftStageSpec(
+                    kind="crystallisation_swap",
+                    description="Remove Prefix #2 & force 2H Gain (25-33)% Extra Lightning Prefix",
+                    lever="Perfect Essence of Electricity",
+                    omens=["Omen of Sinistral Crystallisation"],
+                ),
+            ],
+            notes=(
+                "Masterwork Trap grants +1 Trap Limit implicit; stacking +2 Trap Limit Suffix "
+                "reaches +3 total limit (+8 Traps). Traps receive full 2H Perfect Essence values "
+                "(+3 Attack Skills, 25-33% Extra Ele/Phys) but cannot use Verisium Alloys or "
+                "Essence of the Abyss. Finish any dead mod with Sovereign Iron Forgemark "
+                "(unfractured)."
+            ),
+            patch_1_0_warning=(
+                "PoE2 1.0.0 Trap weapon rules: 2H Perfect Essences, Weapon Forgemarks, and "
+                "Bloodvial of Komaki apply; Verisium Alloys and Essence of the Abyss do not "
+                "(https://pathofexile2.com/community/post/683)."
+            ),
+        ),
+        CraftRecipeSpec(
+            recipe_id="quiver_visceral_bow_proj_chain_1_0",
+            name=(
+                "Visceral Quiver (ilvl 81): +1 Projectile Skills + (36-40)% Bow Dmg + "
+                "Chain + Proj Speed->Bow Dmg"
+            ),
+            budget_tier="mid",
+            archetype="1.0 Basic Opener + Hysteria + Mystic Alloy Chain + Ulaman Desecration",
+            base_type="Visceral Quiver",
+            ilvl=81,
+            live_trade_priority=10,
+            base_market=MarketQuerySpec(
+                category="armour.quiver",
+                base_type="Visceral Quiver",
+                rarity="normal",
+                min_ilvl=81,
+                fallback_price_ex=15.0,
+            ),
+            exit_market=MarketQuerySpec(
+                category="armour.quiver",
+                base_type="Visceral Quiver",
+                stat_filters=[
+                    ("Level of all Projectile Skills", 1, None),
+                    ("Damage with Bow Skills", 35, None),
+                ],
+                fallback_price_ex=5200.0,
+                fallback_liquidity_count=20,
+            ),
+            stages=[
+                CraftStageSpec(
+                    kind="magic_opener",
+                    description="Roll +1 Projectile Skills Suffix (req_lvl=5 — use basic floor=1!)",
+                    lever="Orb of Transmutation",
+                    secondary_lever="Orb of Augmentation",
+                    target_mod="GlobalProjectileSkillGemLevel1",
+                ),
+                CraftStageSpec(
+                    kind="regal_step",
+                    description="Upgrade Magic -> Rare adding 1 disposable Prefix",
+                    lever="Regal Orb",
+                    omens=["Omen of Sinistral Coronation"],
+                ),
+                CraftStageSpec(
+                    kind="pad_mods",
+                    description="Ensure 2 disposable Prefixes (protecting +1 Projectile Suffix)",
+                    pad_side=AffixSide.PREFIX,
+                    pad_count=2,
+                ),
+                CraftStageSpec(
+                    kind="crystallisation_swap",
+                    description="Remove Prefix #1 & force (25-35)% Projectile Chain Suffix",
+                    lever="Mystic Alloy",
+                    omens=["Omen of Sinistral Crystallisation"],
+                ),
+                CraftStageSpec(
+                    kind="crystallisation_swap",
+                    description="Remove Prefix #2 & force (36-40)% Bow Damage Prefix",
+                    lever="Essence of Hysteria",
+                    omens=["Omen of Sinistral Crystallisation"],
+                ),
+                CraftStageSpec(
+                    kind="desecration_unveil",
+                    description="Unveil Ulaman Proj Speed applies to Bow Damage Prefix (100%)",
+                    lever="Preserved Jawbone",
+                    omens=["Omen of the Sovereign", "Omen of Sinistral Necromancy"],
+                    target_mod={
+                        "query": "Projectile Speed also apply to Damage with Bows",
+                        "source_pool": "desecrated",
+                    },
+                ),
+            ],
+            notes=(
+                "1.0 Quiver blueprint: +1 Projectile Skills is req_lvl=5 (never use "
+                "Greater/Perfect Transmute), T9 flat ele (Cremating/Entombing/Electrocuting) "
+                "were removed, and Ulaman Sinistral Desecration lands Proj Speed -> Bow Damage "
+                "with 100% determinism."
+            ),
+            patch_1_0_warning=(
+                "PoE2 1.0.0 Quiver changes: Top ilvl-75 flat ele tiers (Cremating/Entombing/"
+                "Electrocuting) removed; T1 Bow Dmg is 41-45% and T1 Proj Speed is 36-40% "
+                "(https://pathofexile2.com/community/post/683)."
+            ),
+        ),
+        CraftRecipeSpec(
+            recipe_id="sceptre_hallowed_minion_puppet_1_0",
+            name=(
+                "Hallowed Sceptre (ilvl 81): +4 Minion Skills Prefix + Aura Magnitude + "
+                "Puppet Master Stacks"
+            ),
+            budget_tier="mid",
+            archetype="1.0 Prefix +4 Minion Opener + Cross-Side Dextral Command & Runebinder",
+            base_type="Hallowed Sceptre",
+            ilvl=81,
+            live_trade_priority=10,
+            base_market=MarketQuerySpec(
+                category="weapon.sceptre",
+                base_type="Hallowed Sceptre",
+                rarity="normal",
+                min_ilvl=81,
+                fallback_price_ex=20.0,
+            ),
+            exit_market=MarketQuerySpec(
+                category="weapon.sceptre",
+                stat_filters=[
+                    ("Level of all Minion Skills", 4, None),
+                    ("Aura Skills have", 15, None),
+                ],
+                fallback_price_ex=6400.0,
+                fallback_liquidity_count=16,
+            ),
+            stages=[
+                CraftStageSpec(
+                    kind="magic_opener",
+                    description="Roll +4 All Minion Skills Prefix (ilvl 78) via Perfect Transmute",
+                    lever="Perfect Orb of Transmutation",
+                    secondary_lever="Greater Orb of Augmentation",
+                    target_mod="GlobalMinionSpellSkillGemLevelWeaponPrefix4",
+                ),
+                CraftStageSpec(
+                    kind="regal_step",
+                    description="Upgrade Magic -> Rare adding 1 disposable Suffix",
+                    lever="Regal Orb",
+                    omens=["Omen of Dextral Coronation"],
+                ),
+                CraftStageSpec(
+                    kind="pad_mods",
+                    description="Ensure 2 disposable Suffixes (protecting +4 Minion Prefix)",
+                    pad_side=AffixSide.SUFFIX,
+                    pad_count=2,
+                ),
+                CraftStageSpec(
+                    kind="crystallisation_swap",
+                    description="Remove Suffix #1 & force (15-20)% Aura Magnitude Suffix",
+                    lever="Perfect Essence of Command",
+                    omens=["Omen of Dextral Crystallisation"],
+                ),
+                CraftStageSpec(
+                    kind="crystallisation_swap",
+                    description="Remove Suffix #2 & force +(3-4) max Puppet Master stacks Suffix",
+                    lever="The Runebinder's Alloy",
+                    omens=["Omen of Dextral Crystallisation"],
+                ),
+            ],
+            notes=(
+                "1.0 Minion Sceptre blueprint: +4 Minion Skills rolls as a Prefix (ilvl 78), so "
+                "cross-side Dextral Crystallisation safely swaps disposable Suffixes into Perfect "
+                "Essence of Command (Aura Magnitude) and The Runebinder's Alloy (Puppet Master)."
+            ),
+            patch_1_0_warning=(
+                "PoE2 1.0.0 Sceptre changes: +4 Minion Skills is a Prefix (ilvl 78) and Sceptres "
+                "gained Puppet Master Alloys (Adaptive Prefix + Runebinder's Suffix; "
+                "https://pathofexile2.com/community/post/683)."
+            ),
+        ),
+        CraftRecipeSpec(
             recipe_id="headhunter_chance_negative_ev_check",
             name="Chance Check: Heavy Belt + Orb of Chance -> Headhunter (Negative-EV Benchmark)",
             budget_tier="high",

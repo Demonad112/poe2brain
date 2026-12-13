@@ -105,6 +105,7 @@ _WEAPON_FALLBACK_SLUGS: frozenset[str] = frozenset(
         "Quarterstaves",
         "Crossbows",
         "Talismans",
+        "Traps",
     }
 )
 
@@ -138,6 +139,7 @@ _MARTIAL_WEAPON_SLUGS: frozenset[str] = frozenset(
         "Quarterstaves",
         "Crossbows",
         "Talismans",
+        "Traps",
     }
 )
 
@@ -165,8 +167,9 @@ def collect_1_0_crafting_pool_warnings(
         for txt in texts
     ):
         out.append(
-            "PoE2 1.0.0 mod-pool change: Quivers no longer roll Added Fire, Cold, or Lightning "
-            "Damage to Attacks prefixes (only Physical flat damage remains; "
+            "PoE2 1.0.0 mod-pool change: Top ilvl-75 flat Elemental Damage to Attacks prefixes "
+            "(Cremating Fire, Entombing Cold, Electrocuting Lightning) were removed from Quivers "
+            "(up to ilvl-65 Blasting/Polar/Discharging and Flaring Physical remain; "
             f"{OFFICIAL_1_0_PATCH_NOTES_URL})."
         )
 
@@ -381,13 +384,11 @@ def collect_1_0_crafting_pool_warnings(
 
     if slug in _MARTIAL_WEAPON_SLUGS and any(
         "celestial alloy" in txt
-        or "attack speed" in txt
-        or sp.mod_type == "AccuracyAttackSpeedHybrid"
-        or sp.family_id == "IncreasedAccuracy"
+        or sp.mod_type in ("AccuracyAttackSpeedHybrid", "AlloyAccuracyAttackSpeedHybrid")
         or any(
             e.currency_name == "Celestial Alloy"
             or e.mod_id == "AlloyAccuracyAttackSpeedHybrid1"
-            or e.mod_type == "AccuracyAttackSpeedHybrid"
+            or e.mod_type in ("AccuracyAttackSpeedHybrid", "AlloyAccuracyAttackSpeedHybrid")
             for e in sp.matching_entries
         )
         for sp, txt in zip(specs, texts, strict=False)
@@ -397,6 +398,21 @@ def collect_1_0_crafting_pool_warnings(
             "5–8% increased Critical Hit Chance (previously 5–8% increased Attack Speed; "
             f"{OFFICIAL_1_0_PATCH_NOTES_URL})."
         )
+
+    if base.name.lower() == "breach ring" and any(
+        "maximum quality" in txt
+        or "essence of the breach" in txt
+        or "EssenceBreach" in sp.matching_mod_ids
+        or any(e.mod_id == "EssenceBreach" for e in sp.matching_entries)
+        for sp, txt in zip(specs, texts, strict=False)
+    ):
+        out.append(
+            "PoE2 1.0.0 anti-synergy trap: Breach Ring already has 40% base maximum quality and "
+            "reaches the 50% on-item hard cap with a Vaal Catalysing Infuser (+10%). Applying "
+            "Essence of the Breach (+20% Maximum Quality, Fractured in 1.0.0) to a Breach Ring "
+            "wastes 10% quality, consumes a Prefix, and locks the Fracture slot (blocking "
+            f"Fracturing Orbs and Forgemarks; {OFFICIAL_1_0_PATCH_NOTES_URL})."
+        )
     return out
 
 
@@ -405,8 +421,6 @@ def base_matches_target_class(base: BaseItemEntry, target_class: str) -> bool:
     if base.item_class == target_class:
         return True
     if target_class == "Weapon":
-        if base.item_class in ("Trap", "TrapTool"):
-            return False
         if base.id.startswith("Metadata/Items/Weapons/"):
             return True
         if _WEAPON_CLASS_TAGS.intersection(base.tags):

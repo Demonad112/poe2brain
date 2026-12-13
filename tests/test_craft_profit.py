@@ -37,7 +37,7 @@ def test_curated_recipes_accounting_tiers_and_deterministic_variance(
         n_sims=1200,
         seed=77,
     )
-    assert report.total_recipes_evaluated == 15
+    assert report.total_recipes_evaluated == 18
     assert set(report.top_by_tier.keys()) == {"low", "mid", "high"}
     assert len(report.top_by_tier["low"]) >= 2
     assert len(report.top_by_tier["mid"]) >= 2
@@ -360,6 +360,29 @@ def test_shorthand_planner_recipe_and_removed_lever_rejection(
     )
     with pytest.raises(RemovedLeverError):
         scanner.evaluate_recipe(bad_omen_recipe, live_trade=False, n_sims=100)
+
+
+def test_1_0_slot_recipes_trap_quiver_sceptre_and_sapphire_ev(
+    scanner: CraftProfitScanner,
+) -> None:
+    by_id = {r.recipe_id: r for r in scanner.default_recipes()}
+    for rid in (
+        "trap_masterwork_limit_battle_1_0",
+        "quiver_visceral_bow_proj_chain_1_0",
+        "sceptre_hallowed_minion_puppet_1_0",
+        "sapphire_es_caster_jewel",
+    ):
+        assert rid in by_id, rid
+        ev = scanner.evaluate_recipe(by_id[rid], live_trade=False, n_sims=200)
+        assert ev.expected_cost_exalted > 0
+        assert ev.success_probability_per_base > 0
+        assert len(ev.execution_steps) >= 3
+        if rid == "sapphire_es_caster_jewel":
+            assert ev.expected_cost_exalted < 50_000.0
+        else:
+            assert ev.expected_cost_exalted < 5_000.0
+            assert ev.expected_profit_ex > 0
+
 
 
 @pytest.mark.skipif(
