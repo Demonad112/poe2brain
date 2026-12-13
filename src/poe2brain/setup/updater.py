@@ -668,13 +668,16 @@ def _pull_git_checkout(
     dirty = subprocess.run(
         ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=15,
         **windows_no_window_kwargs(),
     )
     dirty_files = [
-        ln[3:].strip() for ln in dirty.stdout.splitlines() if len(ln) >= 4 and ln[3:].strip()
+        ln[3:].strip()
+        for ln in (dirty.stdout or "").splitlines()
+        if len(ln) >= 4 and ln[3:].strip()
     ]
     has_dirty_tracked = bool(dirty_files)
 
@@ -694,13 +697,14 @@ def _pull_git_checkout(
         pull = subprocess.run(
             ["git", "-C", str(root), "pull", "--ff-only", *extra_args],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=60 if extra_args else (30 if cn else 120),
             **windows_no_window_kwargs(),
         )
-        last_out = pull.stdout.strip()
-        last_err = pull.stderr.strip()
+        last_out = (pull.stdout or "").strip()
+        last_err = (pull.stderr or "").strip()
         if pull.returncode == 0:
             return True, last_out, last_err, []
         if has_dirty_tracked:
@@ -799,7 +803,8 @@ def run_update(
         [uv_exe, "--directory", str(root), "sync"],
         env=env,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=300,
         **windows_no_window_kwargs(),
@@ -810,7 +815,8 @@ def run_update(
             [uv_exe, "--directory", str(root), "sync"],
             env=fallback_env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=300,
             **windows_no_window_kwargs(),
@@ -819,8 +825,8 @@ def run_update(
         {
             "step": "uv_sync",
             "ok": sync.returncode == 0,
-            "stdout": sync.stdout.strip()[-400:],
-            "stderr": sync.stderr.strip()[-400:],
+            "stdout": (sync.stdout or "").strip()[-400:],
+            "stderr": (sync.stderr or "").strip()[-400:],
         }
     )
     if sync.returncode != 0:
@@ -843,15 +849,18 @@ def run_update(
         boot_cmd,
         env={**env, "POE2BRAIN_NO_UPDATE_CHECK": "1", "POE2BRAIN_NO_AUTO_UPDATE": "1"},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=300,
         **windows_no_window_kwargs(),
     )
+    boot_out = (boot.stdout or "").strip()
+    boot_err = (boot.stderr or "").strip()
     boot_payload: dict[str, Any] = {}
-    if boot.returncode == 0 and boot.stdout.strip():
+    if boot.returncode == 0 and boot_out:
         try:
-            boot_payload = json.loads(boot.stdout)
+            boot_payload = json.loads(boot_out)
         except ValueError:
             boot_payload = {}
     child_status = boot_payload.get("status") if isinstance(boot_payload, dict) else None
@@ -867,7 +876,7 @@ def run_update(
                 if isinstance(child_status, dict)
                 else str(get_pob2_paths().root_dir)
             ),
-            "stderr": boot.stderr.strip()[-400:] if not boot_ok else "",
+            "stderr": boot_err[-400:] if not boot_ok else "",
         }
     )
     clear_update_check_cache()
@@ -893,8 +902,8 @@ def run_update(
             {}
             if boot_ok
             else {
-                "error": boot.stderr.strip()[-400:]
-                or boot.stdout.strip()[-400:]
+                "error": boot_err[-400:]
+                or boot_out[-400:]
                 or "poe2 bootstrap pob2 failed."
             }
         ),
@@ -1157,7 +1166,8 @@ def run_background_auto_update(
                     cmd_used,
                     env=child_env,
                     capture_output=True,
-                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                     timeout=180,
                     **windows_no_window_kwargs(),
@@ -1180,7 +1190,8 @@ def run_background_auto_update(
                     cmd_used,
                     env=child_env,
                     capture_output=True,
-                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                     timeout=300,
                     **windows_no_window_kwargs(),
@@ -1190,7 +1201,8 @@ def run_background_auto_update(
                         cmd_used,
                         env={**child_env, "UV_INDEX_URL": CN_PYPI_FALLBACK_URL},
                         capture_output=True,
-                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
                         check=False,
                         timeout=300,
                         **windows_no_window_kwargs(),

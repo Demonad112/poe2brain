@@ -276,7 +276,7 @@ def _build_typer_app() -> Any:
                 i += 1
                 continue
             if tok == "--fields":
-                if i + 1 >= n:
+                if i + 1 >= n or args[i + 1].startswith("--"):
                     raise typer.BadParameter(
                         "Option '--fields' requires a comma-separated value.",
                         ctx=ctx,
@@ -290,7 +290,7 @@ def _build_typer_app() -> Any:
                 i += 1
                 continue
             if tok == "--json-out":
-                if i + 1 >= n:
+                if i + 1 >= n or args[i + 1].startswith("--"):
                     raise typer.BadParameter(
                         "Option '--json-out' requires a file path.",
                         ctx=ctx,
@@ -304,7 +304,7 @@ def _build_typer_app() -> Any:
                 i += 1
                 continue
             if tok == "--max-bytes":
-                if i + 1 >= n:
+                if i + 1 >= n or args[i + 1].startswith("--"):
                     raise typer.BadParameter(
                         "Option '--max-bytes' requires an integer byte limit.",
                         ctx=ctx,

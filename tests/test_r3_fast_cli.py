@@ -89,6 +89,25 @@ def test_stdlib_fast_path_loads_zero_heavy_deps(tmp_path: Path) -> None:
         assert meta["rc"] == expected_rc, f"Unexpected rc on {argv}: {proc.stdout}"
 
 
+def test_fast_version_matches_bootstrapped_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("POE2BRAIN_POB2_REF", raising=False)
+    monkeypatch.setenv("POE2BRAIN_POB2_DIR", str(tmp_path))
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("POE2BRAIN_NO_UPDATE_CHECK", "1")
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"pob2_commit": POB2_PINNED_COMMIT}), encoding="utf-8"
+    )
+    version = json.loads(
+        subprocess.check_output(
+            [sys.executable, "-m", "poe2brain.cli", "version", "--json"], encoding="utf-8"
+        )
+    )
+    assert version["pob2_commit"] == POB2_PINNED_COMMIT
+    assert version["pob2_commit_matches_pinned"] is True
+
+
 def test_stdlib_fast_path_exact_json_parity_with_typer(tmp_path: Path) -> None:
     """Fast-path stdout JSON matches Typer CliRunner output identically."""
     cache_dir = tmp_path / "cache"

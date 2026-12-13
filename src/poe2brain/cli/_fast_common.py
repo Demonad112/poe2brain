@@ -372,7 +372,7 @@ def _extract_fast_controls_raw(
             i += 1
             continue
         if tok == "--fields":
-            if i + 1 >= n:
+            if i + 1 >= n or args[i + 1].startswith("--"):
                 return None
             fields_raw.append(args[i + 1])
             i += 2
@@ -382,7 +382,7 @@ def _extract_fast_controls_raw(
             i += 1
             continue
         if tok == "--json-out":
-            if i + 1 >= n:
+            if i + 1 >= n or args[i + 1].startswith("--"):
                 return None
             json_out = args[i + 1]
             i += 2
@@ -392,7 +392,7 @@ def _extract_fast_controls_raw(
             i += 1
             continue
         if tok == "--max-bytes":
-            if i + 1 >= n:
+            if i + 1 >= n or args[i + 1].startswith("--"):
                 return None
             try:
                 parsed = int(args[i + 1])

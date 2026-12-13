@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -364,6 +365,45 @@ def test_archive_refresh_and_run_update_child_bootstrap(
     assert (repo_dir / ".venv" / "keep.txt").read_text(encoding="utf-8") == "keep-venv"
     assert (repo_dir / "my_custom.filter").read_text(encoding="utf-8") == "Show\n"
     assert any("bootstrap" in c and "--json" in c for c in invoked_cmds)
+
+
+@pytest.mark.parametrize("missing_output", [False, True])
+def test_update_bootstrap_decodes_unset_realm_notice(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, missing_output: bool
+) -> None:
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path / "cache"))
+    (tmp_path / ".git").mkdir()
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert kwargs["encoding"] == "utf-8" and kwargs["errors"] == "replace"
+        output = None
+        if "bootstrap" in cmd and not missing_output:
+            payload = {"notice": "国服 (cn)", "status": {"pob2_runtime_ready": True}}
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            output = raw.decode(kwargs["encoding"], kwargs["errors"])
+        return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr=None)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    result = run_update(repo_dir=tmp_path)
+    assert result["steps"][-1]["step"] == "bootstrap_pob2"
+    assert result["ok"] is not missing_output
+    if missing_output:
+        assert result["error"] == "poe2 bootstrap pob2 failed."
+
+
+@pytest.mark.parametrize("option", ["--json-out", "--fields", "--max-bytes"])
+def test_missing_output_option_value_cannot_consume_dry_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, option: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "poe2brain.setup.uninstall.run_uninstall",
+        lambda **kwargs: pytest.fail("Malformed preview reached uninstall"),
+    )
+    result = CliRunner().invoke(app, ["uninstall", option, "--dry-run", "--json"])
+    assert result.exit_code == 2
+    assert option in result.output and "requires" in result.output
+    assert not (tmp_path / "--dry-run").exists()
 
 
 def test_run_update_reports_dirty_files_and_real_git_stderr(
