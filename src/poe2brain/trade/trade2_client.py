@@ -999,7 +999,7 @@ class Trade2Client:
             total_matches=search_res.total,
             divine_exalted=div_ex,
         )
-        if capped and "price" not in body["sort"]:
+        if can_score_publicly(body) or (capped and "price" not in body["sort"]):
             ranked = rank_listings(listings, raw_fetched, body)
             report.listings = ranked[:limit]
             report.securable_listings = [row for row in ranked if row.is_instant_buyout]

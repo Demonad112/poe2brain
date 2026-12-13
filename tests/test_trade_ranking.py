@@ -394,3 +394,55 @@ async def test_public_search_and_asearch_accept_prefilled_weighted_links():
     assert posted["sort"] == {"stat.pseudo.pseudo_total_life": "desc"}
     assert posted["query"]["filters"] == original["query"]["filters"]
     assert posted["query"]["status"] == {"option": "securable"}
+
+
+@pytest.mark.parametrize("sort", [None, "price_asc"])
+def test_custom_weights_uncapped_penalties_bounds_and_unknown_scores(sort):
+    rows = [
+        _offer("low", 1, ["+30 to maximum Life", "+15 to maximum Mana"]),
+        _offer("cheap", 2, ["+40 to maximum Life", "+20 to Strength and Dexterity"]),
+        _offer("best", 4, ["+60 to maximum Life", "+10 to all Attributes"]),
+        _offer("high", 5, ["+100 to maximum Life"]),
+        _offer("unknown", 1, ["unresolved mod"]),
+    ]
+    market = _market(rows)
+    result = build_trade_link(
+        category="ring",
+        weighted_stats=["life:1.5", "total strength:1", "total mana:-1"],
+        min_weight=50,
+        max_weight=110,
+        sort=sort,
+        trade2_client=market,
+        fetch_sample=2,
+    )
+    public = market.search.call_args.args[0]
+    assert public["query"]["stats"][0]["type"] == "count"
+    assert len(public["query"]["stats"][0]["filters"]) == 2
+    assert result.trade2_query["query"]["stats"][0]["type"] == "weight"
+    assert [r.attribute_score for r in result.sample_listings] == ([80, 100] if sort else [100, 80])
+    assert next(r for r in result.sample_listings if r.best_value).listing_id == "cheap"
+
+
+def test_public_four_group_sample_enforces_min_weight_even_without_count_space():
+    market = _market(
+        [
+            _offer("below", 1, ["+45 to maximum Life", "+20% to Cold Resistance"]),
+            _offer("above", 4, ["+50 to maximum Life", "+15% to all Elemental Resistances"]),
+        ]
+    )
+    result = build_trade_link(
+        category="ring",
+        stats=["life:40"],
+        any_stats=["cold res:10", "all ele res:10"],
+        exclude_stats=["light radius"],
+        weighted_stats=["total res:2"],
+        min_weight=80,
+        max_price=10,
+        trade2_client=market,
+        fetch_sample=2,
+    )
+    assert result.verified
+    public = market.search.call_args.args[0]
+    assert [g["type"] for g in public["query"]["stats"]] == ["and", "count", "not"]
+    assert [r.listing_id for r in result.sample_listings] == ["above"]
+    assert result.sample_listings[0].attribute_score == 90

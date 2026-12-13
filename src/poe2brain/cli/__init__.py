@@ -383,6 +383,11 @@ def _build_typer_app() -> Any:
 
         def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
             controls, cleaned = _extract_output_controls(list(args), ctx=ctx)
+            # Preserve the original bare switch alongside --corrupted yes/no/any.
+            if cleaned[:2] in (["trade", "link"], ["trade", "search"]) and "--corrupted" in cleaned:
+                pos = cleaned.index("--corrupted") + 1
+                if pos == len(cleaned) or cleaned[pos].startswith("-"):
+                    cleaned.insert(pos, "yes")
             ctx.meta["poe2_output_controls"] = controls
             if controls.full or controls.compact:
                 leaf = self._resolve_target_command(ctx, cleaned)

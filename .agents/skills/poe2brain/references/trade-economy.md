@@ -14,6 +14,21 @@
 - The public API samples by a leading stat when weighted sums require login. Open `prefilled_url` for the weighted search. With `fetch_sample`, compare `attribute_score`, `score_per_exalted`, `pareto_optimal` and `best_value` within the fetched sample.
 - With a build, use `poe2_find_upgrades` to compare `best_under_cap_id` and `best_value_id` from PoB2 gain and effective cost. Refresh the winning ask before buying.
 
+### Dedicated filters and weighting
+
+`trade search` and `trade link` accept the same options. Try these examples with `--offline` to preview the full query.
+
+```sh
+poe2 trade search --preset phys_bow --min-pdps 200 --min-rune-sockets 1 --stat 'proj skills:1' --max-price 1000ex
+poe2 trade search --category ring --stat 'life:40:150' --count-stat 'fire res:20' --count-stat 'cold res:20' --min-count 1 --not-stat 'light radius' --weight 'total res:2' --weight 'chaos res:3' --min-weight 90 --max-price 100ex --fetch-sample 3
+poe2 trade link --category boots --from-build build.xml --max-price 100ex --json
+```
+
+- Use `--list-presets` for slot defaults and `--search-stats` to disambiguate rolls. Repeat `--stat` for mandatory bounds. MCP uses `stats`, `any_stats`, `min_any_match`, `exclude_stats`, `weighted_stats` and `min_weight`.
+- `--min-sockets` counts all augment sockets. `--min-rune-sockets` counts augmentable ones. Use `--corrupted any` to include corrupted gear under a cap. `--online` selects in-person trades. `--buyout-only` and `--securable` select instant buyout.
+- `from_build` accepts a PoB2 export or file. It measures balanced slot weights, prioritizes missing resistances and Spirit where applicable, and sets level and attribute limits. Verify an actual swap with PoB2. Explicit weights and bounds take precedence.
+- Public match counts cover candidates. The exact weighted query is in `prefilled_url`. When all three public groups are needed for hard constraints, the sample uses those groups and applies weights locally.
+
 ## Multi-Slot Budget Plans
 
 Use `poe2_plan_upgrades` to compare budgets against one offer set (reuse `listing_id` for dual-slot rings, report `constraints`/`rejection_counts`, refresh winning asks before buying). For CN/custom shortlists, pass `offers.json` (EN PoB2 text; optional `label`, `trade_url`, `required_level`, `price_amount`, `price_currency`, `gold_fee`):

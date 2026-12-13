@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
@@ -185,33 +186,48 @@ def budget_sort(
 
 
 def can_score_publicly(payload: Mapping[str, Any]) -> bool:
-    """The count approximation only applies to unconstrained, positive numeric terms."""
+    """The public endpoint cannot submit a weighted-sum group, even with price sorting."""
     groups = payload["query"]["stats"]
-    return bool(
-        price_filter(payload["query"]).get("max") is not None
-        and payload["sort"] == {"statgroup.0": "desc"}
-        and groups
-        and groups[0]["type"] == "weight"
-        and groups[0]["filters"]
-        and "max" not in groups[0].get("value", {})
-        and all(
-            set(f["value"]) == {"weight"} and f["value"]["weight"] > 0 for f in groups[0]["filters"]
-        )
-    )
+    return bool(groups and groups[0]["type"] == "weight" and groups[0]["filters"])
 
 
 def public_budget_body(payload: dict[str, Any]) -> dict[str, Any]:
-    """Compile generated positive weights to a public count query on a copy."""
+    """Keep every hard group. Use one public count group when space permits."""
     body = deepcopy(payload)
-    group = body["query"]["stats"][0]
+    groups = body["query"]["stats"]
+    group = groups[0]
     if group["type"] == "weight":
-        # At least one term must contribute >= min_sum / n. Keep caller AND/count groups.
-        terms = group["filters"]
+        terms = [term for term in group["filters"] if term["value"]["weight"] > 0]
+        # Limit the public sample to ten preferences. Keep the complete sum on
+        # the browser link and in the scorer, including negative preferences.
+        terms = terms[:10]
+        if len(groups) > 3 or not terms:
+            groups.pop(0)
+            if "statgroup.0" in body["sort"]:
+                # Trade2 can sort only by a stat present in the submitted groups.
+                # Sample strong required rolls when no count group fits.
+                numeric = [
+                    f["id"]
+                    for g in groups
+                    if g["type"] in ("and", "count")
+                    for f in g["filters"]
+                    if "min" in f.get("value", {})
+                ]
+                lead = next((t["id"] for t in terms if t["id"] in numeric), None)
+                if lead is None and numeric:
+                    lead = numeric[0]
+                body["sort"] = {"stat." + lead: "desc"} if lead else {"price": "asc"}
+            return body
+        # At least one positive term must contribute >= min_sum / n.
         share = group.get("value", {}).get("min", 1) / len(terms)
-        group.update(type="count", value={"min": 1})
+        group.update(type="count", value={"min": 1}, filters=terms)
         for term in terms:
-            term["value"] = {"min": max(1, math.floor(share / term["value"]["weight"]))}
-        body["sort"] = {"stat." + terms[0]["id"]: "desc"}
+            bounds = term["value"]
+            weight = bounds.pop("weight")
+            if "max" not in bounds:
+                bounds["min"] = max(bounds.get("min", 1), math.floor(share / weight))
+        if "statgroup.0" in body["sort"]:
+            body["sort"] = {"stat." + terms[0]["id"]: "desc"}
     return body
 
 
@@ -225,7 +241,12 @@ def search_budget(
     if group["type"] == "weight":
         # Try one strong roll first. On sparse markets include balanced rolls that
         # together meet the same sum, which is always enforced after fetching.
-        if len(group["filters"]) > 1 and group.get("value", {}).get("min"):
+        if (
+            len(body["query"]["stats"]) == len(payload["query"]["stats"])
+            and len(group["filters"]) > 1
+            and group.get("value", {}).get("min", 0) > 0
+            and all(set(t["value"]) == {"weight"} for t in group["filters"])
+        ):
             for term in body["query"]["stats"][0]["filters"]:
                 term["value"]["min"] *= 2
     else:
@@ -257,7 +278,7 @@ def eligible(listing: TradeListing, query: Mapping[str, Any]) -> bool:
             return False
         amount = listing.price_amount
     fee = trade.get("fee", {}).get("max")
-    level = filters.get("req_filters", {}).get("filters", {}).get("lvl", {}).get("max")
+    level = filters.get("req_filters", {}).get("filters", {}).get("lvl", {})
     corruption = (
         filters.get("misc_filters", {}).get("filters", {}).get("corrupted", {}).get("option")
     )
@@ -266,7 +287,10 @@ def eligible(listing: TradeListing, query: Mapping[str, Any]) -> bool:
         and amount >= price.get("min", 0)
         and (query["status"]["option"] != "securable" or listing.is_instant_buyout)
         and (fee is None or (listing.fee is not None and listing.fee <= fee))
-        and (level is None or listing.required_level is None or listing.required_level <= level)
+        and (
+            listing.required_level is None
+            or level.get("min", 0) <= listing.required_level <= level.get("max", math.inf)
+        )
         and (corruption is None or str(listing.corrupted).lower() == corruption)
     )
 
@@ -291,19 +315,40 @@ def _weighted_score(item: Mapping[str, Any], weights: dict[str, float]) -> float
         text = entry if isinstance(entry, str) else entry.get("description", "")
         if match := re.search(r"Sum: ([+-]?[\d.]+)", text):
             return float(match[1])
-    contributions = []
+    totals: dict[str, float] = defaultdict(float)
+    pools = {
+        "# to maximum Life": _LIFE,
+        "# to maximum Mana": "pseudo.pseudo_total_mana",
+        "# to maximum Energy Shield": "pseudo.pseudo_total_energy_shield",
+        "#% increased Movement Speed": "pseudo.pseudo_increased_movement_speed",
+    }
+    resistances = set()
     for mod in parse_structured_mods(item):
         stat = match_mod_line(mod.raw_text, mod.domain)
         if stat is None or stat.value is None:
             continue
         ids = mod.trade_stat_ids or stat.trade_ids
-        weight = next((weights[i] for i in ids if i in weights), None)
-        if weight is not None:
-            contributions.append(weight * stat.value)
-        if _LIFE in weights and stat.ref == "# to maximum Life":
-            contributions.append(weights[_LIFE] * stat.value)
+        if tid := next((i for i in ids if i in weights), None):
+            totals[tid] += stat.value
+        if pool := pools.get(stat.ref):
+            totals[pool] += stat.value
+        if stat.ref == "# to all Attributes":
+            attributes = ["Strength", "Dexterity", "Intelligence"]
+            totals["pseudo.pseudo_total_all_attributes"] += stat.value
+        elif re.fullmatch(
+            r"# to (?:Strength|Dexterity|Intelligence)"
+            r"(?: and (?:Strength|Dexterity|Intelligence))?",
+            stat.ref,
+        ):
+            attributes = stat.ref.removeprefix("# to ").split(" and ")
+        else:
+            attributes = []
+        for attribute in attributes:
+            totals["pseudo.pseudo_total_attributes"] += stat.value
+            totals[f"pseudo.pseudo_total_{attribute.lower()}"] += stat.value
         if stat.ref == "#% to all Elemental Resistances":
             elements = ["Fire", "Cold", "Lightning"]
+            totals["pseudo.pseudo_total_all_elemental_resistances"] += stat.value
         elif re.fullmatch(
             r"#% to (?:Fire|Cold|Lightning|Chaos)"
             r"(?: and (?:Fire|Cold|Lightning|Chaos))? Resistances?",
@@ -313,13 +358,15 @@ def _weighted_score(item: Mapping[str, Any], weights: dict[str, float]) -> float
         else:
             continue
         for element in elements:
-            for tid in (_RES, f"pseudo.pseudo_total_{element.lower()}_resistance"):
-                if tid in weights:
-                    contributions.append(weights[tid] * stat.value)
-            if element != "Chaos" and "pseudo.pseudo_total_elemental_resistance" in weights:
-                contributions.append(
-                    weights["pseudo.pseudo_total_elemental_resistance"] * stat.value
-                )
+            resistances.add(element)
+            totals[_RES] += stat.value
+            totals[f"pseudo.pseudo_total_{element.lower()}_resistance"] += stat.value
+            if element != "Chaos":
+                totals["pseudo.pseudo_total_elemental_resistance"] += stat.value
+    if resistances:
+        totals["pseudo.pseudo_count_resistances"] = len(resistances)
+        totals["pseudo.pseudo_count_elemental_resistances"] = len(resistances - {"Chaos"})
+    contributions = [totals[key] * weight for key, weight in weights.items() if key in totals]
     return round(sum(contributions), 6) if contributions else None
 
 
@@ -329,11 +376,12 @@ def rank_listings(
     """Rank a bounded sample by the intended metric, before seller deduplication or slicing."""
     sort = payload["sort"]
     metric = next(iter(sort))
-    if sort[metric] != "desc" or metric == "price":
+    weighted = can_score_publicly(payload)
+    if not weighted and (sort[metric] != "desc" or metric == "price"):
         return listings
     weights = {}
-    if metric.startswith("statgroup."):
-        group = payload["query"]["stats"][int(metric.split(".")[1])]
+    if weighted:
+        group = payload["query"]["stats"][0]
         weights = {f["id"]: f["value"]["weight"] for f in group["filters"]}
     elif metric.startswith("stat."):
         weights = {metric[5:]: 1}
@@ -356,24 +404,27 @@ def rank_listings(
             row.attribute_score = float(score)
             row.score_per_exalted = round(float(score) / row.price_exalted, 6)
             points.append((row.listing_id, float(score), row.price_exalted))
+    if weighted:
+        # A public count search can admit asks outside the requested sum.
+        bounds = group.get("value", {})
+        if bounds:
+            lo, hi = bounds.get("min", -math.inf), bounds.get("max", math.inf)
+            points = [p for p in points if lo <= p[1] <= hi]
+            listings = [
+                r
+                for r in listings
+                if r.attribute_score is not None and lo <= r.attribute_score <= hi
+            ]
     if not points:
         return listings
-    # A public count search admits matches below the requested sum. Check the sum locally.
-    if metric.startswith("statgroup."):
-        floor = group.get("value", {}).get("min")
-        if floor is not None:
-            points = [point for point in points if point[1] >= floor]
-            listings = [
-                r for r in listings if r.attribute_score is not None and r.attribute_score >= floor
-            ]
-            if not points:
-                return []
     efficient = frontier(points)
     best_value = max(points, key=lambda p: (p[1] / p[2], p[1], -p[2]))
     for row in listings:
         if row.attribute_score is not None:
             row.pareto_optimal = row.listing_id in efficient
             row.best_value = row.listing_id == best_value[0] and best_value[1] > 0
+    if weighted and metric != "statgroup.0":
+        return listings  # Preserve an explicit price or panel sort.
     return sorted(
         listings,
         key=lambda r: (

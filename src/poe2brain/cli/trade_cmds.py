@@ -1186,8 +1186,23 @@ def trade_triage_cmd(
     _run_cli(json_output, _compute, _render)
 
 
+@trade_app.command("search")
 @trade_app.command("link")
 def trade_link_cmd(
+    from_build: Annotated[
+        str | None,
+        typer.Option(
+            "--from-build",
+            help="PoB2 export or path. Use its stats for weighting and requirements.",
+        ),
+    ] = None,
+    online: Annotated[bool | None, typer.Option("--online", help="In person, online.")] = None,
+    securable: Annotated[
+        bool | None, typer.Option("--securable", help="Instant buyout only.")
+    ] = None,
+    buyout_only: Annotated[
+        bool | None, typer.Option("--buyout-only", help="Instant buyout only.")
+    ] = None,
     preset: Annotated[
         str | None,
         typer.Option(
@@ -1204,7 +1219,9 @@ def trade_link_cmd(
     ] = None,
     base_type: Annotated[
         str | None,
-        typer.Option("--base", help="Exact PoE2 base type (e.g. 'Breach Ring', 'Gemini Bow')."),
+        typer.Option(
+            "--base", "--base-type", help="Exact PoE2 base type (e.g. 'Breach Ring', 'Gemini Bow')."
+        ),
     ] = None,
     unique_name: Annotated[
         str | None,
@@ -1220,7 +1237,7 @@ def trade_link_cmd(
             "--stat",
             "-s",
             help=(
-                "Required AND stat (repeatable), e.g. 'life >= 80', 't1 chaos res', "
+                "Required query:min[:max] (repeatable), e.g. 'life >= 80', 't1 chaos res', "
                 "'fractured:flat fire', 'anoint Void'."
             ),
         ),
@@ -1229,12 +1246,15 @@ def trade_link_cmd(
         list[str] | None,
         typer.Option(
             "--any-stat",
+            "--count-stat",
             help="COUNT-group stat (repeatable), paired with --min-any (e.g. 3 of 4 flat damages).",
         ),
     ] = None,
     min_any: Annotated[
         int | None,
-        typer.Option("--min-any", help="Minimum matches required from --any-stat group."),
+        typer.Option(
+            "--min-any", "--min-count", help="Minimum matches required from --any-stat group."
+        ),
     ] = None,
     max_any: Annotated[
         int | None,
@@ -1255,46 +1275,79 @@ def trade_link_cmd(
         typer.Option(
             "--weight",
             "-w",
-            help="Weighted stat (repeatable), e.g. 'flat phys*1.5', 'flat fire*1.0'.",
+            help="Weighted stat (repeatable), e.g. 'flat phys:1.5', 'flat fire*1.0'.",
         ),
     ] = None,
     min_weight: Annotated[
         float | None,
         typer.Option("--min-weight", help="Minimum weighted sum threshold for --weight group."),
     ] = None,
+    max_weight: Annotated[float | None, typer.Option("--max-weight", help="Max weight.")] = None,
     exclude: Annotated[
         list[str] | None,
-        typer.Option("--exclude", "-x", help="Excluded NOT-group stat (repeatable)."),
+        typer.Option("--exclude", "--not-stat", "-x", help="Excluded NOT-group stat (repeatable)."),
     ] = None,
     min_ilvl: Annotated[int | None, typer.Option("--min-ilvl", help="Minimum item level.")] = None,
     max_ilvl: Annotated[int | None, typer.Option("--max-ilvl", help="Maximum item level.")] = None,
     min_quality: Annotated[
         int | None, typer.Option("--min-quality", help="Minimum quality %.")
     ] = None,
+    max_quality: Annotated[int | None, typer.Option("--max-quality", help="Max quality.")] = None,
     min_dps: Annotated[
         float | None, typer.Option("--min-dps", help="Minimum total weapon DPS.")
     ] = None,
+    max_dps: Annotated[float | None, typer.Option("--max-dps", help="Maximum total DPS.")] = None,
     min_pdps: Annotated[
         float | None, typer.Option("--min-pdps", help="Minimum physical DPS.")
+    ] = None,
+    max_pdps: Annotated[
+        float | None, typer.Option("--max-pdps", help="Maximum physical DPS.")
     ] = None,
     min_edps: Annotated[
         float | None, typer.Option("--min-edps", help="Minimum elemental DPS.")
     ] = None,
+    max_edps: Annotated[
+        float | None, typer.Option("--max-edps", help="Maximum elemental DPS.")
+    ] = None,
     min_aps: Annotated[
         float | None, typer.Option("--min-aps", help="Minimum attacks per second.")
+    ] = None,
+    max_aps: Annotated[
+        float | None, typer.Option("--max-aps", help="Maximum attacks per second.")
     ] = None,
     min_crit: Annotated[
         float | None, typer.Option("--min-crit", help="Minimum critical hit chance.")
     ] = None,
+    max_crit: Annotated[
+        float | None, typer.Option("--max-crit", help="Maximum critical hit chance.")
+    ] = None,
     min_ar: Annotated[int | None, typer.Option("--min-ar", help="Minimum Armour.")] = None,
+    max_ar: Annotated[int | None, typer.Option("--max-ar", help="Maximum Armour.")] = None,
+    min_block: Annotated[int | None, typer.Option("--min-block", help="Minimum Block.")] = None,
+    max_block: Annotated[int | None, typer.Option("--max-block", help="Maximum Block.")] = None,
     min_ev: Annotated[int | None, typer.Option("--min-ev", help="Minimum Evasion.")] = None,
+    max_ev: Annotated[int | None, typer.Option("--max-ev", help="Maximum Evasion.")] = None,
     min_es: Annotated[int | None, typer.Option("--min-es", help="Minimum Energy Shield.")] = None,
+    max_es: Annotated[int | None, typer.Option("--max-es", help="Maximum Energy Shield.")] = None,
     min_spirit: Annotated[int | None, typer.Option("--min-spirit", help="Minimum Spirit.")] = None,
+    max_spirit: Annotated[int | None, typer.Option("--max-spirit", help="Maximum Spirit.")] = None,
+    min_rune_sockets: Annotated[
+        int | None, typer.Option("--min-rune-sockets", help="Minimum augmentable sockets.")
+    ] = None,
+    max_rune_sockets: Annotated[
+        int | None, typer.Option("--max-rune-sockets", help="Maximum augmentable sockets.")
+    ] = None,
     min_sockets: Annotated[
         int | None, typer.Option("--min-sockets", help="Minimum total augment sockets.")
     ] = None,
+    max_sockets: Annotated[
+        int | None, typer.Option("--max-sockets", help="Maximum total augment sockets.")
+    ] = None,
     min_empty_sockets: Annotated[
         int | None, typer.Option("--min-empty-sockets", help="Minimum augmentable/empty sockets.")
+    ] = None,
+    min_level: Annotated[
+        int | None, typer.Option("--min-level", help="Minimum required level.")
     ] = None,
     max_level: Annotated[
         int | None, typer.Option("--max-level", help="Maximum required level.")
@@ -1320,18 +1373,31 @@ def trade_link_cmd(
     min_map_bonus: Annotated[
         int | None, typer.Option("--min-map-bonus", help="Minimum Waystone drop chance %.")
     ] = None,
+    gem_level: Annotated[int | None, typer.Option("--gem-level", help="Exact gem level.")] = None,
+    gem_sockets: Annotated[
+        int | None, typer.Option("--gem-sockets", help="Exact number of gem sockets.")
+    ] = None,
     min_gem_level: Annotated[
         int | None, typer.Option("--min-gem-level", help="Minimum Gem level.")
     ] = None,
+    max_gem_level: Annotated[
+        int | None, typer.Option("--max-gem-level", help="Max gem level.")
+    ] = None,
     min_gem_sockets: Annotated[
         int | None, typer.Option("--min-gem-sockets", help="Minimum Gem sockets.")
+    ] = None,
+    max_gem_sockets: Annotated[
+        int | None, typer.Option("--max-gem-sockets", help="Max gem sockets.")
     ] = None,
     min_area_level: Annotated[
         int | None, typer.Option("--min-area-level", help="Minimum area level.")
     ] = None,
     corrupted: Annotated[
-        bool | None, typer.Option("--corrupted/--uncorrupted", help="Filter by corrupted state.")
+        str | None, typer.Option("--corrupted", help="yes, no or any. Bare flag means yes.")
     ] = None,
+    uncorrupted: Annotated[
+        bool, typer.Option("--uncorrupted", help="Only uncorrupted items.")
+    ] = False,
     identified: Annotated[
         bool | None, typer.Option("--identified/--unidentified", help="Filter by identified state.")
     ] = None,
@@ -1456,15 +1522,20 @@ def trade_link_cmd(
         eff_exchange_want: list[str] | None = want
         if want and not have and min_stock is None:
             looks_like_stat = any(
-                any(op in w for op in (">=", "<=", ">", "<", "=", ":"))
-                for w in want
+                any(op in w for op in (">=", "<=", ">", "<", "=", ":")) for w in want
             )
             if looks_like_stat:
                 eff_stats = [*(eff_stats or []), *want]
                 eff_exchange_want = None
 
+        if uncorrupted and corrupted is not None:
+            raise ValueError("Choose --uncorrupted or --corrupted.")
         data = execute_trade_link(
             preset=preset,
+            buyout_only=buyout_only,
+            securable=securable,
+            online=online,
+            from_build=from_build,
             league=league,
             status=status,
             sort=sort,
@@ -1477,6 +1548,7 @@ def trade_link_cmd(
             min_ilvl=min_ilvl,
             max_ilvl=max_ilvl,
             min_quality=min_quality,
+            max_quality=max_quality,
             stats=eff_stats,
             any_stats=any_stat,
             min_any_match=min_any,
@@ -1484,19 +1556,35 @@ def trade_link_cmd(
             count_groups=parsed_cg,
             weighted_stats=weight,
             min_weight=min_weight,
+            max_weight=max_weight,
             exclude_stats=exclude,
             min_dps=min_dps,
+            max_dps=max_dps,
             min_pdps=min_pdps,
+            max_pdps=max_pdps,
             min_edps=min_edps,
+            max_edps=max_edps,
             min_aps=min_aps,
+            max_aps=max_aps,
             min_crit=min_crit,
+            max_crit=max_crit,
             min_ar=min_ar,
+            min_block=min_block,
+            max_block=max_block,
+            max_ar=max_ar,
             min_ev=min_ev,
+            max_ev=max_ev,
             min_es=min_es,
+            max_es=max_es,
             min_spirit=min_spirit,
+            max_spirit=max_spirit,
             min_sockets=min_sockets,
+            max_sockets=max_sockets,
+            max_rune_sockets=max_rune_sockets,
+            min_rune_sockets=min_rune_sockets,
             min_empty_sockets=min_empty_sockets,
             max_level=max_level,
+            min_level=min_level,
             max_str=max_str,
             max_dex=max_dex,
             max_int=max_int,
@@ -1504,10 +1592,14 @@ def trade_link_cmd(
             min_revives=min_revives,
             min_pack_size=min_pack_size,
             min_map_bonus=min_map_bonus,
+            gem_level=gem_level,
+            gem_sockets=gem_sockets,
             min_gem_level=min_gem_level,
+            max_gem_level=max_gem_level,
             min_gem_sockets=min_gem_sockets,
+            max_gem_sockets=max_gem_sockets,
             min_area_level=min_area_level,
-            corrupted=corrupted,
+            corrupted=False if uncorrupted else corrupted,
             identified=identified,
             fractured=fractured,
             desecrated=desecrated,
@@ -1529,7 +1621,11 @@ def trade_link_cmd(
         if open_browser and data.get("trade_url"):
             import webbrowser
 
-            webbrowser.open(str(data["trade_url"]))
+            url = data["trade_url"]
+            if data.get("realm") != "cn" and data.get("mode") == "search":
+                if any(g["type"] == "weight" for g in data["trade2_query"]["query"]["stats"]):
+                    url = data["prefilled_url"]
+            webbrowser.open(url)
         return data
 
     def _render(data: dict[str, Any]) -> None:
@@ -1569,6 +1665,12 @@ def trade_link_cmd(
             markup=True,
         )
         console.print(f"  URL: {data['trade_url']}", markup=False, soft_wrap=True)
+        if (
+            data.get("query_id")
+            and data["trade_url"] != data["prefilled_url"]
+            and any(group["type"] == "weight" for group in data["trade2_query"]["query"]["stats"])
+        ):
+            console.print(f"  Weighted URL: {data['prefilled_url']}", markup=False, soft_wrap=True)
         for rf in data.get("resolved_filters", []):
             bounds = []
             if rf.get("min") is not None:

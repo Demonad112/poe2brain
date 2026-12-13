@@ -36,9 +36,9 @@ from poe2brain.trade.ranking import (
     search_budget,
 )
 from poe2brain.trade.stat_matcher import (
+    STAT_ID_RE,
     MatchedStat,
     NaturalStatCandidate,
-    cap_unauth_stat_groups,
     match_mod_line,
     resolve_natural_stat,
     validate_trade_budget,
@@ -182,7 +182,9 @@ _RANGE_SUFFIX_RE = re.compile(
 )
 _PLUS_PREFIX_RE = re.compile(r"^\+(?P<val>\d+(?:\.\d+)?)\+?\s+(?P<rest>.+)$")
 _PCT_PREFIX_RE = re.compile(r"^(?P<val>\d+(?:\.\d+)?)%\+?\s+(?P<rest>.+)$")
-_WEIGHT_SUFFIX_RE = re.compile(r"^(?P<left>.+?)\s*\*\s*(?P<weight>[+-]?\d+(?:\.\d+)?)\s*$")
+_NUMBER = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
+_WEIGHT_SUFFIX_RE = re.compile(rf"^(?P<left>.+?)\s*[*:]\s*(?P<weight>{_NUMBER})\s*$")
+_BOUNDS_SUFFIX_RE = re.compile(rf"^(.+?)\s*:\s*({_NUMBER})(?:\s*:\s*({_NUMBER}))?$")
 _DOMAIN_PREFIX_RE = re.compile(
     r"^(?P<dom>explicit|implicit|fractured|desecrated|rune|enchant|crafted|sanctum|skill|pseudo)\s*:\s*(?P<rest>.+)$",
     re.I,
@@ -296,6 +298,7 @@ class TradeLinkResult(Poe2Model):
     status: str = "securable"
     resolved_filters: list[ResolvedStatFilter] = Field(default_factory=list)
     trade2_query: dict[str, Any] = Field(default_factory=dict)
+    build_context: dict[str, Any] | None = Field(default=None, exclude_if=lambda v: v is None)
     summary: str = ""
     warnings: list[str] = Field(default_factory=list)
     sample_listings: list[TradeLinkSampleListing] = Field(default_factory=list)
@@ -315,6 +318,8 @@ class TradeLinkPreset:
     min_any_match: int | None = None
     min_ilvl: int | None = None
     min_pdps: float | None = None
+    min_edps: float | None = None
+    min_spirit: int | None = None
     min_crit: float | None = None
     min_ar: int | None = None
     min_ev: int | None = None
@@ -397,6 +402,100 @@ TRADE_LINK_PRESETS: dict[str, TradeLinkPreset] = {
         rarity="nonunique",
         stats=("movement speed >= 30",),
         corrupted=False,
+    ),
+    "es_res": TradeLinkPreset(
+        "es_res",
+        (),
+        "200+ Energy Shield and 50+ total resistance.",
+        category="armour.helmet",
+        min_es=200,
+        stats=("total res:50",),
+    ),
+    "ev_life_res": TradeLinkPreset(
+        "ev_life_res",
+        (),
+        "500+ Evasion, 80+ Life and 50+ total resistance.",
+        category="armour.chest",
+        min_ev=500,
+        stats=("total life:80", "total res:50"),
+    ),
+    "spirit_body": TradeLinkPreset(
+        "spirit_body",
+        (),
+        "Body armour with 30+ Spirit and 40+ total resistance.",
+        category="armour.chest",
+        min_spirit=30,
+        stats=("total res:40",),
+    ),
+    "phys_bow": TradeLinkPreset(
+        "phys_bow",
+        (),
+        "Bow with 300+ physical DPS and projectile levels.",
+        category="weapon.bow",
+        min_pdps=300,
+        stats=("projectile skills:1",),
+    ),
+    "ele_bow": TradeLinkPreset(
+        "ele_bow",
+        (),
+        "Bow with 250+ elemental DPS.",
+        category="weapon.bow",
+        min_edps=250,
+        sort="edps_desc",
+    ),
+    "caster_wand": TradeLinkPreset(
+        "caster_wand",
+        (),
+        "Wand with spell levels and cast speed.",
+        category="weapon.wand",
+        stats=("spell skills:1", "cast speed:10"),
+    ),
+    "sceptre_spirit": TradeLinkPreset(
+        "sceptre_spirit",
+        (),
+        "Sceptre with 120+ Spirit and minion levels.",
+        category="weapon.sceptre",
+        min_spirit=120,
+        stats=("# to Level of all Minion Skills:1",),
+    ),
+    "poison_attack": TradeLinkPreset(
+        "poison_attack",
+        (),
+        "Poison chance or magnitude for attack builds.",
+        category="jewel",
+        any_stats=(
+            "#% chance to Poison on Hit:1",
+            "#% increased Magnitude of Poison you inflict:1",
+        ),
+        min_any_match=1,
+    ),
+    "attack_gloves": TradeLinkPreset(
+        "attack_gloves",
+        (),
+        "Attack speed and at least one added attack damage roll.",
+        category="armour.gloves",
+        stats=("attack speed:8",),
+        any_stats=_FLAT_ATTACK_POOL,
+    ),
+    "crit_amulet": TradeLinkPreset(
+        "crit_amulet",
+        (),
+        "Amulet with critical hit chance and critical damage.",
+        category="accessory.amulet",
+        stats=("crit chance:10", "crit multi:10"),
+    ),
+    "proj_quiver": TradeLinkPreset(
+        "proj_quiver",
+        (),
+        "Quiver with projectile levels and attack speed.",
+        category="armour.quiver",
+        stats=("projectile skills:1", "attack speed:5"),
+    ),
+    "res_fill": TradeLinkPreset(
+        "res_fill",
+        (),
+        "60+ total resistance across at least two types.",
+        stats=("total res:60", "total resistances:2"),
     ),
     "caster_amulet": TradeLinkPreset(
         name="caster_amulet",
@@ -616,6 +715,11 @@ def list_trade_presets() -> list[TradePresetSummary]:
 
 _SHORTHAND_QUERY_ALIASES: dict[str, tuple[str, str]] = {
     # (default_query_when_no_explicit_domain, explicit_domain_ref)
+    "proj skills": ("projectile skills", "# to Level of all Projectile Skills"),
+    "critical damage bonus": (
+        "#% increased Critical Damage Bonus",
+        "#% increased Critical Damage Bonus",
+    ),
     "fire res": ("#% to Fire Resistance", "#% to Fire Resistance"),
     "fire resist": ("#% to Fire Resistance", "#% to Fire Resistance"),
     "cold res": ("#% to Cold Resistance", "#% to Cold Resistance"),
@@ -631,6 +735,7 @@ _SHORTHAND_QUERY_ALIASES: dict[str, tuple[str, str]] = {
     "all ele res": ("#% to all Elemental Resistances", "#% to all Elemental Resistances"),
     "total ele res": ("pseudo:+#% total Elemental Resistance", "#% to all Elemental Resistances"),
     "total res": ("pseudo:+#% total Resistance", "#% to all Elemental Resistances"),
+    "all resistances": ("pseudo:+#% total Elemental Resistance", "#% to all Elemental Resistances"),
     "all res": ("pseudo:+#% total Elemental Resistance", "#% to all Elemental Resistances"),
     "life": ("# to maximum Life", "# to maximum Life"),
     "hp": ("# to maximum Life", "# to maximum Life"),
@@ -930,14 +1035,26 @@ def _parse_stat_spec(item: Any, *, expect_weight: bool = False) -> _ParsedStatSp
     max_v: float | None = None
 
     cm = _CMP_SUFFIX_RE.match(work)
-    if cm:
+    bounds = _BOUNDS_SUFFIX_RE.fullmatch(work)
+    if bounds:
+        work = bounds[1].strip()
+        min_v = float(bounds[2])
+        max_v = float(bounds[3]) if bounds[3] else None
+    elif cm:
         work = cm.group("left").strip()
         op = cm.group("op")
         val = float(cm.group("val"))
         if op in (">", "<"):
             fractional = work.lower() in {
-                "aps", "attacks per second", "reload time", "dps", "total dps",
-                "pdps", "physical dps", "edps", "elemental dps",
+                "aps",
+                "attacks per second",
+                "reload time",
+                "dps",
+                "total dps",
+                "pdps",
+                "physical dps",
+                "edps",
+                "elemental dps",
             }
             scale = 100 if fractional or not val.is_integer() else 1
             ticks = Decimal(cm.group("val")) * scale
@@ -955,6 +1072,9 @@ def _parse_stat_spec(item: Any, *, expect_weight: bool = False) -> _ParsedStatSp
             work = rm.group("left").strip()
             min_v = float(rm.group("lo"))
             max_v = float(rm.group("hi"))
+
+    if ":" in work and not work.lower().startswith("bonded:"):
+        raise ValueError(f"Invalid stat {raw_s!r}. Use query:min[:max] or query:weight.")
 
     tier_min: int | None = None
     tier_max: int | None = None
@@ -1047,6 +1167,32 @@ def _resolve_spec_to_candidate(
             "Use `search_stats` (or `poe2 trade link --search-stats ...`) to find the exact stat."
         )
     best = cands[0]
+    if (
+        best.score < 108
+        and len(cands) > 1
+        and (cands[1].score == best.score or len(normalized_query.split()) == 1)
+    ):
+        suggestions = ", ".join(f"{c.ref} ({c.trade_ids[0]})" for c in cands)
+        raise ValueError(f"Ambiguous stat {spec.raw!r}. Use a specific stat ID from {suggestions}")
+    if best.score < 75:
+        raise ValueError(f"Unrecognized PoE2 trade stat {spec.raw!r}. Try --search-stats.")
+    if STAT_ID_RE.match(normalized_query):
+        tid = best.trade_ids[0].partition("|")[0]
+        label = next((text for _, key, text in bundle.official_stats_flat if key == tid), None)
+        if label is None:
+            raise ValueError(f"Unknown Trade2 stat ID {tid!r}. Try --search-stats.")
+        best.ref = label
+    if len(best.trade_ids) > 1 and trade_cat:
+        # The synced matcher groups local and global rolls with the same text.
+        by_text = bundle.official_stats_by_domain.get(best.domain, {})
+        local = by_text.get(best.ref + " (Local)")
+        global_ids = by_text.get(best.ref)
+        if local and global_ids:
+            if "Attack Speed" in best.ref or "Accuracy Rating" in best.ref:
+                local_roll = trade_cat.startswith("weapon.")
+            else:
+                local_roll = trade_cat.startswith("armour.") and trade_cat != "armour.quiver"
+            best.trade_ids = local if local_roll else global_ids
     min_v = spec.min_val
     max_v = spec.max_val
     resolved_tier: str | None = None
@@ -1077,7 +1223,15 @@ def _resolve_spec_to_candidate(
                 f"(category={trade_cat or 'any'}); kept stat without numeric tier floor."
             )
 
+    _validate_range(min_v, max_v, spec.raw)
     return best, min_v, max_v, resolved_tier
+
+
+def _validate_range(lo: float | None, hi: float | None, label: str) -> None:
+    if any(v is not None and not math.isfinite(v) for v in (lo, hi)):
+        raise ValueError(f"{label} requires finite bounds")
+    if lo is not None and hi is not None and lo > hi:
+        raise ValueError(f"{label} minimum {lo} exceeds maximum {hi}")
 
 
 def _set_range(
@@ -1091,11 +1245,10 @@ def _set_range(
         return
     filters = filters_block.setdefault(group, {"filters": {}})["filters"]
     _intersect_bounds(filters.setdefault(key, {}), min_v, max_v)
+    _validate_range(filters[key].get("min"), filters[key].get("max"), key)
 
 
-def _intersect_bounds(
-    bounds: dict[str, Any], min_v: float | None, max_v: float | None
-) -> None:
+def _intersect_bounds(bounds: dict[str, Any], min_v: float | None, max_v: float | None) -> None:
     if min_v is not None:
         bounds["min"] = max(bounds.get("min", min_v), min_v)
     if max_v is not None:
@@ -1187,6 +1340,10 @@ def build_trade_link(
     *,
     # Preset & League / Mode
     preset: str | None = None,
+    buyout_only: bool | None = None,
+    securable: bool | None = None,
+    online: bool | None = None,
+    from_build: str | None = None,
     league: str = DEFAULT_LEAGUE,
     status: str = "securable",
     sort: str | Mapping[str, str] | None = None,
@@ -1215,21 +1372,33 @@ def build_trade_link(
     min_dps: float | None = None,
     max_dps: float | None = None,
     min_pdps: float | None = None,
+    max_pdps: float | None = None,
     min_edps: float | None = None,
+    max_edps: float | None = None,
     min_aps: float | None = None,
+    max_aps: float | None = None,
     min_crit: float | None = None,
+    max_crit: float | None = None,
     max_reload_time: float | None = None,
     min_ar: int | None = None,
+    max_ar: int | None = None,
     min_ev: int | None = None,
+    max_ev: int | None = None,
     min_es: int | None = None,
+    max_es: int | None = None,
     min_ward: int | None = None,
     min_block: int | None = None,
+    max_block: int | None = None,
     min_spirit: int | None = None,
+    max_spirit: int | None = None,
     min_sockets: int | None = None,
+    max_rune_sockets: int | None = None,
+    min_rune_sockets: int | None = None,
     max_sockets: int | None = None,
     min_empty_sockets: int | None = None,
     # Requirements
     max_level: int | None = None,
+    min_level: int | None = None,
     max_str: int | None = None,
     max_dex: int | None = None,
     max_int: int | None = None,
@@ -1247,10 +1416,13 @@ def build_trade_link(
     min_gem_level: int | None = None,
     max_gem_level: int | None = None,
     min_gem_sockets: int | None = None,
+    max_gem_sockets: int | None = None,
+    gem_level: int | None = None,
+    gem_sockets: int | None = None,
     min_area_level: int | None = None,
     min_stack_size: int | None = None,
     min_unidentified_tier: int | None = None,
-    corrupted: bool | None = None,
+    corrupted: bool | Literal["yes", "no", "any"] | None = None,
     twice_corrupted: bool | None = None,
     identified: bool | None = None,
     fractured: bool | None = None,
@@ -1287,6 +1459,14 @@ def build_trade_link(
     is_cn = realm == GameRealm.CN
     realm_str = realm.value if realm is not None else "international"
 
+    if online and (securable or buyout_only):
+        raise ValueError("Choose online or instant buyout, not both.")
+    if online:
+        status = "online"
+    elif securable or buyout_only:
+        status = "securable"
+    elif securable is False or buyout_only is False:
+        status = "available"
     status_norm = status.strip().lower()
     if status_norm not in VALID_STATUS_OPTIONS:
         raise ValueError(
@@ -1412,6 +1592,10 @@ def build_trade_link(
             min_ilvl = p_spec.min_ilvl
         if min_pdps is None:
             min_pdps = p_spec.min_pdps
+        if min_edps is None:
+            min_edps = p_spec.min_edps
+        if min_spirit is None:
+            min_spirit = p_spec.min_spirit
         if min_crit is None:
             min_crit = p_spec.min_crit
         if min_ar is None:
@@ -1436,11 +1620,43 @@ def build_trade_link(
             sanctified = p_spec.sanctified
         if fractured is None:
             fractured = p_spec.fractured
-        if sort is None and (p_spec.sort != "price_asc" or max_price is None):
+        if (
+            sort is None
+            and not (weighted_stats or from_build)
+            and (p_spec.sort != "price_asc" or max_price is None)
+        ):
             sort = p_spec.sort
         preset_stats = list(p_spec.stats)
         preset_any_stats = list(p_spec.any_stats)
         preset_min_any = p_spec.min_any_match
+
+    trade_cat = resolve_slot_or_category(category)
+    stat_cat = trade_cat or _infer_category_from_item(
+        base_type=base_type, unique_name=unique_name, bundle=bundle
+    )
+    build_context = None
+    if from_build is not None:
+        from poe2brain.trade.build_search import build_preferences
+
+        build_context = build_preferences(from_build, stat_cat, bundle)
+        custom = (
+            list(weighted_stats.items())
+            if isinstance(weighted_stats, Mapping)
+            else list(weighted_stats or [])
+        )
+        weighted_stats = [*custom, *build_context["weights"].items()]
+        if max_level is None:
+            max_level = build_context["max_level"]
+        if max_str is None:
+            max_str = build_context["max_str"]
+        if max_dex is None:
+            max_dex = build_context["max_dex"]
+        if max_int is None:
+            max_int = build_context["max_int"]
+        if min_spirit is None:
+            min_spirit = build_context["min_spirit"]
+        if min_pdps is None:
+            min_pdps = build_context["min_pdps"]
 
     soft_resists = (
         resolved_preset_name == "tri_res_life"
@@ -1464,12 +1680,8 @@ def build_trade_link(
     resolved_filters: list[ResolvedStatFilter] = []
     filters_block: dict[str, Any] = {}
 
-    trade_cat = resolve_slot_or_category(category)
     if trade_cat:
         _set_option(filters_block, "type_filters", "category", trade_cat)
-    stat_cat = trade_cat or _infer_category_from_item(
-        base_type=base_type, unique_name=unique_name, bundle=bundle
-    )
 
     # Rarity handling
     if rarity is not None:
@@ -1486,23 +1698,27 @@ def build_trade_link(
     _set_range(filters_block, "type_filters", "quality", min_quality, max_quality)
 
     _set_range(filters_block, "equipment_filters", "dps", min_dps, max_dps)
-    _set_range(filters_block, "equipment_filters", "pdps", min_pdps, None)
-    _set_range(filters_block, "equipment_filters", "edps", min_edps, None)
-    _set_range(filters_block, "equipment_filters", "aps", min_aps, None)
-    _set_range(filters_block, "equipment_filters", "crit", min_crit, None)
+    _set_range(filters_block, "equipment_filters", "pdps", min_pdps, max_pdps)
+    _set_range(filters_block, "equipment_filters", "edps", min_edps, max_edps)
+    _set_range(filters_block, "equipment_filters", "aps", min_aps, max_aps)
+    _set_range(filters_block, "equipment_filters", "crit", min_crit, max_crit)
     _set_range(filters_block, "equipment_filters", "reload_time", None, max_reload_time)
-    _set_range(filters_block, "equipment_filters", "ar", min_ar, None)
-    _set_range(filters_block, "equipment_filters", "ev", min_ev, None)
-    _set_range(filters_block, "equipment_filters", "es", min_es, None)
+    _set_range(filters_block, "equipment_filters", "ar", min_ar, max_ar)
+    _set_range(filters_block, "equipment_filters", "ev", min_ev, max_ev)
+    _set_range(filters_block, "equipment_filters", "es", min_es, max_es)
     _set_range(filters_block, "equipment_filters", "ward", min_ward, None)
-    _set_range(filters_block, "equipment_filters", "block", min_block, None)
+    _set_range(filters_block, "equipment_filters", "block", min_block, max_block)
     _set_range(
         filters_block, "equipment_filters", "total_augment_sockets", min_sockets, max_sockets
     )
     _set_range(filters_block, "equipment_filters", "rune_sockets", min_empty_sockets, None)
 
+    _set_range(
+        filters_block, "equipment_filters", "rune_sockets", min_rune_sockets, max_rune_sockets
+    )
+
     # Requirements
-    _set_range(filters_block, "req_filters", "lvl", None, max_level)
+    _set_range(filters_block, "req_filters", "lvl", min_level, max_level)
     _set_range(filters_block, "req_filters", "str", None, max_str)
     _set_range(filters_block, "req_filters", "dex", None, max_dex)
     _set_range(filters_block, "req_filters", "int", None, max_int)
@@ -1525,8 +1741,10 @@ def build_trade_link(
         _set_option(filters_block, "map_filters", "ultimatum_hint", hint_norm)
 
     # Misc / Craft-state filters
+    _set_range(filters_block, "misc_filters", "gem_level", gem_level, gem_level)
+    _set_range(filters_block, "misc_filters", "gem_sockets", gem_sockets, gem_sockets)
     _set_range(filters_block, "misc_filters", "gem_level", min_gem_level, max_gem_level)
-    _set_range(filters_block, "misc_filters", "gem_sockets", min_gem_sockets, None)
+    _set_range(filters_block, "misc_filters", "gem_sockets", min_gem_sockets, max_gem_sockets)
     _set_range(filters_block, "misc_filters", "area_level", min_area_level, None)
     _set_range(filters_block, "misc_filters", "stack_size", min_stack_size, None)
     _set_range(filters_block, "misc_filters", "unidentified_tier", min_unidentified_tier, None)
@@ -1537,6 +1755,10 @@ def build_trade_link(
         and (unique_name or (stat_cat or "").startswith(("weapon", "armour", "accessory")))
     ):
         corrupted = False
+    if isinstance(corrupted, str):
+        if corrupted not in ("yes", "no", "any"):
+            raise ValueError("corrupted must be yes, no or any")
+        corrupted = {"yes": True, "no": False, "any": None}[corrupted]
     _set_tri_bool(filters_block, "misc_filters", "corrupted", corrupted)
     _set_tri_bool(filters_block, "misc_filters", "twice_corrupted", twice_corrupted)
     _set_tri_bool(filters_block, "misc_filters", "identified", identified)
@@ -1574,6 +1796,7 @@ def build_trade_link(
     elif eff_cur == "exalted":
         # Exalted-equivalent searches include Divine listings unless explicitly restricted.
         eff_cur = None
+    _validate_range(min_p_amt, max_p_amt, "price")
     if min_p_amt is not None or max_p_amt is not None or eff_cur is not None:
         price_obj: dict[str, Any] = {}
         if eff_cur is not None:
@@ -1613,34 +1836,11 @@ def build_trade_link(
     explicit_groups: list[dict[str, Any]] = []
 
     # Smart Spirit routing (sceptres use equipment_filters.spirit; other slots use Spirit stat mod)
-    if min_spirit is not None and min_spirit > 0:
+    if min_spirit is not None or max_spirit is not None:
         if stat_cat in (None, "weapon.sceptre"):
-            _set_range(filters_block, "equipment_filters", "spirit", min_spirit, None)
+            _set_range(filters_block, "equipment_filters", "spirit", min_spirit, max_spirit)
         else:
-            sp_cands = resolve_natural_stat("spirit", category=stat_cat, limit=1, bundle=bundle)
-            if sp_cands and sp_cands[0].trade_ids:
-                auto_count_groups.append(
-                    {
-                        "type": "count",
-                        "value": {"min": 1},
-                        "filters": [
-                            _format_trade2_stat_entry(tid, min_val=min_spirit)
-                            for tid in sp_cands[0].trade_ids
-                        ],
-                    }
-                )
-                resolved_filters.append(
-                    ResolvedStatFilter(
-                        raw=f"spirit >= {min_spirit}",
-                        label=sp_cands[0].ref,
-                        domain=sp_cands[0].domain,
-                        trade_ids=list(sp_cands[0].trade_ids),
-                        min=float(min_spirit),
-                        group_type="and",
-                    )
-                )
-            else:
-                _set_range(filters_block, "equipment_filters", "spirit", min_spirit, None)
+            preset_stats.append(("spirit", min_spirit, max_spirit))
 
     # 1. Weighted group (placed first at index 0 so {"statgroup.0": "desc"} works natively!)
     weight_filters: list[dict[str, Any]] = []
@@ -1658,30 +1858,27 @@ def build_trade_link(
             best, min_v, max_v, resolved_tier = _resolve_spec_to_candidate(
                 spec, trade_cat=stat_cat, bundle=bundle, warnings=warnings
             )
-            if best.equipment_filter_key:
-                warnings.append(
-                    f"Equipment property {spec.raw!r} cannot be inside a weight group; skipped."
-                )
-                continue
+            if best.equipment_filter_key or best.option_value is not None:
+                raise ValueError(f"Use a numeric stat for weighting {spec.raw!r}.")
             w_val = spec.weight if spec.weight is not None else 1.0
-            for tid in best.trade_ids:
-                if tid not in seen_w_ids and len(weight_filters) < 35:
-                    seen_w_ids.add(tid)
-                    weight_filters.append(
-                        _format_trade2_stat_entry(
-                            tid,
-                            min_val=min_v,
-                            max_val=max_v,
-                            weight=w_val,
-                            option_val=best.option_value,
-                        )
-                    )
+            if not math.isfinite(w_val) or not round(w_val, 4):
+                raise ValueError(f"Invalid weight for {spec.raw!r}. Use a finite non-zero weight.")
+            ids = [tid for tid in best.trade_ids if tid not in seen_w_ids]
+            if not ids:
+                continue
+            if len(weight_filters) + len(ids) > 35:
+                raise ValueError("At most 35 weighted terms are supported.")
+            seen_w_ids.update(ids)
+            weight_filters.extend(
+                _format_trade2_stat_entry(tid, min_val=min_v, max_val=max_v, weight=w_val)
+                for tid in ids
+            )
             resolved_filters.append(
                 ResolvedStatFilter(
                     raw=spec.raw,
                     label=best.ref,
                     domain=best.domain,
-                    trade_ids=list(best.trade_ids),
+                    trade_ids=ids,
                     min=min_v,
                     max=max_v,
                     weight=w_val,
@@ -1691,6 +1888,9 @@ def build_trade_link(
                 )
             )
 
+    _validate_range(min_weight, max_weight, "weight")
+    if not weight_filters and (min_weight is not None or max_weight is not None):
+        raise ValueError("Weight bounds require weighted stats.")
     if weight_filters:
         w_grp: dict[str, Any] = {"type": "weight", "filters": weight_filters}
         w_val_bounds: dict[str, Any] = {}
@@ -1775,6 +1975,10 @@ def build_trade_link(
 
     # 3. Count groups (preset any_stats + top-level any_stats + explicit count_groups)
     all_count_specs: list[dict[str, Any]] = []
+    if not (any_stats or preset_any_stats) and (
+        min_any_match is not None or max_any_match is not None
+    ):
+        raise ValueError("Count bounds require --count-stat or any_stats.")
     if any_stats:
         all_count_specs.append(
             {
@@ -1807,14 +2011,7 @@ def build_trade_link(
                 spec, trade_cat=stat_cat, bundle=bundle, warnings=warnings
             )
             if best.equipment_filter_key:
-                warnings.append(
-                    f"Equipment property {spec.raw!r} cannot be inside a count group; "
-                    "moved to equipment_filters."
-                )
-                _set_range(
-                    filters_block, "equipment_filters", best.equipment_filter_key, min_v, max_v
-                )
-                continue
+                raise ValueError(f"Equipment property {spec.raw!r} cannot be counted as a stat.")
             for tid in best.trade_ids:
                 if tid not in seen_cg_ids:
                     seen_cg_ids.add(tid)
@@ -1849,6 +2046,9 @@ def build_trade_link(
                 val_obj["max"] = int(cg_max)
             if not val_obj:
                 val_obj["min"] = 1
+            _validate_range(val_obj.get("min"), val_obj.get("max"), "count")
+            if any(v < 0 or v > len(cg_filters) for v in val_obj.values()):
+                raise ValueError(f"Count must be between 0 and {len(cg_filters)} distinct stats")
             explicit_groups.append({"type": "count", "value": val_obj, "filters": cg_filters})
 
     # 4. Exclude (`not`) group
@@ -1861,10 +2061,7 @@ def build_trade_link(
                 spec, trade_cat=stat_cat, bundle=bundle, warnings=warnings
             )
             if best.equipment_filter_key:
-                warnings.append(
-                    f"Equipment property {spec.raw!r} cannot be excluded in a NOT group; skipped."
-                )
-                continue
+                raise ValueError(f"Equipment property {spec.raw!r} cannot be excluded as a stat.")
             for tid in best.trade_ids:
                 if tid not in seen_not_ids:
                     seen_not_ids.add(tid)
@@ -1953,14 +2150,9 @@ def build_trade_link(
             )
 
     and_filters = list(and_by_stat.values())
-    # Collapse ambiguous-ID count(min=1) groups first to respect GGG's <=3 stat-group cap
-    cap_unauth_stat_groups(
-        and_filters,
-        auto_count_groups,
-        max_non_empty_groups=3,
-        reserved_groups=len(explicit_groups),
-    )
-
+    for entry in and_filters:
+        bounds = entry.get("value", {})
+        _validate_range(bounds.get("min"), bounds.get("max"), entry["id"])
     stats_list: list[dict[str, Any]] = []
     # Keep weight group at index 0 if present so sort={"statgroup.0": "desc"} works
     weight_grps = [g for g in explicit_groups if g.get("type") == "weight"]
@@ -1972,10 +2164,11 @@ def build_trade_link(
     stats_list.extend(auto_count_groups)
 
     non_empty_group_count = sum(1 for g in stats_list if g.get("filters"))
-    if non_empty_group_count > 3:
+    if non_empty_group_count - len(weight_grps) > 3:
+        live = False
         warnings.append(
             f"Query has {non_empty_group_count} non-empty stat groups; unauthenticated GGG Trade2 "
-            "API caps searches at 3 stat groups (log in on pathofexile.com or merge groups)."
+            "API caps searches at 3 stat groups. Open the prefilled URL while logged in."
         )
 
     inner_query: dict[str, Any] = {
@@ -2007,6 +2200,8 @@ def build_trade_link(
                 f"Unknown sort {sort!r}; expected one of {sorted(SORT_PRESETS)} or a dict."
             )
 
+    if "statgroup.0" in resolved_sort and (not stats_list or stats_list[0]["type"] != "weight"):
+        raise ValueError("weight_desc requires weighted stats.")
     payload: dict[str, Any] = {"query": inner_query, "sort": resolved_sort}
     prefilled_url = build_prefilled_trade_url(resolved_league, payload)
 
@@ -2024,7 +2219,7 @@ def build_trade_link(
             if can_score_publicly(payload):
                 search_resp, submitted = search_budget(client, payload, league=resolved_league)
                 warnings.append(
-                    "Public Trade2 uses a count group sorted by "
+                    "Public Trade2 samples candidates sorted by "
                     + next(iter(submitted["sort"]))
                     + ". The prefilled URL and local scores use the weighted sum."
                 )
@@ -2048,7 +2243,7 @@ def build_trade_link(
                 )
             elif fetch_sample > 0 and search_resp.result:
                 cap = min(int(fetch_sample), 10)
-                sample_size = 10 if max_p_amt is not None else cap
+                sample_size = 10 if max_p_amt is not None or can_score_publicly(payload) else cap
                 raw_rows = client.fetch(
                     search_resp.result[:sample_size],
                     query_id=qid,
@@ -2057,8 +2252,13 @@ def build_trade_link(
                 )
                 parsed_rows = client.parse_listings(raw_rows, league=resolved_league)
                 parsed_rows = [r for r in parsed_rows if eligible(r, inner_query)]
-                if max_p_amt is not None:
+                if max_p_amt is not None or can_score_publicly(payload):
                     parsed_rows = rank_listings(parsed_rows, raw_rows, payload)
+                if not parsed_rows and can_score_publicly(payload):
+                    warnings.append(
+                        "No sampled offers passed local eligibility and score bounds. "
+                        "Open the weighted URL to search the full market."
+                    )
                 for lst in parsed_rows[:cap]:
                     lbl = f"{lst.item_name or ''} {lst.base_type}".strip()
                     sample_listings.append(
@@ -2149,6 +2349,7 @@ def build_trade_link(
         league=resolved_league,
         realm=realm_str,
         preset=resolved_preset_name,
+        build_context=build_context,
         trade_url=trade_url,
         prefilled_url=prefilled_url,
         verified=verified,
@@ -2328,9 +2529,7 @@ def build_weighted_sum_trade_query(
     w_bounds: dict[str, Any] = {}
     if resolved_min_sum is not None and resolved_min_sum > 0:
         w_bounds["min"] = (
-            int(resolved_min_sum)
-            if float(resolved_min_sum).is_integer()
-            else resolved_min_sum
+            int(resolved_min_sum) if float(resolved_min_sum).is_integer() else resolved_min_sum
         )
     if max_sum is not None:
         w_bounds["max"] = int(max_sum) if float(max_sum).is_integer() else round(float(max_sum), 2)
