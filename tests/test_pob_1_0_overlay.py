@@ -1211,7 +1211,8 @@ def test_optimizer_1_0_excludes_vision_rune_caps_quipolatl_and_removed_supports(
     svc = BuildService(bridge=_StubBridge())  # type: ignore[arg-type]
 
     # 1. rank_support_gems passes 1.0 removed supports as excludeGems
-    rank_support_gems(svc, group_index=1)
+    report = rank_support_gems(svc, group_index=1, check_support="Escalating Poison")
+    assert any("single-stack" in w and "stack count" in w for w in report.warnings)
     exc = set(captured["list_valid_supports"].get("excludeGems") or [])
     assert "pinpoint critical" in exc
     assert "inexorable critical i" in exc

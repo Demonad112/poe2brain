@@ -2247,7 +2247,8 @@ def build_trade_link(
                 warnings.append(
                     "Public Trade2 samples candidates sorted by "
                     + next(iter(submitted["sort"]))
-                    + ". The prefilled URL and local scores use the weighted sum."
+                    + ". Open prefilled_url for the exact weighted search. "
+                    "trade_url and match counts cover public candidates only."
                 )
             else:
                 search_resp = client.search(
@@ -2283,7 +2284,7 @@ def build_trade_link(
                 if not parsed_rows and can_score_publicly(payload):
                     warnings.append(
                         "No sampled offers passed local eligibility and score bounds. "
-                        "Open the weighted URL to search the full market."
+                        "Open prefilled_url to search the full market with your weights."
                     )
                 for lst in parsed_rows[:cap]:
                     lbl = f"{lst.item_name or ''} {lst.base_type}".strip()

@@ -419,6 +419,9 @@ def test_custom_weights_uncapped_penalties_bounds_and_unknown_scores(sort):
     assert public["query"]["stats"][0]["type"] == "count"
     assert len(public["query"]["stats"][0]["filters"]) == 2
     assert result.trade2_query["query"]["stats"][0]["type"] == "weight"
+    assert result.trade_url.endswith("/q")
+    assert json.loads(parse_qs(urlparse(result.prefilled_url).query)["q"][0]) == result.trade2_query
+    assert any("prefilled_url" in w and "trade_url" in w for w in result.warnings)
     assert [r.attribute_score for r in result.sample_listings] == ([80, 100] if sort else [100, 80])
     assert next(r for r in result.sample_listings if r.best_value).listing_id == "cheap"
 

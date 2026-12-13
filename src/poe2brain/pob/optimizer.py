@@ -1146,6 +1146,16 @@ def rank_support_gems(
             supports_full and replace_gem_slot is None and not replace_gem and not best_swap,
         )
     )
+    warnings = [str(w) for w in (res.get("warnings") or [])]
+    if any(
+        name.strip().casefold() == "escalating poison"
+        for name in [check_support or "", *current_supports, *(c.name for c in cands)]
+    ):
+        warnings.append(
+            "Escalating Poison shortens poison duration but allows another stack. "
+            "A single-stack PoB2 delta can be negative. Set a sustainable poison stack "
+            "count before comparing DPS."
+        )
     return SupportGemRankingReport(
         support_check=res.get("supportCheck"),
         slot=slot,
@@ -1167,7 +1177,7 @@ def rank_support_gems(
         include_lineage=include_lineage,
         total_valid=int(res.get("totalValid") or res.get("count") or len(cands)),
         candidates=cands,
-        warnings=[str(w) for w in (res.get("warnings") or [])],
+        warnings=warnings,
     )
 
 
