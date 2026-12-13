@@ -318,7 +318,7 @@ class CraftingPlanner:
                             res.lever.name, [o.name for o in res.omens]
                         ),
                         step_cost_exalted=round(step_cost, 4),
-                        hit_probability=round(res.hit_probability, 6),
+                        hit_probability=res.hit_probability,
                         expected_attempts_to_hit=round(exp_att, 3) if exp_att is not None else None,
                         expected_cost_to_hit_exalted=(
                             round(exp_cost, 3) if exp_cost is not None else None

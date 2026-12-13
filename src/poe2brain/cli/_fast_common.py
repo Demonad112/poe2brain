@@ -557,6 +557,9 @@ def _build_block_summary(
 ) -> dict[str, Any]:
     primary = eval_dicts[0] if eval_dicts else {}
     blocked_p = float(primary.get("hit_probability") or 0.0)
+    # Keep the original probabilities for the ratio. Round only the outgoing rows.
+    for row in eval_dicts:
+        row["hit_probability"] = round(row["hit_probability"], 6)
     if not blocked_groups or not unblocked_eval_dicts:
         return {
             "blocked_groups": list(blocked_groups),

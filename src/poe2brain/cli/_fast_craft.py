@@ -1348,7 +1348,7 @@ def _try_sql_odds(
                         "lever_id": lv["lever_id"],
                         "action_label": lv_name,
                         "step_cost_exalted": round(step_cost, 4),
-                        "hit_probability": round(p_hit, 6),
+                        "hit_probability": p_hit,
                         "expected_attempts_to_hit": (
                             round(exp_att, 3) if exp_att is not None else None
                         ),
