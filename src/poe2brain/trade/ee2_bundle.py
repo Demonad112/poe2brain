@@ -94,10 +94,23 @@ def extract_ee2_bundle(
             raw_line = raw_line.strip()
             if not raw_line:
                 continue
-            row = json.loads(raw_line)
-            compact = {k: row[k] for k in STAT_KEEP_KEYS if k in row and row[k] is not None}
-            fout.write(json.dumps(compact, ensure_ascii=False, separators=(",", ":")) + "\n")
-            stat_count += 1
+            record = json.loads(raw_line)
+            # EE2 now splits e.g. local and global attack speed into resolver branches.
+            # Keep every trade ID for identical text so slot-aware resolution still works.
+            by_ref = {}
+            for candidate in record.get("stats", [record]):
+                first = by_ref.setdefault(candidate["ref"], candidate)
+                if first is not candidate:
+                    ids = first["trade"].setdefault("ids", {})
+                    for domain, values in candidate["trade"].get("ids", {}).items():
+                        ids[domain] = list(dict.fromkeys([*ids.get(domain, []), *values]))
+                    for matcher in candidate["matchers"]:
+                        if matcher not in first["matchers"]:
+                            first["matchers"].append(matcher)
+            for row in by_ref.values():
+                compact = {k: row[k] for k in STAT_KEEP_KEYS if k in row and row[k] is not None}
+                fout.write(json.dumps(compact, ensure_ascii=False, separators=(",", ":")) + "\n")
+                stat_count += 1
 
     items_src = en_dir / "items.ndjson"
     items_out = out_dir / "ee2_items.ndjson"
