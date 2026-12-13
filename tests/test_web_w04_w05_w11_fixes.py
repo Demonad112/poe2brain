@@ -409,7 +409,7 @@ def test_w05b_build_weighted_sum_trade_query_helper() -> None:
         max_price_exalted=500,
         league="Conquerors of Wraeclast",
     )
-    assert out["sort"] == {"price": "asc"}
+    assert out["sort"] == {"statgroup.0": "desc"}
     assert out["query"]["status"] == {"option": "securable"}
     assert out["query"]["filters"]["type_filters"]["filters"]["category"] == {
         "option": "accessory.ring"
@@ -424,7 +424,7 @@ def test_w05b_build_weighted_sum_trade_query_helper() -> None:
     )
     decoded = json.loads(parse_qs(urlparse(out["trade_url"]).query)["q"][0])
     assert decoded["query"]["stats"][0]["type"] == "weight"
-    assert decoded["sort"] == {"price": "asc"}
+    assert decoded["sort"] == {"statgroup.0": "desc"}
 
 
 def _mk_entry(

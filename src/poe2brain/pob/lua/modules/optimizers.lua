@@ -2838,7 +2838,7 @@ return function(ctx)
 				includeRunes = params.includeRunes == true,
 				includeMirrored = params.includeMirrored == true,
 				sockets = tonumber(params.sockets) or 0,
-				maxLevel = tonumber(params.maxLevel) or nil,
+				maxLevel = tonumber(params.maxLevel) or build.characterLevel,
 				maxPrice = tonumber(params.maxPrice) or nil,
 				maxPriceType = (type(params.maxPriceType) == "string" and params.maxPriceType ~= "") and params.maxPriceType or nil,
 			}

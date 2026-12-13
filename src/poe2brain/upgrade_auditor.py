@@ -11,7 +11,6 @@ graceful deterministic offline PoB2 fallback.
 from __future__ import annotations
 
 import copy
-import json
 import re
 import uuid
 import xml.etree.ElementTree as ET
@@ -20,7 +19,6 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import quote as url_quote
 
 import httpx
 from pydantic import Field
@@ -28,7 +26,6 @@ from pydantic import Field
 from poe2brain.config import (
     CN_MARKET_URL,
     DEFAULT_LEAGUE,
-    GGG_TRADE2_WEB_BASE_URL,
     POE2_PATCH,
     GameRealm,
     get_game_realm,
@@ -1092,6 +1089,9 @@ def _decorate_trade2_query_with_budget(
             "sort": {"price": "asc"},
         }
     )
+    from poe2brain.trade.ranking import budget_sort
+
+    payload.pop("trade_url", None)
     q = payload.setdefault("query", {})
     filters = q.setdefault("filters", {})
     req_f = filters.setdefault("req_filters", {"filters": {}})
@@ -1099,26 +1099,23 @@ def _decorate_trade2_query_with_budget(
     trade_f = filters.setdefault("trade_filters", {"filters": {}})
     if divine_exalted is not None and divine_exalted > 0:
         trade_f.setdefault("filters", {})["price"] = {
-            "max": max(1, int(round(slot_budget_divine * divine_exalted)))
+            "max": slot_budget_divine * divine_exalted
         }
     else:
         trade_f.setdefault("filters", {})["price"] = {
             "option": "divine",
-            "max": round(slot_budget_divine, 1),
+            "max": slot_budget_divine,
         }
+    payload["sort"] = budget_sort(q)
     return payload
 
 
 def _build_prefilled_trade_url(league: str, trade2_query: Mapping[str, Any]) -> str:
+    from poe2brain.trade.link_builder import build_prefilled_trade_url
+
     if get_game_realm() == GameRealm.CN:
         return CN_MARKET_URL
-    enc_league = url_quote(league, safe="")
-    compact_q = json.dumps(trade2_query, separators=(",", ":"), ensure_ascii=True)
-    if len(compact_q) <= 1800:
-        return (
-            f"{GGG_TRADE2_WEB_BASE_URL.rstrip('/')}/{enc_league}?q={url_quote(compact_q, safe='')}"
-        )
-    return f"{GGG_TRADE2_WEB_BASE_URL.rstrip('/')}/{enc_league}"
+    return build_prefilled_trade_url(league, trade2_query)
 
 
 def _format_trade_filter_hints(
@@ -1552,7 +1549,7 @@ def audit_build_upgrades(
             live_built: UpgradeRecommendation | None = None
             if pricing_mode == "live_trade2" and divine_exalted is not None:
                 try:
-                    max_ex = max(1.0, round(slot_cap_div * divine_exalted, 1))
+                    max_ex = slot_cap_div * divine_exalted
                     live_kwargs: dict[str, Any] = {
                         "build_slot": scratch,
                         "metric": pob_metric,

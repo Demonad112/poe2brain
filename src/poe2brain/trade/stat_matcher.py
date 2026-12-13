@@ -16,6 +16,7 @@ from poe2brain.trade.item_parser import (
     resolve_slot_or_category,
     resolve_trade_category,
 )
+from poe2brain.trade.ranking import budget_sort
 
 PLACEHOLDER_MAP: tuple[tuple[tuple[int, ...], ...], ...] = (
     ((),),
@@ -1359,6 +1360,7 @@ def build_item_trade_query(
     if bundle is None:
         bundle = get_default_bundle()
 
+    validate_trade_budget(max_price_exalted)
     fuzzy_pct = max(0.0, (1.0 - roll_tolerance) * 100.0)
     query, and_filters, filters_block, trade_category, explicit_like_count = (
         _build_item_query_skeleton(
@@ -1389,7 +1391,7 @@ def build_item_trade_query(
     if filters_block:
         query["filters"] = filters_block
 
-    return {"query": query, "sort": {"price": "asc"}}
+    return {"query": query, "sort": budget_sort(query, category=trade_category, bundle=bundle)}
 
 
 def cap_unauth_stat_groups(
@@ -1640,5 +1642,5 @@ def build_natural_trade_query(
     if filters_block:
         query["filters"] = filters_block
 
-    sort_spec = {"statgroup.0": "desc"} if weight_filters else {"price": "asc"}
+    sort_spec = {"statgroup.0": "desc"} if weight_filters else budget_sort(query, bundle=bundle)
     return {"query": query, "sort": sort_spec}

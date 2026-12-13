@@ -7,6 +7,13 @@
 - Save a paste with `poe2_triage_dump(items=..., track=True, compare_to="previous")` or `poe2 trade stash track --file dump.txt`. Use `stash history` and `stash diff --compare-to TIMESTAMP` for league totals and separate quantity and price effects.
 - Replay Exalted prices with `poe2_market_scan(since="YYYY-MM-DD", date="YYYY-MM-DD", item="Divine")` or `poe2 econ replay [--since DATE] [item]`. Omit the item for movers and report actual archive dates.
 
+## Shopping under a cap
+
+- Use `poe2 trade link --category bow --max-price 50ex --max-level 75` or `poe2_trade_link` with `max_price` and `max_level`. An Exalted cap includes equivalent currencies. A suffix such as `2d` restricts the ask to Divine. Keep Gold fees separate.
+- Capped gear defaults to uncorrupted offers sorted by a panel stat or weighted rolls. The capped `tri_res_life` preset scores Life plus twice total Resistance. Pass hard stat floors for mandatory rolls, `weighted_stats` for custom preferences or `sort="price_asc"` to compare by price.
+- The public API samples by a leading stat when weighted sums require login. Open `prefilled_url` for the weighted search. With `fetch_sample`, compare `attribute_score`, `score_per_exalted`, `pareto_optimal` and `best_value` within the fetched sample.
+- With a build, use `poe2_find_upgrades` to compare `best_under_cap_id` and `best_value_id` from PoB2 gain and effective cost. Refresh the winning ask before buying.
+
 ## Multi-Slot Budget Plans
 
 Use `poe2_plan_upgrades` to compare budgets against one offer set (reuse `listing_id` for dual-slot rings, report `constraints`/`rejection_counts`, refresh winning asks before buying). For CN/custom shortlists, pass `offers.json` (EN PoB2 text; optional `label`, `trade_url`, `required_level`, `price_amount`, `price_currency`, `gold_fee`):

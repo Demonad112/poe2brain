@@ -215,9 +215,11 @@ async def test_budget_plan_live_cli_and_supplied_stdio(
     def market(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             body = json.loads(request.content)
-            direction = body["sort"]["price"]
             stats = body["query"]["stats"]
-            strategy = direction
+            direction = body["sort"].get("price")
+            strategy = direction or "attribute"
+            if not direction:
+                assert body["sort"] == {"stat." + stats[0]["filters"][0]["id"]: "desc"}
             if stats and stats[0]["type"] == "and":
                 strategy = "high" if len(stats[0]["filters"]) == 1 else "paired"
             searches.append(strategy)
@@ -268,12 +270,15 @@ async def test_budget_plan_live_cli_and_supplied_stdio(
         assert live.exit_code == 0, live.output
         report = json.loads(live.stdout)
         source = report["offer_source"]
-        assert searches == ["asc", "desc", "high", "paired"]
+        assert searches == ["attribute", "asc", "high", "paired"]
         assert list(map(len, fetches)) == [10, 1]
         requested = [listing_id for batch in fetches for listing_id in batch]
         assert len(set(requested)) == len(requested)
         assert source["kind"] == "international_trade2"
         assert source["searches"][0]["market_matches"] == 1234
+        broad, budget = source["searches"][0]["queries"][:2]
+        assert broad["price_sort"] is None and next(iter(broad["sort"])).startswith("stat.")
+        assert budget["price_sort"] == "asc"
         assert len(source["offers"]) == 11
         expensive, cheap = (plan["picks"][0] for plan in report["plans"])
         assert (expensive["listing_id"], cheap["listing_id"]) == ("target", "1")
@@ -293,7 +298,7 @@ async def test_budget_plan_live_cli_and_supplied_stdio(
         saved = runner.invoke(app, [*cmd, "--offers", str(replay)])
         assert saved.exit_code == 0, saved.output
         assert json.loads(saved.stdout)["plans"] == report["plans"]
-        assert searches == ["asc", "desc", "high", "paired"]
+        assert searches == ["attribute", "asc", "high", "paired"]
 
     target = next(o for o in source["offers"] if o["listing_id"] == "target")
     target["item_text"] = "\r\n".join(

@@ -177,6 +177,8 @@ def estimate_poe2_gold_respec(
 
 class LiveUpgradeCandidate(Poe2Model):
     rank: int
+    pareto_optimal: bool = False
+    best_value: bool = False
     listing: TradeListing
     trade_url: str
     upgrade_diff: ItemUpgradeDiff
@@ -202,6 +204,8 @@ class LiveSlotUpgradeReport(Poe2Model):
     trade_url: str | None = None
     total_market_matches: int = 0
     slot_weights: SlotStatWeights
+    best_under_cap_id: str | None = None
+    best_value_id: str | None = None
     candidates: list[LiveUpgradeCandidate] = Field(default_factory=list)
     unfinished: dict[str, Any] | None = Field(default=None, exclude_if=lambda value: value is None)
     warnings: list[str] = Field(default_factory=list)
@@ -1339,7 +1343,18 @@ def compute_slot_trade_weights(
         if k in ("type_filters", "trade_filters", "equipment_filters", "req_filters")
     }
     min_count = 3 if len(count_filters) >= 5 else (2 if len(count_filters) >= 2 else 1)
-    sort_spec = {"price": "desc" if max_price_exalted is not None else "asc"}
+    sort_spec = {"price": "asc"}
+    if max_price_exalted is not None:
+        clean_filters["misc_filters"] = {"filters": {"corrupted": {"option": "false"}}}
+        if count_filters:
+            sort_spec = {"stat." + count_filters[0]["id"]: "desc"}
+        if (
+            res.get("equippedPhysicalDps")
+            and metric != "TotalEHP"
+            and count_filters
+            and count_filters[0]["id"] in {"explicit.stat_1509134228", "explicit.stat_1940865751"}
+        ):
+            sort_spec = {"pdps": "desc"}
     unauth_trade2_payload: dict[str, Any] = (
         {
             "query": {
@@ -1393,6 +1408,7 @@ def find_live_slot_upgrades(
     include_unfinished: bool = False,
     pob_lock: Any | None = None,
 ) -> LiveSlotUpgradeReport:
+    from poe2brain.trade.ranking import frontier
     from poe2brain.trade.trade2_client import TRADE2_MAX_FETCH_BATCH
     from poe2brain.trade.upgrade_queries import (
         compare_unfinished_upgrades,
@@ -1467,6 +1483,8 @@ def find_live_slot_upgrades(
                 if strategy != "broad":
                     continue
                 query["stats"] = []
+                strategy = "requested_affixes"
+                body["sort"] = {"stat." + required_stats[0]["filters"][0]["id"]: "desc"}
             query["stats"].extend(required_stats)
             constrained.append((strategy, body))
         queries = constrained
@@ -1484,6 +1502,7 @@ def find_live_slot_upgrades(
         queries,
         league=league,
         securable_only=securable_only,
+        both_price_ends=max_price_exalted is not None,
         fetch_limit=max(TRADE2_MAX_FETCH_BATCH, candidate_limit),
     )
     market = pages[0][2]
@@ -1493,7 +1512,10 @@ def find_live_slot_upgrades(
         if item.listing_id in url_by_id
         and item.price_exalted > 0
         and (not securable_only or item.is_instant_buyout)
-        and (max_price_exalted is None or item.price_exalted <= max_price_exalted)
+        and (
+            max_price_exalted is None
+            or (not item.corrupted and item.price_exalted <= max_price_exalted)
+        )
         and (item.required_level is None or item.required_level <= level)
     ]
     unfinished = None
@@ -1657,11 +1679,26 @@ def find_live_slot_upgrades(
     scored.sort(
         key=lambda pair: (
             pair[1].upgrade_diff.is_brick,
-            -pair[0],
+            -pair[0] if pair[0] > 0 else -objective_gain(pair[1].upgrade_diff),
             pair[1].effective_total_cost_exalted,
             -getattr(pair[1].upgrade_diff, secondary),
         )
     )
+    # Use the same secondary tie-breaks as the displayed rows, before slicing to the limit.
+    gains = [
+        (c.listing.listing_id, objective_gain(c.upgrade_diff), c.effective_total_cost_exalted)
+        for _, c in scored
+        if not c.upgrade_diff.is_brick
+        and c.effective_total_cost_exalted
+        and objective_gain(c.upgrade_diff) > 0
+    ]
+    efficient = frontier(gains)
+    best = max(gains, key=lambda p: (p[1], -p[2]), default=None)
+    value = max(gains, key=lambda p: (p[1] / p[2], -p[2]), default=None)
+    for _, candidate in scored:
+        candidate.pareto_optimal = candidate.listing.listing_id in efficient
+        candidate.best_value = bool(value and value[0] == candidate.listing.listing_id)
+
     ranked_candidates: list[LiveUpgradeCandidate] = []
     for rank, (_, cand) in enumerate(scored[:candidate_limit], start=1):
         cand.rank = rank
@@ -1680,6 +1717,8 @@ def find_live_slot_upgrades(
         total_market_matches=market.total,
         slot_weights=slot_weights,
         candidates=ranked_candidates,
+        best_under_cap_id=best[0] if best else None,
+        best_value_id=value[0] if value else None,
         unfinished=unfinished,
         warnings=report_warnings,
     )

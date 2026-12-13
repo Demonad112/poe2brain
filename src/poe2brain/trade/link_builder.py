@@ -25,14 +25,23 @@ from poe2brain.config import (
     normalize_league_name,
 )
 from poe2brain.models.common import Poe2Model
+from poe2brain.models.trade import ListingRanking
 from poe2brain.trade.ee2_bundle import EE2Bundle, get_default_bundle
 from poe2brain.trade.item_parser import resolve_slot_or_category
+from poe2brain.trade.ranking import (
+    budget_sort,
+    can_score_publicly,
+    eligible,
+    rank_listings,
+    search_budget,
+)
 from poe2brain.trade.stat_matcher import (
     MatchedStat,
     NaturalStatCandidate,
     cap_unauth_stat_groups,
     match_mod_line,
     resolve_natural_stat,
+    validate_trade_budget,
 )
 from poe2brain.trade.trade2_client import (
     VALID_STATUS_OPTIONS,
@@ -257,7 +266,7 @@ class TradePresetSummary(Poe2Model):
     description: str
 
 
-class TradeLinkSampleListing(Poe2Model):
+class TradeLinkSampleListing(ListingRanking):
     listing_id: str
     label: str
     price_amount: float
@@ -1427,13 +1436,29 @@ def build_trade_link(
             sanctified = p_spec.sanctified
         if fractured is None:
             fractured = p_spec.fractured
-        if sort is None:
+        if sort is None and (p_spec.sort != "price_asc" or max_price is None):
             sort = p_spec.sort
         preset_stats = list(p_spec.stats)
         preset_any_stats = list(p_spec.any_stats)
         preset_min_any = p_spec.min_any_match
 
+    soft_resists = (
+        resolved_preset_name == "tri_res_life"
+        and max_price is not None
+        and not weighted_stats
+        and sort is None
+        and min_weight is None
+        and max_weight is None
+    )
     warnings: list[str] = []
+    if soft_resists:
+        preset_stats = []
+        weighted_stats = {"total life": 1, "total res": 2}
+        min_weight = 120
+        warnings.append(
+            "Budgeted tri_res_life scores Life plus twice total Resistance. "
+            "Pass explicit stat floors to require specific rolls."
+        )
     if p_spec is not None and p_spec.patch_1_0_warning:
         warnings.append(p_spec.patch_1_0_warning)
     resolved_filters: list[ResolvedStatFilter] = []
@@ -1505,6 +1530,13 @@ def build_trade_link(
     _set_range(filters_block, "misc_filters", "area_level", min_area_level, None)
     _set_range(filters_block, "misc_filters", "stack_size", min_stack_size, None)
     _set_range(filters_block, "misc_filters", "unidentified_tier", min_unidentified_tier, None)
+    if (
+        max_price is not None
+        and corrupted is None
+        and twice_corrupted is not True
+        and (unique_name or (stat_cat or "").startswith(("weapon", "armour", "accessory")))
+    ):
+        corrupted = False
     _set_tri_bool(filters_block, "misc_filters", "corrupted", corrupted)
     _set_tri_bool(filters_block, "misc_filters", "twice_corrupted", twice_corrupted)
     _set_tri_bool(filters_block, "misc_filters", "identified", identified)
@@ -1528,7 +1560,12 @@ def build_trade_link(
     if price_currency is not None:
         c_low = price_currency.strip().lower()
         c_alias = {"d": "divine", "div": "divine", "c": "chaos", "e": "exalted", "ex": "exalted"}
-        eff_cur = c_alias.get(c_low, c_low)
+        explicit = c_alias.get(c_low, c_low)
+        if eff_cur and eff_cur != explicit:
+            raise ValueError(
+                f"Conflicting price currency ({eff_cur}) and price_currency ({explicit})."
+            )
+        eff_cur = explicit
         if eff_cur not in VALID_PRICE_CURRENCIES:
             raise ValueError(
                 f"Invalid price_currency {price_currency!r}; "
@@ -1542,9 +1579,9 @@ def build_trade_link(
         if eff_cur is not None:
             price_obj["option"] = eff_cur
         if min_p_amt is not None:
-            price_obj["min"] = int(min_p_amt) if min_p_amt.is_integer() else round(min_p_amt, 2)
+            price_obj["min"] = int(min_p_amt) if min_p_amt.is_integer() else min_p_amt
         if max_p_amt is not None:
-            price_obj["max"] = int(max_p_amt) if max_p_amt.is_integer() else round(max_p_amt, 2)
+            price_obj["max"] = int(max_p_amt) if max_p_amt.is_integer() else max_p_amt
         filters_block.setdefault("trade_filters", {"filters": {}})["filters"]["price"] = price_obj
 
     _set_range(filters_block, "trade_filters", "fee", None, max_gold_fee)
@@ -1941,20 +1978,6 @@ def build_trade_link(
             "API caps searches at 3 stat groups (log in on pathofexile.com or merge groups)."
         )
 
-    # Sort resolution
-    if sort is None:
-        resolved_sort = {"statgroup.0": "desc"} if weight_grps else {"price": "asc"}
-    elif isinstance(sort, Mapping):
-        resolved_sort = {str(k): str(v) for k, v in sort.items()}
-    else:
-        s_key = str(sort).strip().lower()
-        if s_key in SORT_PRESETS:
-            resolved_sort = dict(SORT_PRESETS[s_key])
-        else:
-            raise ValueError(
-                f"Unknown sort {sort!r}; expected one of {sorted(SORT_PRESETS)} or a dict."
-            )
-
     inner_query: dict[str, Any] = {
         "status": {"option": status_norm},
         "stats": stats_list,
@@ -1965,6 +1988,24 @@ def build_trade_link(
         inner_query["type"] = base_type.strip()
     if filters_block:
         inner_query["filters"] = filters_block
+
+    # Sort resolution
+    if sort is None:
+        resolved_sort = (
+            {"statgroup.0": "desc"}
+            if weight_grps
+            else budget_sort(inner_query, category=stat_cat, bundle=bundle)
+        )
+    elif isinstance(sort, Mapping):
+        resolved_sort = {str(k): str(v) for k, v in sort.items()}
+    else:
+        s_key = str(sort).strip().lower()
+        if s_key in SORT_PRESETS:
+            resolved_sort = dict(SORT_PRESETS[s_key])
+        else:
+            raise ValueError(
+                f"Unknown sort {sort!r}; expected one of {sorted(SORT_PRESETS)} or a dict."
+            )
 
     payload: dict[str, Any] = {"query": inner_query, "sort": resolved_sort}
     prefilled_url = build_prefilled_trade_url(resolved_league, payload)
@@ -1980,12 +2021,20 @@ def build_trade_link(
         owns_client = trade2_client is None
         client = trade2_client or Trade2Client()
         try:
-            search_resp = client.search(
-                payload,
-                league=resolved_league,
-                status_option=status_norm,
-                sort=resolved_sort,
-            )
+            if can_score_publicly(payload):
+                search_resp, submitted = search_budget(client, payload, league=resolved_league)
+                warnings.append(
+                    "Public Trade2 uses a count group sorted by "
+                    + next(iter(submitted["sort"]))
+                    + ". The prefilled URL and local scores use the weighted sum."
+                )
+            else:
+                search_resp = client.search(
+                    payload,
+                    league=resolved_league,
+                    status_option=status_norm,
+                    sort=resolved_sort,
+                )
             verified = True
             qid = search_resp.id or None
             total_matches = search_resp.total
@@ -1999,18 +2048,26 @@ def build_trade_link(
                 )
             elif fetch_sample > 0 and search_resp.result:
                 cap = min(int(fetch_sample), 10)
+                sample_size = 10 if max_p_amt is not None else cap
                 raw_rows = client.fetch(
-                    search_resp.result[:cap],
+                    search_resp.result[:sample_size],
                     query_id=qid,
-                    max_items=cap,
+                    max_items=sample_size,
                     browser_url=trade_url,
                 )
                 parsed_rows = client.parse_listings(raw_rows, league=resolved_league)
+                parsed_rows = [r for r in parsed_rows if eligible(r, inner_query)]
+                if max_p_amt is not None:
+                    parsed_rows = rank_listings(parsed_rows, raw_rows, payload)
                 for lst in parsed_rows[:cap]:
                     lbl = f"{lst.item_name or ''} {lst.base_type}".strip()
                     sample_listings.append(
                         TradeLinkSampleListing(
                             listing_id=lst.listing_id,
+                            attribute_score=lst.attribute_score,
+                            score_per_exalted=lst.score_per_exalted,
+                            pareto_optimal=lst.pareto_optimal,
+                            best_value=lst.best_value,
                             label=lbl,
                             price_amount=lst.price_amount,
                             price_currency=lst.price_currency,
@@ -2121,7 +2178,7 @@ def build_weighted_sum_trade_query(
     max_price_exalted: float | None = None,
     league: str = DEFAULT_LEAGUE,
     status: str = "securable",
-    sort: str | Mapping[str, str] = "price_asc",
+    sort: str | Mapping[str, str] | None = None,
     rarity: str | None = None,
     min_rune_sockets: int | None = None,
     min_ilvl: int | None = None,
@@ -2137,7 +2194,7 @@ def build_weighted_sum_trade_query(
     - `Sequence[Mapping[str, Any]]` (`{"stat_id"|"id"|"stat": ..., "weight": ...}`), or
     - `Sequence[tuple[str, float]]` / `Sequence[str]` (`"fire res*1.5"`).
 
-    Defaults to `sort: {"price": "asc"}` and `status: {"option": "securable"}`.
+    Capped searches default to descending weight. Uncapped searches default to price.
     Returns a dict containing `"query"`, `"sort"`, `"trade_url"`, `"prefilled_url"`,
     `"league"`, `"category"`, `"min_sum"`, and `"filter_count"`.
     """
@@ -2179,14 +2236,11 @@ def build_weighted_sum_trade_query(
             int(min_rune_sockets),
             None,
         )
-    if max_price_exalted is not None and max_price_exalted > 0:
-        max_p = (
-            int(max_price_exalted)
-            if float(max_price_exalted).is_integer()
-            else round(float(max_price_exalted), 2)
-        )
+    validate_trade_budget(max_price_exalted)
+    if max_price_exalted is not None:
+        _set_tri_bool(filters_block, "misc_filters", "corrupted", False)
         filters_block.setdefault("trade_filters", {"filters": {}})["filters"]["price"] = {
-            "max": max_p
+            "max": max_price_exalted
         }
 
     # Normalize heterogeneous stat_weights inputs into (raw_key, weight, roll_min, roll_max)
@@ -2283,7 +2337,13 @@ def build_weighted_sum_trade_query(
     if w_bounds:
         w_grp["value"] = w_bounds
 
-    if isinstance(sort, Mapping):
+    if sort is None:
+        resolved_sort = (
+            {"statgroup.0": "desc"}
+            if max_price_exalted is not None and weight_filters
+            else {"price": "asc"}
+        )
+    elif isinstance(sort, Mapping):
         resolved_sort = {str(k): str(v) for k, v in sort.items()}
     else:
         s_key = str(sort).strip().lower()

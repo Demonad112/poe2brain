@@ -12,6 +12,13 @@ from poe2brain.config import DEFAULT_LEAGUE, normalize_league_name
 from poe2brain.models.trade import BudgetObjective, BudgetOffer
 
 
+def _ranking_text(row: dict[str, Any]) -> str:
+    if row.get("attribute_score") is None:
+        return ""
+    value = " | Best value" if row["best_value"] else ""
+    return f" | Score {row['attribute_score']:g} ({row['score_per_exalted']:g}/Ex){value}"
+
+
 def Table(*args: Any, **kwargs: Any) -> Any:
     from rich.table import Table as _RichTable
 
@@ -811,7 +818,7 @@ def trade_upgrades_cmd(
     no_pob: Annotated[
         bool,
         typer.Option(
-            "--no-pob", help="Skip headless PoB2 ranking and return raw trade2 candidates."
+            "--no-pob", help="Rank capped trade candidates by their rolls without PoB2."
         ),
     ] = False,
     include_unfinished: Annotated[
@@ -878,6 +885,8 @@ def trade_upgrades_cmd(
                     f"({diff['full_dps_delta']:+,.1f}) | "
                     f"EHP {diff['total_ehp_pct']:+.1f}%{topoff_s}"
                 )
+                if cand.get("best_value"):
+                    console.print("     Best gain per Ex")
                 if cand["trade_url"] != data["trade_url"]:
                     console.print(f"     {cand['trade_url']}")
         else:
@@ -887,7 +896,12 @@ def trade_upgrades_cmd(
             )
             for lst in data.get("listings", [])[:10]:
                 item_lbl = f"{lst.get('item_name') or ''} {lst['base_type']}".strip()
-                console.print(f"  • [{lst['sale_type']}] {item_lbl} — {lst['price_exalted']} Ex")
+                fee = f", {lst['fee']:,} Gold" if lst.get("fee") is not None else ""
+                console.print(
+                    f"  • [{lst['sale_type']}] {item_lbl} — {lst['price_exalted']} Ex{fee}"
+                    + _ranking_text(lst),
+                    markup=False,
+                )
 
     _run_cli(json_output, _compute, _render)
 
@@ -1366,8 +1380,9 @@ def trade_link_cmd(
         typer.Option(
             "--sort",
             help=(
-                "Sort order (price_asc|price_desc|weight_desc|dps_desc|pdps_desc|"
-                "es_desc|ilvl_desc)."
+                "Capped equipment defaults to strongest rolls. Override with price_asc, "
+                "price_desc, weight_desc, dps_desc, pdps_desc, edps_desc, es_desc, ar_desc, "
+                "ev_desc, ilvl_desc or indexed_desc."
             ),
         ),
     ] = None,
@@ -1574,7 +1589,8 @@ def trade_link_cmd(
             fee_s = f", {lst['gold_fee']:,} Gold" if lst.get("gold_fee") is not None else ""
             console.print(
                 f"  • [{lst['sale_type']}] {lst['label']} — {lst['price_amount']:g} "
-                f"{lst['price_currency']} ({lst['price_exalted']:g} Ex{fee_s})",
+                f"{lst['price_currency']} ({lst['price_exalted']:g} Ex{fee_s})"
+                + _ranking_text(lst),
                 markup=False,
             )
         for line in data.get("cn_filter_guide", []):

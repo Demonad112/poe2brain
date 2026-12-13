@@ -7,6 +7,7 @@ import re
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -34,6 +35,15 @@ from poe2brain.trade.item_parser import (
     extract_granted_skill_lines,
     extract_socketed_rune_names,
     strip_wiki_markup,
+)
+from poe2brain.trade.ranking import (
+    budget_sort,
+    can_score_publicly,
+    eligible,
+    price_filter,
+    public_budget_body,
+    rank_listings,
+    search_budget,
 )
 
 DEFAULT_TRADE2_STATIC_TTL_SECONDS: float = 14400.0  # 4 hours
@@ -652,13 +662,12 @@ class Trade2Client:
 
         raw = dict(query) if query is not None else {}
         if "query" in raw and isinstance(raw["query"], Mapping):
-            inner_query = dict(raw["query"])
-            resolved_sort = (
-                dict(sort) if sort is not None else dict(raw.get("sort") or {"price": "asc"})
-            )
+            inner_query = deepcopy(raw["query"])
+            if sort is None:
+                sort = raw.get("sort")
         else:
-            inner_query = raw
-            resolved_sort = dict(sort) if sort is not None else {"price": "asc"}
+            inner_query = deepcopy(raw)
+        resolved_sort = dict(sort) if sort is not None else budget_sort(inner_query)
 
         if securable_only is True or status_option is not None or "status" not in inner_query:
             inner_query["status"] = {"option": resolved_status}
@@ -690,6 +699,8 @@ class Trade2Client:
             securable_only=securable_only,
             sort=sort,
         )
+        if can_score_publicly(body):
+            body = public_budget_body(body)
         league = normalize_league_name(league)
         url = f"{self.base_url}/search/poe2/{quote(league, safe='')}"
         resp = self.http_client.post_json(url, json_body=body)
@@ -719,6 +730,8 @@ class Trade2Client:
             securable_only=securable_only,
             sort=sort,
         )
+        if can_score_publicly(body):
+            body = public_budget_body(body)
         league = normalize_league_name(league)
         url = f"{self.base_url}/search/poe2/{quote(league, safe='')}"
         resp = await self.http_client.apost_json(url, json_body=body)
@@ -853,6 +866,9 @@ class Trade2Client:
         if not isinstance(listing, Mapping) or not isinstance(item_obj, Mapping):
             return None
 
+        if item_obj.get("league") and item_obj["league"] != normalize_league_name(league):
+            return None
+
         price = listing.get("price")
         if not isinstance(price, Mapping):
             return None
@@ -931,35 +947,6 @@ class Trade2Client:
                 out.append(parsed)
         return out
 
-    def _priced_matches(
-        self,
-        raw_entries: Sequence[Mapping[str, Any]],
-        *,
-        league: str,
-        rates: Mapping[str, float],
-        query: Mapping[str, Any] | None,
-        status_option: str | None,
-        securable_only: bool | None,
-    ) -> list[TradeListing]:
-        submitted = self._prepare_search_body(
-            query, status_option=status_option, securable_only=securable_only, sort=None
-        )["query"]
-        buyouts = submitted["status"]["option"] == "securable"
-        price = (
-            submitted.get("filters", {})
-            .get("trade_filters", {})
-            .get("filters", {})
-            .get("price", {})
-        )
-        max_ex = price.get("max") if price.get("option") in (None, "exalted") else None
-        listings = self.parse_listings(raw_entries, league=league, currency_rates=rates)
-        return [
-            listing
-            for listing in listings
-            if (not buyouts or listing.is_instant_buyout)
-            and (max_ex is None or listing.price_exalted <= max_ex)
-        ]
-
     def price_check(
         self,
         query: Mapping[str, Any] | None = None,
@@ -971,14 +958,18 @@ class Trade2Client:
         limit: int | None = None,
         sort: Mapping[str, str] | None = None,
     ) -> DetailedPriceCheckResult:
-        fetch_cap = max(limit, 10) if limit is not None else max_fetch
-        search_res = self.search(
-            query,
-            league=league,
-            status_option=status_option,
-            securable_only=securable_only,
-            sort=sort,
+        body = self._prepare_search_body(
+            query, status_option=status_option, securable_only=securable_only, sort=sort
         )
+        league = normalize_league_name(league)
+        capped = price_filter(body["query"]).get("max") is not None
+        if can_score_publicly(body):
+            search_res, _ = search_budget(self, body, league=league, securable_only=securable_only)
+        else:
+            search_res = self.search(body, league=league)
+
+        # Price distributions remain seller-deduplicated. Upgrade rankings use individual asks.
+        fetch_cap = max(limit, 10) if limit is not None else max_fetch
         if not search_res.result:
             return summarize_price_check(
                 [],
@@ -995,15 +986,12 @@ class Trade2Client:
             max_items=fetch_cap,
             browser_url=search_res.trade_url,
         )
-        listings = self._priced_matches(
-            raw_fetched,
-            league=league,
-            rates=rates_map,
-            query=query,
-            status_option=status_option,
-            securable_only=securable_only,
-        )
-        return summarize_price_check(
+        listings = [
+            row
+            for row in self.parse_listings(raw_fetched, league=league, currency_rates=rates_map)
+            if eligible(row, body["query"])
+        ]
+        report = summarize_price_check(
             listings,
             league=league,
             query_id=search_res.id,
@@ -1011,6 +999,12 @@ class Trade2Client:
             total_matches=search_res.total,
             divine_exalted=div_ex,
         )
+        if capped and "price" not in body["sort"]:
+            ranked = rank_listings(listings, raw_fetched, body)
+            report.listings = ranked[:limit]
+            report.securable_listings = [row for row in ranked if row.is_instant_buyout]
+            report.whisper_listings = [row for row in ranked if row.sale_type == SaleType.WHISPER]
+        return report
 
 
 def _dedupe_ids(item_ids: Sequence[str], *, max_items: int | None) -> list[str]:

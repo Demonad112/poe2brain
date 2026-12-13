@@ -38,7 +38,7 @@ FIXTURE_AMAZON = (
 )
 
 
-def test_w05b_build_trade2_weighted_filter_emits_weight_type_asc_and_url() -> None:
+def test_w05b_build_trade2_weighted_filter_emits_weight_desc_and_url() -> None:
     slot_weights = SlotStatWeights(
         equipment_slot="Gloves",
         objective="FullDPS",
@@ -87,7 +87,7 @@ def test_w05b_build_trade2_weighted_filter_emits_weight_type_asc_and_url() -> No
     out = build_trade2_weighted_filter(
         slot_weights, league="Forbidden Rites", securable_only=True
     )
-    assert out["sort"] == {"price": "asc"}
+    assert out["sort"] == {"statgroup.0": "desc"}
     assert out["query"]["status"] == {"option": "securable"}
     assert out["query"]["filters"]["type_filters"]["filters"]["category"] == {
         "option": "armour.gloves"
@@ -111,7 +111,7 @@ def test_w05b_build_trade2_weighted_filter_emits_weight_type_asc_and_url() -> No
     qs = parse_qs(urlparse(trade_url).query)
     decoded = json.loads(unquote(qs["q"][0]))
     assert decoded["query"]["stats"][0]["type"] == "weight"
-    assert decoded["sort"] == {"price": "asc"}
+    assert decoded["sort"] == {"statgroup.0": "desc"}
     assert decoded["query"]["status"] == {"option": "securable"}
 
 
@@ -126,7 +126,7 @@ def test_w05b_pob_compute_slot_trade_weights_live_bridge(shared_pob_service: Bui
             securable_only=True,
         )
         twf = weights.trade2_weighted_filter
-        assert twf["sort"] == {"price": "asc"}
+        assert twf["sort"] == {"statgroup.0": "desc"}
         assert twf["query"]["status"] == {"option": "securable"}
         assert twf["query"]["stats"][0]["type"] == "weight"
         assert twf["query"]["stats"][0]["value"]["min"] > 0

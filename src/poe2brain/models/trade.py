@@ -42,7 +42,14 @@ class CurrencyQuote(Poe2Model):
     source: str = "poe2scout"
 
 
-class TradeListing(Poe2Model):
+class ListingRanking(Poe2Model):
+    attribute_score: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    score_per_exalted: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    pareto_optimal: bool | None = Field(default=None, exclude_if=lambda v: v is None)
+    best_value: bool | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
+class TradeListing(ListingRanking):
     listing_id: str
     item_name: str | None = None
     base_type: str

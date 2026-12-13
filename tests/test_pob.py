@@ -728,8 +728,10 @@ def test_find_live_slot_upgrades_mocked_closed_loop(
         url = str(request.url)
         if "/api/trade2/search/poe2/" in url:
             body = json.loads(request.content.decode("utf-8"))
-            if body["sort"] == {"price": "desc"}:
-                assert body["query"]["stats"][0]["type"] == "count"
+            if body["query"]["stats"][0]["type"] == "count":
+                assert body["sort"] == {
+                    "stat." + body["query"]["stats"][0]["filters"][0]["id"]: "desc"
+                }
                 assert len(body["query"]["stats"][0]["filters"]) >= 4
             return httpx.Response(
                 200,

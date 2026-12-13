@@ -615,7 +615,10 @@ def poe2_find_upgrades(
     stat_filters: list[str] | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Rank PoB2 upgrades. include_unfinished compares asks plus expected craft costs."""
+    """Rank by PoB2 gain or rolls under budget. best_value marks gain per Ex.
+
+    include_unfinished adds expected crafting costs.
+    """
     return common._safe_tool_call(
         lambda: execute_find_upgrades(
             equip_slot=equip_slot,
@@ -1028,7 +1031,10 @@ def poe2_trade_link(
     search_limit: int = 10,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Generate a verified PoE2 Trade2 search or bulk exchange URL for any item/stat scenario."""
+    """Build a Trade2 or exchange URL. Capped gear favors high rolls.
+
+    Use weighted_stats for custom scores and fetch_sample for value per Ex.
+    """
     return common._safe_tool_call(
         lambda: execute_trade_link(
             preset=preset,

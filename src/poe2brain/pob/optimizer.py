@@ -12,10 +12,8 @@ from pydantic import Field
 
 from poe2brain.config import (
     DEFAULT_LEAGUE,
-    GGG_TRADE2_WEB_BASE_URL,
     GameRealm,
     get_game_realm,
-    normalize_league_name,
     require_international,
 )
 from poe2brain.models.builds import (
@@ -1267,7 +1265,10 @@ def find_megalomaniac_upgrades(
 ) -> MegalomaniacSearchReport:
     """Rank unallocated Notables for a Megalomaniac Jewel and compile a Trade2 search."""
     from poe2brain.trade.ee2_bundle import get_default_bundle
+    from poe2brain.trade.link_builder import build_prefilled_trade_url
+    from poe2brain.trade.stat_matcher import validate_trade_budget
 
+    validate_trade_budget(max_exalted)
     require_international("Megalomaniac trade search")
     ranked = service.rank_passive_upgrades(
         slot=slot,
@@ -1338,10 +1339,10 @@ def find_megalomaniac_upgrades(
     combos_3.sort(key=lambda c: c.combined_delta, reverse=True)
 
     trade_filters: dict[str, Any] = {}
-    if max_exalted is not None and max_exalted > 0:
+    if max_exalted is not None:
         trade_filters["trade_filters"] = {
             "filters": {
-                "price": {"option": "exalted", "max": int(max_exalted)},
+                "price": {"max": max_exalted},
             }
         }
     # Unauth GGG trade2 allows up to 35 filters cleanly in a single `count` group
@@ -1366,11 +1367,7 @@ def find_megalomaniac_upgrades(
         },
         "sort": {"price": "asc"},
     }
-    from urllib.parse import quote as url_quote
-
-    enc_league = url_quote(league, safe="")
-    q_encoded = url_quote(json.dumps(trade2_query, separators=(",", ":")), safe="")
-    trade_url = f"{GGG_TRADE2_WEB_BASE_URL}/{enc_league}?q={q_encoded}"
+    trade_url = build_prefilled_trade_url(league, trade2_query)
 
     return MegalomaniacSearchReport(
         slot_name=slot,
@@ -2344,11 +2341,13 @@ def build_trade2_weighted_filter(
 
     Preserves slot/type/trade/equipment/req filters from PoB2 while replacing the broken
     flat `type: "count"` / `sort: price desc` payload with normalized marginal weights,
-    a calibrated minimum weighted-sum threshold, `sort: {"price": "asc"}`,
+    a calibrated minimum weighted-sum threshold, descending weight under a cap,
     `status: {"option": "securable"}`, and a prefilled `trade_url`.
     """
     from copy import deepcopy
-    from urllib.parse import quote as url_quote
+
+    from poe2brain.trade.link_builder import build_prefilled_trade_url
+    from poe2brain.trade.ranking import budget_sort
 
     existing = slot_weights.trade2_weighted_filter
     raw_query = (
@@ -2367,7 +2366,8 @@ def build_trade2_weighted_filter(
     clean_filters = {
         k: deepcopy(v)
         for k, v in raw_filters.items()
-        if k in ("type_filters", "trade_filters", "equipment_filters", "req_filters")
+        if k
+        in ("type_filters", "trade_filters", "equipment_filters", "req_filters", "misc_filters")
     }
 
     positive_entries = []
@@ -2434,12 +2434,9 @@ def build_trade2_weighted_filter(
                 else []
             ),
         },
-        "sort": {"price": "asc"},
     }
-    norm_league = normalize_league_name(league)
-    enc_league = url_quote(norm_league, safe="")
-    q_encoded = url_quote(json.dumps(trade2_body, separators=(",", ":")), safe="")
-    trade_url = f"{GGG_TRADE2_WEB_BASE_URL}/{enc_league}?q={q_encoded}"
+    trade2_body["sort"] = budget_sort(trade2_body["query"])
+    trade_url = build_prefilled_trade_url(league, trade2_body)
 
     return {
         **trade2_body,

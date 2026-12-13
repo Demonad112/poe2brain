@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 from pydantic import Field
 
-from poe2brain.config import DEFAULT_LEAGUE
+from poe2brain.config import DEFAULT_LEAGUE, normalize_league_name
 from poe2brain.models.builds import SlotStatWeights
 from poe2brain.models.common import Poe2Model
 from poe2brain.models.items import ItemRarity, ModDomain, ParsedItem
@@ -25,9 +26,11 @@ from poe2brain.trade.item_parser import (
     resolve_slot_or_category,
     resolve_trade_category,
 )
+from poe2brain.trade.ranking import budget_sort
 from poe2brain.trade.stat_matcher import (
     DISCRETE_EXACT_MIN_RE,
     build_natural_trade_query,
+    validate_trade_budget,
 )
 
 if TYPE_CHECKING:
@@ -300,6 +303,8 @@ class TradeAdvisor:
         constraints or PoB2 `SlotStatWeights`, returning priced `TradeListing` entries
         with ready-to-evaluate `.pob_item_text` for `GetMiscCalculator()`.
         """
+        validate_trade_budget(max_price_exalted)
+        league = normalize_league_name(league)
         status = "securable" if securable_only else "available"
 
         if (
@@ -307,7 +312,7 @@ class TradeAdvisor:
             and "query" in stat_filters_or_weights
             and isinstance(stat_filters_or_weights["query"], Mapping)
         ):
-            payload = dict(stat_filters_or_weights)
+            payload = deepcopy(dict(stat_filters_or_weights))
         elif isinstance(stat_filters_or_weights, SlotStatWeights):
             cat = resolve_slot_or_category(
                 slot_or_category or stat_filters_or_weights.equipment_slot
@@ -315,7 +320,7 @@ class TradeAdvisor:
             if stat_filters_or_weights.trade2_weighted_filter and "query" in (
                 stat_filters_or_weights.trade2_weighted_filter
             ):
-                payload = dict(stat_filters_or_weights.trade2_weighted_filter)
+                payload = deepcopy(stat_filters_or_weights.trade2_weighted_filter)
             else:
                 payload = build_natural_trade_query(
                     category=cat,
@@ -335,6 +340,16 @@ class TradeAdvisor:
                 bundle=self._bundle,
             )
 
+        query = payload["query"]
+        if max_price_exalted is not None:
+            filters = query.setdefault("filters", {})
+            trade = filters.setdefault("trade_filters", {"filters": {}})["filters"]
+            price = trade.setdefault("price", {})
+            if price.get("option") not in (None, "exalted"):
+                raise ValueError("Cannot combine an Exalted cap and another currency filter.")
+            price["max"] = min(price.get("max", max_price_exalted), max_price_exalted)
+            if "sort" not in payload or isinstance(stat_filters_or_weights, SlotStatWeights):
+                payload["sort"] = budget_sort(query, bundle=self._bundle)
         return self._execute_trade2_query(
             payload, league=league, securable_only=securable_only, limit=limit
         )

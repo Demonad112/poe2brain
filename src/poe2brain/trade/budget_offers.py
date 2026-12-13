@@ -198,13 +198,14 @@ def discover_budget_offers(
             securable_only=True,
             both_price_ends=True,
         )
-        cheapest = pages[0][2]
+        broad = pages[0][2]
         eligible = sorted(
             (
                 row
                 for row in listings
                 if row.is_instant_buyout
-                and row.price_exalted <= max_price
+                and 0 < row.price_exalted <= max_price
+                and not row.corrupted
                 and (row.required_level is None or row.required_level <= level)
                 and row.listing_id in url_by_id
                 and row.pob_item_text
@@ -231,12 +232,13 @@ def discover_budget_offers(
         searches.append(
             {
                 "slot": equip_slot,
-                "market_matches": cheapest.total,
-                "market_matches_inexact": cheapest.inexact,
+                "market_matches": broad.total,
+                "market_matches_inexact": broad.inexact,
                 "queries": [
                     {
                         "strategy": strategy,
-                        "price_sort": direction,
+                        "price_sort": direction.get("price"),
+                        "sort": direction,
                         "market_matches": page.total,
                         "query_id": page.id,
                         "trade_url": page.trade_url,
@@ -273,7 +275,7 @@ def discover_budget_offers(
         "max_listings_fetched_per_slot": 3 * TRADE2_MAX_FETCH_BATCH,
         "max_offers_per_slot": 3 * TRADE2_MAX_FETCH_BATCH,
         "shortlisted_for_combination_limit": pruned,
-        "sampling": "Both price extremes of the broad search and the cheapest buyouts matching "
+        "sampling": "Top rolls, a price sample on truncated markets and buyouts matching "
         "PoB2's targeted affixes. Oversized pools are shortlisted by native single-item "
         "comparisons before complete gear combinations are measured.",
         "searches": searches,

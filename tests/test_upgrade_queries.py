@@ -109,6 +109,7 @@ def test_physical_attack_weapon_searches_equipped_panel_dps_and_an_independent_a
     assert panel["filters"]["type_filters"]["filters"]["category"] == {"option": "weapon.onemace"}
     assert panel["filters"]["trade_filters"]["filters"]["price"] == {"max": 200}
     assert not panel["stats"]
+    assert queries["physical_dps"]["sort"] == {"pdps": "desc"}
     assert "equipment_filters" not in queries["paired_affixes"]["query"]["filters"]
     assert len(queries["paired_affixes"]["query"]["stats"][0]["filters"]) == 2
     equipment = {"pdps": {"min": 600, "max": 800}}
@@ -161,9 +162,9 @@ def test_single_slot_ranks_targeted_listings_before_applying_return_limit(
         first = query["stats"][0]
         if first["type"] == "count":
             matches = ["broad"]
-            assert sort == {"price": "desc"}
+            assert sort == {"stat.explicit.stat_124131830": "desc"}
         else:
-            assert sort == {"price": "asc"}
+            assert sort == {"stat.explicit.stat_124131830": "desc"}
             matches = ["level", "safer"] if first["filters"][0]["value"]["min"] == 3 else ["pair"]
         return TradeSearchResponse(
             id=matches[0],
@@ -198,6 +199,10 @@ def test_single_slot_ranks_targeted_listings_before_applying_return_limit(
             assert [c.listing.listing_id for c in report.candidates] == [expected]
             assert report.candidates[0].trade_url == f"trade/{source}"
             assert report.trade_url == "trade/broad"
+            assert report.best_under_cap_id == "safer"
+            assert report.best_value_id == "pair"
+            assert report.candidates[0].pareto_optimal
+            assert report.candidates[0].best_value == by_value
 
 
 def test_search_upgrade_listings_handles_single_per_page_with_both_price_ends() -> None:

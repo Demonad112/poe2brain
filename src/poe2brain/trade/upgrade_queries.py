@@ -12,6 +12,7 @@ from typing import Any
 from poe2brain.models.builds import SlotStatWeights, StatWeightEntry
 from poe2brain.models.trade import TradeListing
 from poe2brain.trade.link_builder import build_weighted_sum_trade_query
+from poe2brain.trade.ranking import price_filter, search_budget
 from poe2brain.trade.trade2_client import TRADE2_MAX_FETCH_BATCH, Trade2Client, TradeSearchResponse
 
 __all__ = [
@@ -66,7 +67,11 @@ def targeted_upgrade_queries(
         pdps["min"] = max(round(weights.equipped_physical_dps, 1), pdps.get("min", 0))
         if pdps["min"] <= pdps.get("max", math.inf):
             payload["query"]["stats"] = []
-            payload["sort"] = {"price": "asc"}
+            payload["sort"] = (
+                {"pdps": "desc"}
+                if price_filter(payload["query"]).get("max") is not None
+                else {"price": "asc"}
+            )
             queries.append(("physical_dps", payload))
     else:
         strategies.append(("high_impact_affix", 0.75, None))
@@ -98,7 +103,11 @@ def targeted_upgrade_queries(
             groups.append({"type": "and", "filters": required_filters})
         payload = deepcopy(weights.trade2_weighted_filter)
         payload["query"]["stats"] = groups
-        payload["sort"] = {"price": "asc"}
+        payload["sort"] = (
+            {"stat." + anchor.stat_id: "desc"}
+            if price_filter(payload["query"]).get("max") is not None
+            else {"price": "asc"}
+        )
         queries.append((strategy, payload))
     return queries
 
@@ -111,34 +120,46 @@ def search_upgrade_listings(
     securable_only: bool,
     both_price_ends: bool = False,
     fetch_limit: int = TRADE2_MAX_FETCH_BATCH,
-) -> tuple[list[tuple[str, str, TradeSearchResponse]], dict[str, str], list[TradeListing], int]:
+) -> tuple[
+    list[tuple[str, dict[str, str], TradeSearchResponse]], dict[str, str], list[TradeListing], int
+]:
     """Fetch each sampled listing once and retain the search URL that found it."""
-    _, broad_query = queries[0]
-    direction = "asc" if both_price_ends else broad_query["sort"]["price"]
-    first = trade.search(
-        broad_query, league=league, securable_only=securable_only, sort={"price": direction}
-    )
-    pages = [("broad", direction, first)]
-    if both_price_ends and (first.inexact or first.total > len(first.result)):
-        last = trade.search(
-            broad_query, league=league, securable_only=securable_only, sort={"price": "desc"}
+    strategy, broad_query = queries[0]
+    groups = broad_query["query"].get("stats", [])
+    primary = broad_query["sort"]
+    if (
+        strategy == "broad"
+        and price_filter(broad_query["query"]).get("max") is not None
+        and groups
+        and groups[0]["type"] in ("count", "weight")
+        and "price" not in primary
+    ):
+        first, broad_query = search_budget(
+            trade, broad_query, league=league, securable_only=securable_only
         )
-        pages.append(("broad", "desc", last))
+        primary = broad_query["sort"]
+    else:
+        first = trade.search(
+            broad_query, league=league, securable_only=securable_only, sort=primary
+        )
+    pages = [(strategy, primary, first)]
+    if both_price_ends and (first.inexact or first.total > min(fetch_limit, len(first.result))):
+        other = {"price": "desc" if primary == {"price": "asc"} else "asc"}
+        last = trade.search(broad_query, league=league, securable_only=securable_only, sort=other)
+        pages.append((strategy, other, last))
     url_by_id = {}
     per_page = max(1, fetch_limit // len(pages))
-    for _, _, page in pages:
+    for _, order, page in pages:
         ids = page.result[:per_page]
-        if both_price_ends and per_page > 1 and len(page.result) > per_page:
+        if both_price_ends and "price" in order and per_page > 1 and len(page.result) > per_page:
             ids = [
                 page.result[round(i * (len(page.result) - 1) / (per_page - 1))]
                 for i in range(per_page)
             ]
         url_by_id.update(dict.fromkeys(ids, page.trade_url))
     for strategy, query in queries[1:]:
-        page = trade.search(
-            query, league=league, securable_only=securable_only, sort={"price": "asc"}
-        )
-        pages.append((strategy, "asc", page))
+        page = trade.search(query, league=league, securable_only=securable_only, sort=query["sort"])
+        pages.append((strategy, query["sort"], page))
         url_by_id.update(dict.fromkeys(page.result[:TRADE2_MAX_FETCH_BATCH], page.trade_url))
     raw = trade.fetch(list(url_by_id), browser_url=first.trade_url) if url_by_id else []
     listings = trade.parse_listings(raw, league=league) if raw else []
@@ -155,7 +176,10 @@ def _open_affix_queries(
     from poe2brain.trade.link_builder import _TRADE_CAT_TO_MOD_SLUGS
     from poe2brain.trade.stat_matcher import build_natural_trade_query
 
+    # A complete item's scoring group must not require the affix we intend to craft.
+    payload = deepcopy(payload)
     query = payload["query"]
+    query["stats"] = [g for g in query["stats"] if g["type"] != "weight"]
     category = query["filters"]["type_filters"]["filters"]["category"]["option"]
     prefixes = tuple(
         slug
