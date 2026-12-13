@@ -728,11 +728,19 @@ def test_find_live_slot_upgrades_mocked_closed_loop(
         url = str(request.url)
         if "/api/trade2/search/poe2/" in url:
             body = json.loads(request.content.decode("utf-8"))
-            if body["query"]["stats"][0]["type"] == "count":
-                assert body["sort"] == {
-                    "stat." + body["query"]["stats"][0]["filters"][0]["id"]: "desc"
-                }
-                assert len(body["query"]["stats"][0]["filters"]) >= 4
+            groups = body["query"]["stats"]
+            if groups[0]["type"] == "count":
+                ids = [f["id"] for f in groups[0]["filters"]]
+                if len(ids) == 2:
+                    # Paired search sorts by damage, with either skill-level roll.
+                    assert set(ids) == {"explicit.stat_1545858329", "explicit.stat_124131830"}
+                    assert groups[0]["value"] == {"min": 1}
+                    assert groups[1]["type"] == "and"
+                    assert groups[1]["filters"][0]["id"] == "explicit.stat_3141070085"
+                    assert body["sort"] == {"stat.explicit.stat_3141070085": "desc"}
+                else:
+                    assert len(ids) >= 4
+                    assert body["sort"] == {"stat." + ids[0]: "desc"}
             return httpx.Response(
                 200,
                 json={
