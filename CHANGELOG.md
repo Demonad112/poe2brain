@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/lifan-builds/poe2brain/compare/v0.5.1...v0.6.0)
+
+- Improve PoB2 imports and correct Ward and Blood Price calculations after checking
+  16 live Conquerors of Wraeclast 1.0 characters. Consolidate shared code across
+  scripts and source, removing 388 production lines net.
+- Check live prices for currencies, uniques by roll and key crafting bases by item level.
+  Sync Exiled Exchange 2 to `dc2a099`.
+- Generate a custom `.filter` for your build at any of NeverSink 1.0.0a’s seven strictness levels.
+- Plan upgrades within a budget, evaluate items copied with Ctrl+C and compare
+  expected crafting costs with live 1.0 listings.
+- Preserve incomplete WeGame skill links and resolve triggered gems (#305).
+  Refresh Chinese Trade2 stat and item names (#302).
+
 ## [0.5.1](https://github.com/lifan-builds/poe2brain/compare/v0.5.0...v0.5.1)
 
 - Update PoB2 to [`868135ae`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9).
