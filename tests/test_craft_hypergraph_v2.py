@@ -441,9 +441,9 @@ def test_craft_profit_slim_default_and_full_mode_cli_and_mcp() -> None:
     assert slim_bytes < 15_000, f"Expected slim craft profit < 15 KB, got {slim_bytes} bytes"
     slim_data = json.loads(slim_res.stdout)
     assert slim_data["_payload_mode"] == "slim"
-    assert slim_data["total_recipes_evaluated"] == 15
+    assert slim_data["total_recipes_evaluated"] == 18
     assert slim_data["profitable_count"] >= 1
-    assert len(slim_data["evaluations"]) == 15
+    assert len(slim_data["evaluations"]) == 18
     assert "execution_steps" not in slim_data["evaluations"][0]
     assert "confidence" in slim_data["evaluations"][0]
     assert "top_overall" not in slim_data

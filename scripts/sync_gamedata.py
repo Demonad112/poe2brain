@@ -740,6 +740,37 @@ def refresh_direct_datc64_bundled_tables(
                 delta_rows,
             )
 
+        # Normalize direct-datc64 1.0 crafting metadata & mixed boolean-1 vs 1000 mod weights:
+        # 1. Raw Bloodstone & Upgrading Forgemarks (Act 1-2 ilvl <= 35 per keyword)
+        cur.execute(
+            "UPDATE crafting_levers "
+            "SET applies_to_rarities = 'rare->replace_chosen_mod_with_forgemark', "
+            "    min_mod_level_floor = COALESCE(min_mod_level_floor, 1) "
+            "WHERE lever_id = 'raw_bloodstone'"
+        )
+        cur.execute(
+            "UPDATE crafting_levers "
+            "SET max_item_level = 35, min_mod_level_floor = COALESCE(min_mod_level_floor, 1) "
+            "WHERE lever_id IN ('crimson_copper', 'crimson_leather', 'crimson_silver')"
+        )
+        # 2. Prevent 1000x weight distortion where raw Mods.datc64 boolean weight=1 rows coexist
+        #    with weight>=100 rows on the same base_group_slug (Jewels, Swords, Daggers, Traps).
+        cur.execute(
+            """
+            UPDATE mod_tiers
+            SET weight = 1000, weight_confidence = 'equal_unmeasured'
+            WHERE source_pool = 'normal'
+              AND weight = 1
+              AND base_group_slug IN (
+                  SELECT base_group_slug
+                  FROM mod_tiers
+                  WHERE source_pool = 'normal'
+                  GROUP BY base_group_slug
+                  HAVING MAX(weight) >= 100
+              )
+            """
+        )
+
         cur.execute(
             "DELETE FROM knowledge_fts WHERE doc_type IN "
             "('mechanic_fact', 'mechanics_fact', 'patch_delta')"

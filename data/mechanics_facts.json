@@ -724,20 +724,29 @@
   },
   {
     "slug": "crafting_homogenising_and_recombinators_removed",
-    "title": "Omen of Homogenising Exaltation/Coronation (Removed 0.4) & Recombinators (Phased Out 0.5)",
+    "title": "Removed EA Crafting Traps: Homogenising Omens (0.4), Recombinators (0.5), Chaotic Omens & Vision Runes (1.0.0)",
     "category": "crafting",
     "tags": [
+      "1.0.0",
+      "chaotic omen",
       "homogenising exaltation",
+      "legacy",
+      "legacy of kingsguard",
+      "omen",
       "recombinator",
       "removed",
-      "legacy",
-      "omen"
+      "thruds might",
+      "vision rune"
     ],
-    "poe1_or_stale_trap": "Building crafting plans around 'Omen of Homogenising Exaltation' (0.1-0.3 meta) or 'Recombinators' (0.2-0.4 meta) in a live PoE2 league.",
-    "poe2_live_rule": "GGG removed Omen of Homogenising Exaltation and Omen of Homogenising Coronation from drop pools in Patch 0.4 because tag-matching Exalts made crafting too deterministic, and phased out Recombinators in Patch 0.5 alongside the Verisium Runeforging overhaul. Legacy copies still appear in Standard trade dictionaries, so active-league planners MUST exclude them by default.",
-    "formula_expr": "ActiveInLeague(HomogenisingOmens, Recombinator) = FALSE",
-    "source_ref": "PoE2 Patch 0.4 & 0.5 Crafting Notes",
-    "patch_verified": "1.0.0"
+    "poe1_or_stale_trap": "Building crafting plans around 'Omen of Homogenising Exaltation' (0.1-0.3 meta), 'Recombinators' (0.2-0.4 meta), 0.5 Ritual Chaotic Waystone Omens (Rarity/Quantity/Monsters/Effectiveness), Vision Runes, Legacy of Kingsguard, or Thrud's Might speed/crit rolls in PoE2 1.0.0.",
+    "poe2_live_rule": "GGG removed Omen of Homogenising Exaltation and Omen of Homogenising Coronation from drop pools in Patch 0.4 and phased out Recombinators in Patch 0.5 alongside Verisium Runeforging. PoE2 1.0.0 additionally removed the 4 Ritual Chaotic Omens (Omen of Chaotic Rarity, Quantity, Monsters, and Effectiveness), removed all 4 Vision Rune tiers from drop pools, disabled Legacy of Kingsguard, stripped Speed and Critical modifier magnitudes from Thrud's Might, removed Belt Flask Charges/s from Swift Alloy, and removed top ilvl-75 flat Elemental prefixes (Cremating, Entombing, Electrocuting) from Quivers. Legacy copies still appear in Standard trade dictionaries, so active-league planners MUST exclude them by default.",
+    "formula_expr": "ActiveInLeague(HomogenisingOmens, Recombinator, ChaoticWaystoneOmens, VisionRunes, LegacyOfKingsguard) = FALSE",
+    "source_ref": "PoE2 Patch 0.4 & 0.5 Crafting Notes; Official GGG PoE2 1.0.0 Patch Notes (https://pathofexile2.com/community/post/683)",
+    "patch_verified": "1.0.0",
+    "changed_in_patch": "1.0.0",
+    "prior_rule_0_5": "0.5.5 still dropped Ritual Chaotic Waystone Omens, Vision Runes, Legacy of Kingsguard, and allowed Speed/Crit rolls on Thrud's Might.",
+    "pob2_calc_status": "modeled",
+    "preliminary": false
   },
   {
     "slug": "crafting_omens_sinistral_dextral_whittling_catalysing",
@@ -1376,7 +1385,7 @@
       "暴击几率"
     ],
     "poe1_or_stale_trap": "Crafting or PoB-modeling 1.0.0 Martial Weapons with flat '+4.41–5% to Critical Hit Chance' suffixes, rolling Crit Chance on Jewels, rolling Critical Damage Bonus on Gloves, or rolling flat Elemental prefixes on Quivers (all 0.5.x rules).",
-    "poe2_live_rule": "(1) Martial Weapon Crit suffix rolls local '% increased Critical Hit Chance' (T1 57–66%; 'of Unmaking' 35–40%, divineable; legacy 0.5 items unaffected; PoB2 Item.lua parses local % inc Crit natively): 5% base weapons reach 8.3%, 13% Quarterstaves (Barbarous/Sinister/Gothic/Runeforged/Runemastered Gothic) reach 21.58%, Runemastered Dyad Crossbow (10%) reaches 16.6%, Piercing/Elegant Crossbow (8.5%, +1 Pierce) reaches 14.11%. Higher local weapon crit does NOT imply higher final character crit because tree/jewel crit was purged. (2) 2H Martial Weapons (Quarterstaves, 2H Maces, Crossbows) scale at ~1.3x of 1H damage, with 2H Physical & Elemental Added Damage explicits reduced by -9%; Bladed Spear (renamed from Sword Spear); Crossbow increased reload speed applies 1x (2x bug fixed). (3) Gloves roll Critical Hit Chance instead of Critical Damage Bonus ('of Amanamu' Daze removed); Body Armour T1 Max Life is +225–250. (4) Most % inc Crit Chance is purged from the Passive Tree; Jewels CANNOT roll Critical Hit Chance, Poison/Bleed Chance, Blind/Daze/Incision on Hit, or weapon-specific Attack Speed (Ancient Liquid Despair Emerald -> Ailment Mag, Sapphire -> Skill Effect Duration; Concentrated Liquid Fear -> Crit Hit Dmg on all Jewels). (5) Quivers cannot roll Cremating (Fire), Entombing (Cold), or Electrocuting (Lightning) flat prefixes; T1 % Bow Dmg is 41–45%, T1 Proj Speed is 36–40%, Serrated Quiver gives 15–20% Maim, Toxic Quiver gives 15–25% inc Poison Mag. (6) Celestial Alloy on Martial Weapons grants 5–8% inc Crit Chance; Tangletongue +4–6%, The Ordained +3–7% & 100–150% Phys, Seed of Cataclysm 25–40%, Legacy of Hoghunt +3%.",
+    "poe2_live_rule": "(1) Martial Weapon Crit suffix rolls local '% increased Critical Hit Chance' (T1 57–66%; 'of Unmaking' 35–40%, divineable; legacy 0.5 items unaffected; PoB2 Item.lua parses local % inc Crit natively): 5% base weapons reach 8.3%, 13% Quarterstaves (Barbarous/Sinister/Gothic/Runeforged/Runemastered Gothic) reach 21.58%, Runemastered Dyad Crossbow (10%) reaches 16.6%, Piercing/Elegant Crossbow (8.5%, +1 Pierce) reaches 14.11%. Higher local weapon crit does NOT imply higher final character crit because tree/jewel crit was purged. (2) 2H Martial Weapons (Quarterstaves, 2H Maces, Crossbows) scale at ~1.3x of 1H damage, with 2H Physical & Elemental Added Damage explicits reduced by -9%; Bladed Spear (renamed from Sword Spear); Crossbow increased reload speed applies 1x (2x bug fixed). (3) Gloves roll Critical Hit Chance instead of Critical Damage Bonus ('of Amanamu' Daze removed); Body Armour T1 Max Life is +225–250. (4) Most % inc Crit Chance is purged from the Passive Tree; Jewels CANNOT roll Critical Hit Chance, Poison/Bleed Chance, Blind/Daze/Incision on Hit, or weapon-specific Attack Speed (Ancient Liquid Despair Emerald -> Ailment Mag, Sapphire -> Skill Effect Duration; Concentrated Liquid Fear -> Crit Hit Dmg on all Jewels). (5) Quivers cannot roll the top ilvl-75 Cremating (Fire), Entombing (Cold), or Electrocuting (Lightning) flat prefixes (up to ilvl-65 Blasting/Polar/Discharging and ilvl-75 Flaring Physical remain); T1 % Bow Dmg is 41–45%, T1 Proj Speed is 36–40%, Serrated Quiver gives 15–20% Maim, Toxic Quiver gives 15–25% inc Poison Mag. (6) Celestial Alloy on Martial Weapons grants 5–8% inc Crit Chance; Tangletongue +4–6%, The Ordained +3–7% & 100–150% Phys, Seed of Cataclysm 25–40%, Legacy of Hoghunt +3%.",
     "formula_expr": "LocalCrit = Base * (1 + LocalIncCrit) (5%*1.66=8.3%, 13%*1.66=21.58%); 2H = 1.3x 1H (-9% flat added)",
     "source_ref": "RePoE2 0.5.5 mod_tiers; Official GGG PoE2 1.0.0 Patch Notes (https://pathofexile2.com/community/post/683)",
     "patch_verified": "1.0.0",
@@ -3012,6 +3021,35 @@
     "changed_in_patch": "1.0.0",
     "prior_rule_0_5": "Pre-11-Dec preview listed Armour Explosion at 75–365%, Rupture under its old name, Stout Crossbow as active, and Dance with Death as a Duelist Parry keystone; pre-Hotfix 4/5 Shroud could kill/ailment, Hulking Form boosted Campaign Bonuses, and Igniferis healed 4 Life per 0.2 Regen/s.",
     "pob2_calc_status": "unmodeled",
+    "preliminary": false
+  },
+  {
+    "slug": "crafting_trap_weapons_and_fluxes_1_0",
+    "title": "1.0 Trap Weapon Crafting Pools, Resistance Fluxes & Hotfix 7 Prospero's Coins",
+    "category": "crafting",
+    "tags": [
+      "trap",
+      "traps",
+      "masterwork trap",
+      "mechanised trap",
+      "flux",
+      "blazing flux",
+      "chilling flux",
+      "crackling flux",
+      "void flux",
+      "perfect flux",
+      "prospero",
+      "hotfix 7",
+      "2h essence"
+    ],
+    "poe1_or_stale_trap": "Trying to craft Trap weapons with Verisium Alloys, Essence of the Abyss, or Perfect Essence of Haste (none apply to Traps), applying a Resistance Flux to an item that already has that destination resistance type, or assuming Traps use 1H Perfect Essence values (+2 Attack / 15-20% Extra).",
+    "poe2_live_rule": "(1) Trap Weapons (2H Ranged Dex/Int): Endgame Trap bases (Masterwork Trap +1 Trap Limit, Mechanised Trap +1 Cooldown Use, Heavy Trap 100% Rearm, Arsonist's Trap 0.5s Ignite spread) accept Conquerors Weapon Forgemarks (Crimson/Sanguine/Sovereign Iron, Crimson Copper), Bloodvial of Komaki, Lesser/Normal/Greater Essences (Abrasion, Flames, Ice, Electricity, Haste), and 2H-tier Perfect Essences (+3 Attack Skills via Perfect Essence of Battle; 25-33% Extra Phys/Fire/Cold/Lightning via Abrasion/Flames/Ice/Electricity). Traps CANNOT use Verisium Alloys, Essence of the Abyss, or Perfect Essence of Haste, and have 0 exclusive Abyssal Desecrated mod rows. Key normal Suffix breakpoints: +2 Trap Limit (ilvl 70; hits on Perfect Transmute/Augment floor 70), local 57-66% inc Crit & +23-25% Crit Damage Bonus (ilvl 73), 32-38% Trap Throwing CDR (ilvl 80), and +5 to Level of all Trap Skills (ilvl 81). (2) Resistance Fluxes & Perfect Flux: Blazing/Chilling/Crackling Flux transform 1 random other elemental resistance on a Magic/Rare item into an equivalent-tier Fire/Cold/Lightning Resistance; Void Flux transforms 1 random Fire/Cold/Lightning Resistance into equivalent Chaos Resistance; none can create duplicate resistance modifiers of the same type. Perfect Flux upgrades Skills granted on an item to Level 20. (3) 1.0.0 Hotfix 7: Fixed a bug where some higher-tier modifiers failed to generate on Prospero's Coins.",
+    "formula_expr": "Trap Perfect Essences = 2H (+3 Attack, 25-33% Extra); Flux(src->dst) blocked if dst resistance already present",
+    "source_ref": "GGG 1.0.0.2 SQLite mod_tiers & crafting_levers [Traps, Fluxes]; Official GGG PoE2 1.0.0 Patch Notes & Hotfix 7 (https://pathofexile2.com/community/post/683)",
+    "patch_verified": "1.0.0",
+    "changed_in_patch": "1.0.0",
+    "prior_rule_0_5": "Trap weapons did not exist in 0.5.5; Resistance Fluxes lacked duplicate-type guardrails; Prospero's Coins did not exist.",
+    "pob2_calc_status": "modeled",
     "preliminary": false
   }
 ]

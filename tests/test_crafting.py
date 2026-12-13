@@ -869,3 +869,129 @@ def test_explicit_tier_above_item_level_is_unavailable(engine: ModPoolEngine) ->
         with pytest.raises(ValueError, match="higher item level"):
             engine.resolve_target("Rings", target, 70)
     assert engine.resolve_target("Rings", "Fire Resistance", 70).max_display_tier == 3
+
+
+def test_forgemark_upgrading_bloodmark_and_trap_weapon_evaluation(engine: ModPoolEngine) -> None:
+    trap = engine.resolve_base("Masterwork Trap")
+    assert trap.poe2db_slug == "Traps"
+    for lv_name in (
+        "Sovereign Iron",
+        "Sanguine Iron",
+        "Crimson Iron",
+        "Crimson Copper",
+        "Bloodvial of Komaki",
+    ):
+        assert engine.lever_matches_base_class(trap, engine.resolve_lever(lv_name)), lv_name
+
+    # Normalized Trap & Sapphire weights (no 1 vs 1000 scale distortion)
+    trap_weights = {m.weight for m in engine.get_mod_tiers("Traps", "normal")}
+    sapphire_weights = {m.weight for m in engine.get_mod_tiers("Sapphire", "normal")}
+    assert 1 not in trap_weights and 1 not in sapphire_weights
+
+    # 1. Forgemark (Sovereign Iron): 0% collateral w/ protected mod; blocked if Fractured
+    junk_phys = engine.resolve_target("Traps", "T6 Physical Damage", 82).matching_entries[0]
+    kept_dex = engine.resolve_target("Traps", "T1 to Dexterity", 82).matching_entries[0]
+    want_limit = engine.resolve_target("Traps", "+2 to Trap Limit", 82)
+    st = CraftingState(
+        base=trap,
+        ilvl=82,
+        rarity=ItemRarity.RARE,
+        mods=[CraftingMod.from_entry(junk_phys), CraftingMod.from_entry(kept_dex)],
+    )
+    ev_fm = engine.evaluate_action(
+        st, set(want_limit.matching_mod_ids), "Sovereign Iron", protected_mod_ids={kept_dex.mod_id}
+    )
+    assert ev_fm.hit_probability > 0.0
+    assert ev_fm.collateral_remove_probability == 0.0
+    assert "floor=50" in ev_fm.notes
+
+    st_frac = st.clone()
+    st_frac.mods[1] = CraftingMod.from_entry(kept_dex, fractured=True)
+    ev_frac = engine.evaluate_action(st_frac, set(want_limit.matching_mod_ids), "Sovereign Iron")
+    assert ev_frac.hit_probability == 0.0
+    assert "already has a Fractured" in ev_frac.notes
+
+    # 2. Upgrading Forgemark (Crimson Copper, ilvl <= 35): upgrades T8 -> T7 deterministically
+    normal_phys = sorted(
+        (m for m in engine.get_mod_tiers("Traps", "normal") if m.family_id == "PhysicalDamage"),
+        key=lambda m: m.internal_rank_asc,
+    )
+    low_m, nxt_m = normal_phys[0], normal_phys[1]
+    assert nxt_m.required_level <= 35
+    st_act = CraftingState(
+        base=trap, ilvl=35, rarity=ItemRarity.RARE, mods=[CraftingMod.from_entry(low_m)]
+    )
+    ev_up = engine.evaluate_action(st_act, {nxt_m.mod_id}, "Crimson Copper")
+    assert ev_up.hit_probability == 1.0
+    assert ev_up.collateral_remove_probability == 0.0
+    assert [m.mod_id for m in ev_up.matching_tiers] == [nxt_m.mod_id]
+
+    # 3. Bloodmark (Bloodvial of Komaki): Suffix-only, 0% collateral, unmodeled pool gap
+    ev_bm = engine.evaluate_action(st, set(), "Bloodvial of Komaki")
+    assert ev_bm.hit_probability == 0.0
+    assert ev_bm.collateral_remove_probability == 0.0
+    assert "Bloodforged" in ev_bm.notes
+    ev_bm_frac = engine.evaluate_action(st_frac, set(), "Bloodvial of Komaki")
+    assert "already has a Fractured" in ev_bm_frac.notes
+
+
+def test_resistance_flux_rules_and_breach_ring_warning(engine: ModPoolEngine) -> None:
+    from poe2brain.crafting.pool_catalog import collect_1_0_crafting_pool_warnings
+
+    for name, expected_dst in (
+        ("Blazing Flux", "fire"),
+        ("Chilling Flux", "cold"),
+        ("Crackling Flux", "lightning"),
+        ("Void Flux", "chaos"),
+    ):
+        rule = parse_currency_rule(engine.resolve_lever(name))
+        assert rule is not None and rule.kind == OperatorKind.RESIST_FLUX
+        assert rule.flux_to_type == expected_dst
+        assert expected_dst not in rule.flux_from_types
+
+    ring = engine.resolve_base("Prismatic Ring")
+    t1_cold = engine.resolve_target("Rings", "T1 Cold Resistance", 82).matching_entries[0]
+    t1_light = engine.resolve_target("Rings", "T1 Lightning Resistance", 82).matching_entries[0]
+    t1_fire = engine.resolve_target("Rings", "T1 Fire Resistance", 82)
+    t1_chaos = engine.resolve_target("Rings", "T1 Chaos Resistance", 82)
+
+    # Single Cold -> Fire via Blazing Flux: 100% hit, 0% collateral
+    st1 = CraftingState(
+        base=ring, ilvl=82, rarity=ItemRarity.RARE, mods=[CraftingMod.from_entry(t1_cold)]
+    )
+    ev1 = engine.evaluate_action(st1, set(t1_fire.matching_mod_ids), "Blazing Flux")
+    assert ev1.hit_probability == 1.0 and ev1.collateral_remove_probability == 0.0
+
+    # Void Flux on single Cold -> Chaos: 100% hit
+    ev_void = engine.evaluate_action(st1, set(t1_chaos.matching_mod_ids), "Void Flux")
+    assert ev_void.hit_probability == 1.0
+
+    # Two eligible resists with one protected -> 50% hit / 50% collateral
+    st2 = CraftingState(
+        base=ring,
+        ilvl=82,
+        rarity=ItemRarity.RARE,
+        mods=[CraftingMod.from_entry(t1_cold), CraftingMod.from_entry(t1_light)],
+    )
+    ev2 = engine.evaluate_action(
+        st2, set(t1_fire.matching_mod_ids), "Blazing Flux", protected_mod_ids={t1_light.mod_id}
+    )
+    assert ev2.hit_probability == 0.5 and ev2.collateral_remove_probability == 0.5
+
+    # Duplicate resistance blocked: already has Fire Resistance -> 0%
+    st_dup = CraftingState(
+        base=ring,
+        ilvl=82,
+        rarity=ItemRarity.RARE,
+        mods=[CraftingMod.from_entry(t1_cold), CraftingMod.from_entry(t1_fire.matching_entries[0])],
+    )
+    ev_dup = engine.evaluate_action(st_dup, set(t1_fire.matching_mod_ids), "Blazing Flux")
+    assert ev_dup.hit_probability == 0.0 and "duplicate" in ev_dup.notes.lower()
+
+    # Breach Ring + Essence of the Breach 1.0 anti-synergy warning
+    breach_ring = engine.resolve_base("Breach Ring")
+    max_q = engine.resolve_target("Rings", "EssenceBreach", 82)
+    breach_warns = collect_1_0_crafting_pool_warnings(breach_ring, [max_q])
+    assert any("50%" in w and "Breach Ring" in w for w in breach_warns)
+    assert collect_1_0_crafting_pool_warnings(ring, [max_q]) == []
+

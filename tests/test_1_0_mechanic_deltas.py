@@ -188,8 +188,20 @@ def test_layer1_mechanics_facts_json_and_sqlite_have_official_1_0_deltas(tmp_pat
             "4s",
         ),
     }
-    assert len(raw_facts) == 117
+    assert len(raw_facts) == 118
     assert all(c.get("pob2_calc_status") != "stale_until_pob2_1_0" for c in raw_facts)
+    trap_flux = by_slug["crafting_trap_weapons_and_fluxes_1_0"]
+    assert trap_flux["changed_in_patch"] == "1.0.0"
+    assert trap_flux["pob2_calc_status"] == "modeled"
+    for term in (
+        "Masterwork Trap",
+        "25-33%",
+        "Verisium Alloys",
+        "Void Flux",
+        "Hotfix 7",
+        "Prospero's Coins",
+    ):
+        assert term in trap_flux["poe2_live_rule"], term
     for slug, terms in unpacked.items():
         card = by_slug[slug]
         assert card["changed_in_patch"] == "1.0.0"
