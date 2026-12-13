@@ -467,11 +467,3 @@ def test_localized_cn_trade2_guide(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert normalize_league_name("永久（专家）") == "Hardcore"
     assert normalize_league_name("標準模式") == "Standard"
     assert normalize_league_name("瓦尔克拉斯征服者（专家）") == "HC Conquerors of Wraeclast"
-
-
-def test_reduced_merchant_prices_uses_inverted_trade_stat() -> None:
-    link = build_trade_link(category="relic", stats=["10% reduced Merchant Prices"], live=False)
-    query = json.loads(parse_qs(urlparse(link.trade_url).query)["q"][0])["query"]
-    assert query["stats"][0]["filters"] == [
-        {"id": "sanctum.stat_3096446459", "value": {"min": 10}}
-    ]

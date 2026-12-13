@@ -1101,11 +1101,12 @@ def _parse_stat_spec(item: Any, *, expect_weight: bool = False) -> _ParsedStatSp
             work = pm.group("rest").strip()
         else:
             pcm = _PCT_PREFIX_RE.match(work)
-            # Keep the full line for inverse templates such as "10% reduced
-            # Merchant Prices". The Trade2 catalog lists the increased stat.
-            if pcm and not pcm.group("rest").lower().startswith("reduced "):
+            if pcm:
                 min_v = float(pcm.group("val"))
-                work = pcm.group("rest").strip()
+                # Keep the roll for exact template matching, including inverted Trade2 stats.
+                rest = pcm.group("rest").strip()
+                if not rest.lower().startswith(("increased ", "reduced ")):
+                    work = rest
 
     query_str = f"{domain}:{work}" if domain else work
     return _ParsedStatSpec(
@@ -1214,11 +1215,7 @@ def _resolve_spec_to_candidate(
         bare_q = spec.query.split(":", 1)[1] if ":" in spec.query else spec.query
         matched: MatchedStat | None = match_mod_line(bare_q, domain=best.domain, bundle=bundle)
         if matched and matched.value is not None and matched.option_value is None:
-            if matched.is_negated and len(matched.trade_ids) == 1:
-                bounds = matched.to_trade_stat_group()["filter"]["value"]
-                min_v, max_v = bounds.get("min"), bounds.get("max")
-            else:
-                min_v = matched.value
+            min_v = matched.value
 
     if spec.tier_min is not None and spec.tier_max is not None and not best.equipment_filter_key:
         tier_floor, tier_lbl = _resolve_mod_tier_floor(

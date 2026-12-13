@@ -42,6 +42,8 @@ It bundles SQLite data from client 1.0.0.2 and pins Path of Building 2 to
   `trade search`, `trade link` and MCP. Combine AND, COUNT, NOT and WEIGHT groups.
   Twelve new presets bring the total to 32. Run `poe2 trade link --list-presets`
   to see them all.
+- Keep the rolled stat requirements in Sekhema relic links, including reduced
+  Merchant Prices.
 - Use `--from-build` to measure slot weights in PoB2, account for missing
   resistances and Spirit, and apply character requirements. Explicit weights
   and bounds take priority. The prefilled link keeps the exact weighted query
