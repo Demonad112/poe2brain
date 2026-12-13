@@ -28,3 +28,10 @@ Pull requests back to this repository are welcome.
 ./scripts/bootstrap_pob2.sh && ./scripts/build_craft_core.sh
 uv run ruff check . && uv run python scripts/check_legal.py && uv run pytest -v && uv run poe2 version --json
 ```
+
+## Release verification
+
+- Install the built wheel in a clean environment. Run `poe2 version --json` and `poe2 doctor --json` outside the checkout.
+- Confirm the bundled SQLite patch, native PoB2 data and loaded tree version agree. Check the runtime commit against `POB2_PINNED_COMMIT`.
+- Verify the web deployment and Docker image use the release revision and matching PoB2 pin. Check `/api/health` and `/api/version` on global and CN deployments.
+- Match the patch and league in `benchmarks/poe2_bench.json` to the release before running benchmarks.
