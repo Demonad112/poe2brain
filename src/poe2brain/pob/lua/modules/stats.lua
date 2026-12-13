@@ -27,6 +27,7 @@ return function(ctx)
 		"LifeRegenRecovery", "LifeLeechGainRate",
 		"EnergyShield", "EnergyShieldRecharge", "EnergyShieldRechargeDelay", "EnergyShieldRegenRecovery",
 		"Mana", "ManaUnreserved", "ManaUnreservedPercent", "ManaReserved", "ManaReservedPercent",
+		"Nightguard", "ReservedNightguard", "UnreservedNightguard",
 		"ManaRegenRecovery", "Ward", "sharedElementalAegis", "sharedAegis",
 		"Rage", "MaximumRage", "RageRegenRecovery", "InherentRageLoss",
 		"ChaosInoculation", "EnergyShieldProtectsMana",
@@ -291,7 +292,7 @@ return function(ctx)
 
 	local function extractTreeInfo()
 		local spec = ctx.build.spec
-		local allocIds = {}
+		local allocIds, alternateStarts = {}, {}
 		local ws1Ids = {}
 		local ws2Ids = {}
 		local ws3Ids = {}
@@ -302,6 +303,10 @@ return function(ctx)
 			for nodeId, node in pairs(spec.allocNodes) do
 				if type(nodeId) == "number" then
 					allocIds[#allocIds + 1] = nodeId
+					local jewel = spec:GetJewel(spec.jewels[nodeId])
+					local class = jewel and jewel.jewelData.alternateClassStart
+					local startId = class and spec.tree.classStartNodeNameMap[class]
+					if startId then alternateStarts[#alternateStarts + 1] = startId end
 					local mode = node.allocMode or 0
 					if mode == 1 then
 						ws1Ids[#ws1Ids + 1] = nodeId
@@ -337,6 +342,7 @@ return function(ctx)
 			end
 		end
 		table.sort(allocIds)
+		table.sort(alternateStarts)
 		table.sort(ws1Ids)
 		table.sort(ws2Ids)
 		table.sort(ws3Ids)
@@ -347,6 +353,7 @@ return function(ctx)
 			treeVersion = spec and spec.treeVersion or latestTreeVersion,
 			allocatedCount = #allocIds,
 			allocatedNodeIds = allocIds,
+			alternateClassStartNodeIds = alternateStarts,
 			weaponSet1NodeIds = ws1Ids,
 			weaponSet2NodeIds = ws2Ids,
 			weaponSet3NodeIds = ws3Ids,

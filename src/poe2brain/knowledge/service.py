@@ -740,9 +740,11 @@ class KnowledgeService:
         placeholders = ",".join("?" for _ in categories)
         rows = self.db.query_all(
             f"""
-            SELECT locale, zh_name
-            FROM entity_names
-            WHERE en_name = ? AND category IN ({placeholders}) AND locale IN ('zh-CN', 'zh-TW')
+            SELECT locale, n.zh_name
+            FROM entity_names n
+            LEFT JOIN zh_build_names b USING (category, en_name)
+            WHERE n.en_name = ? AND n.category IN ({placeholders}) AND locale IN ('zh-CN', 'zh-TW')
+            ORDER BY (locale = 'zh-CN' AND n.zh_name = b.zh_name) DESC, n.rowid
             """,
             (en_name, *categories),
         )

@@ -41,6 +41,16 @@ _ZH_DMG_TYPES: dict[str, str] = {
 
 # Only CN client phrasings absent from official `zh_item_modifiers` templates.
 _CN_CLIENT_MOD_PATTERNS: tuple[tuple[re.Pattern[str], Any], ...] = (
+    (
+        re.compile(
+            r"^(在场的友军)?获得(?:等同于|相当于)\s*(?:伤害\s*)?(\d+)%\s*(?:伤害)?的额外"
+            r"(火焰|闪电|冰霜|混沌)伤害$"
+        ),
+        lambda m: (
+            ("Allies in your Presence " if m[1] else "")
+            + f"Gain {m[2]}% of Damage as Extra {_ZH_DMG_TYPES[m[3]]} Damage"
+        ),
+    ),
     (re.compile(r"^具有 (\d+) 个咒符位$"), lambda m: f"Has {m[1]} Charm Slot"),
     (
         re.compile(r"^(回复速度|充能次数)(提高|降低) (\d+)%$"),
@@ -175,17 +185,28 @@ def _translate_special_cn_line(text: str) -> str | None:
         spaced = re.sub(r"(?<!^)(?=[A-Z])", " ", m_legacy[1])
         return f"Legacy of {spaced}"
 
-    # From Nothing ("无根之源") radius keystone disconnect
+    start = re.fullmatch(r"可以从(.+?)的起点配置天赋(?:技能)?", strip_inline_markup(text))
+    if start:
+        name = catalog.zh_to_en_by_category["class"].get(start[1])
+        if name:
+            return f"Can Allocate Passive Skills from the {name}'s starting point"
+
+    # A stable passive ID also resolves client text that differs from the trade label.
     m_fn = re.fullmatch(
-        r"(?:\[[^|\]]+\|([^\]]+)\]|([^\[\]\s]+))范围内的天赋可以在\s*未连结至天赋树的情况下配置",
+        r"(?:\[([^|\]]+)\|([^\]]+)\]|([^\[\]\s]+))\s*范围内的天赋可以在\s*"
+        r"未连[结接]至天赋树的情况下配置",
         text,
     )
     if m_fn:
-        zh_ks = (m_fn[1] or m_fn[2] or "").strip()
-        en_ks = passive_map.get(zh_ks) or ZH_TO_EN_ALIASES.get(zh_ks)
+        zh_ks = (m_fn[2] or m_fn[3]).strip()
+        en_ks = (
+            catalog.keystone_by_string_id.get(m_fn[1])
+            or passive_map.get(zh_ks)
+            or ZH_TO_EN_ALIASES.get(zh_ks)
+        )
         if en_ks:
             return (
-                f"Passives in Radius of {en_ks} can be Allocated\n"
+                f"Passives in Radius of {en_ks} can be Allocated "
                 "without being connected to your tree"
             )
 
@@ -231,6 +252,9 @@ def canonical_item_modifier(line: str) -> str:
     if text in templates:
         return tags + templates[text]
 
+    if "".join(text.split()) in templates:
+        return tags + templates["".join(text.split())]
+
     span_variants: list[list[tuple[int, int]]] = []
     for roll in _NUMBER_RE.finditer(text):
         start, end = roll.start(), roll.end()
@@ -255,7 +279,8 @@ def canonical_item_modifier(line: str) -> str:
                         values.append(text[start:end])
                         cursor = end
                     parts.append(text[cursor:])
-                    template = templates.get("".join(parts))
+                    key = "".join(parts)
+                    template = templates.get(key) or templates.get("".join(key.split()))
                     if template and template.count("#") == arity:
                         matches.add(_substitute_placeholders(template, tuple(values)))
         if len(matches) == 1:

@@ -288,6 +288,7 @@ def _build_passives(
     if graph is None:
         raise ValueError("PoB2 Passive TreeData is unavailable locally.")
     allocated = set(map(int, tree["allocatedNodeIds"]))
+    allocated.update(tree.get("alternateClassStartNodeIds", ()))
     active = int(summary["stats"].get("CalculatedWeaponSet", 1))
     for ws in (1, 2, 3):
         if ws != active:
@@ -805,7 +806,7 @@ def prune_passive_nodes(
 
     meta_by_id: dict[int, dict[str, Any]] = {}
     ascendancy_ids: set[int] = set()
-    class_start_ids: set[int] = set()
+    class_start_ids = set(tree.get("alternateClassStartNodeIds", ()))
 
     for bucket_key, default_type in (
         ("nodes", "Normal"),
@@ -912,7 +913,7 @@ def prune_passive_nodes(
 
     if used_tree_graph and tree_graph is not None:
         safe_nodes, excluded_articulation = tree_graph.safe_removable_nodes(
-            main_alloc, class_start_ids
+            main_alloc | class_start_ids, class_start_ids
         )
         removable_leaf_count = len(safe_nodes)
         # Prioritize strict leaves and small/notable nodes before keystones when capping `max_evals`

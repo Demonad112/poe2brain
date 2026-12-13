@@ -106,6 +106,7 @@ def _tree_search(
     exclusive = {i for ws in (1, 2, 3) for i in tree[f"weaponSet{ws}NodeIds"]}
     # A disconnected node granted by an item cannot serve as a path root.
     shared = {i for i in start if i in graph.nodes and graph.nodes[i].is_class_start}
+    shared.update(tree.get("alternateClassStartNodeIds", ()))
     frontier = list(shared)
     while frontier:
         node = frontier.pop()

@@ -77,7 +77,7 @@ _TAG_PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
         re.compile(
             r"(?:replace\s+mana|instead\s+of\s+mana|have\s+no\s+spirit|"
             r"gain\s+(?:a\s+base\s+)?life\s+costs?|costs?\s+also\s+life|spend\s+life\s+instead|"
-            r"infernal\s+flame|blood\s+magic|maximum\s+darkness)",
+            r"infernal\s+flame|blood\s+magic|maximum\s+nightguard)",
             re.I,
         ),
         "Resource replacement can remove Mana bottlenecks for rapid Meta-Trigger loops "

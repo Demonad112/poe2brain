@@ -146,8 +146,7 @@ def test_journey_1_0_shadow_assassin_stealth_necrotic_poison_and_voronoi(
         "Purity of Fire",
         "Skeletal Sniper Minion",
     } <= set(baseline.active_skills)
-    # The pinned engine omits traptool.lua. Test the telemetry delta independently
-    # of the in-game default documented by the mechanics card.
+    assert any(i["slot"] == "Weapon 1 Swap" and i["type"] == "Trap" for i in items)
     root = ET.fromstring(xml)
     ET.SubElement(
         root.find("Config/ConfigSet"),

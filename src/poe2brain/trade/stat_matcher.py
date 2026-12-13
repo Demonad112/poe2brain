@@ -772,6 +772,33 @@ def resolve_natural_stat(
         bundle = get_default_bundle()
 
     q_clean = query.strip()
+    explicit_domain_req = False
+    dom_match = _DOMAIN_PREFIX_RE.match(q_clean)
+    if dom_match:
+        domain = dom_match.group("dom").lower()
+        q_clean = dom_match.group("rest").strip()
+        explicit_domain_req = True
+
+    if not q_clean.isascii():
+        from poe2brain.i18n.catalog import get_locale_catalog
+        from poe2brain.i18n.modifiers import canonical_item_modifier
+
+        # Exact Trade2 labels include aggregate filters that have no single
+        # item-mod equivalent. The same label can occur in several domains.
+        ids = {
+            stat_id
+            for labels in get_locale_catalog().trade_stat_labels.values()
+            for stat_id, label in labels.items()
+            if label == q_clean
+        }
+        preferred = {stat_id for stat_id in ids if stat_id.startswith(domain + ".")}
+        if preferred or explicit_domain_req:
+            ids = preferred
+        if len(ids) == 1:
+            q_clean = ids.pop()
+        else:
+            q_clean = canonical_item_modifier(q_clean)
+
     if STAT_ID_RE.match(q_clean):
         base_id, _, opt_part = q_clean.partition("|")
         dom = base_id.split(".", 1)[0]
@@ -788,13 +815,6 @@ def resolve_natural_stat(
                 option_value=opt_val,
             )
         ]
-
-    explicit_domain_req = False
-    dom_match = _DOMAIN_PREFIX_RE.match(q_clean)
-    if dom_match:
-        domain = dom_match.group("dom").lower()
-        q_clean = dom_match.group("rest").strip()
-        explicit_domain_req = True
 
     q_norm = re.sub(r"\s+", " ", q_clean.lower()).lstrip("+")
     q_norm_noval = re.sub(r"^\d+(?:\.\d+)?%?\+?\s+", "", q_norm)

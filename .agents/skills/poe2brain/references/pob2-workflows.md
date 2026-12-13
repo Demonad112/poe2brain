@@ -17,7 +17,7 @@ Use `poe2_pob_*` or `poe2 pob` for DPS, EHP, Spirit, resistances, passive paths 
 
 Keep the player in `main`, the guide in `ref` and experiments in `candidate`. Use `poe2_pob_what_if` for previews and `poe2_pob_undo` or `poe2_pob_redo` for per-slot history.
 
-- Check `poe2 version --json` for PoB2 `3a815eba` with Guard, Flask Guard, 1.0 Decay, Prospero's Blade and Abyssal Lich nodes. Local patches fix the Bone Shrapnel/Frozen Spite crash, apply Umbral Well's 1.0 effects and preserve all six charms through GGG export and reimport.
+- Check `poe2 version --json` for PoB2 `868135ae` with trap crafting, unique shield skills and Nightguard. Local patches apply Umbral Well's 1.0 effects and preserve all six charms through GGG export and reimport.
 - Load share codes, XML, GGG builds and supported guide URLs with `poe2 pob load`. Offline GGG/PoE2DB passive tree URL imports preserve Warband choices for `Lessons in War`. Legacy `0_5` share codes support read-only migration.
 - For off-ladder 404s use `import_local` or `import_character`. On `BrowserVerificationRequired`, show `browser_url` and wait for pasted output. Request a full export if `unresolved_equipment_slots` is non-empty.
 - Search official changes with `poe2_search_knowledge("Freezing Trap", patch_feed=True, since="2026-12-10")` or `poe2 wiki patches --since 2026-12-10 "Freezing Trap" --json`. Cite dates and GGG links independently of engine freshness.

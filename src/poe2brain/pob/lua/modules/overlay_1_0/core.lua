@@ -350,7 +350,7 @@ return function(ctx, catalog)
 		return legacyUmbralWell and (hasNative10Data or isPatch10OverlayActive())
 	end
 
-	-- Boot-time capability probes for 1.0 calculation rules not yet updated in PoB2 3a815eba.
+	-- Boot-time capability probes for 1.0 calculation rules not yet updated in PoB2 868135ae.
 	-- Each auto-retires as soon as upstream PoB2 lands the corresponding rule, and stays off
 	-- when legacy_bridge explicitly runs set_patch_overlay("off").
 	local legacyExposure20 = false
@@ -543,7 +543,9 @@ return function(ctx, catalog)
 	local upstreamHandlesWitheringDisintegration = origParsesCleanly("Withered you inflict also increases Chaos Hit Damage Taken")
 	local upstreamHandlesPainAttunement = origParsesCleanly("Deal 20% more Damage for 8 seconds when you are Hit by an Enemy when on Low Life")
 	local upstreamHandlesUnwaveringStance = origParsesCleanly("Movement Speed bonus from Sprinting is halved")
-	local upstreamHandlesEmbraceTheNight = origParsesCleanly("+10 to Maximum Nightguard per Level")
+	-- A modern parser can load a legacy tree where the keystone only
+	-- exists as a custom overlay modifier, without native Spirit removal.
+	local upstreamHandlesEmbraceTheNight = hasNative10Data and origParsesCleanly("+10 to Maximum Nightguard per Level")
 	local upstreamHandlesIndomitableWill = origParsesCleanly(
 		"Modifiers which add a percentage of maximum Energy Shield to your Stun or Ailment Threshold add a percentage of maximum Mana to your Stun or Ailment Threshold instead"
 	)

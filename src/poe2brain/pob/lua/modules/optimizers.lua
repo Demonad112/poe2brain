@@ -2903,6 +2903,13 @@ return function(ctx)
 		local topN = tonumber(params.topN) or 35
 		local weightsOut = {}
 		local rawWeights = (qg and qg.modWeights) or {}
+		-- Preserve PoB's ranking and resolve identical gains before truncating.
+		-- An implicit cold level and explicit spell level can tie on 1.0 amulets.
+		table.sort(rawWeights, function(a, b)
+			if a.meanStatDiff ~= b.meanStatDiff then return a.meanStatDiff > b.meanStatDiff end
+			if math.abs(a.weight) ~= math.abs(b.weight) then return math.abs(a.weight) > math.abs(b.weight) end
+			return a.tradeModId < b.tradeModId
+		end)
 		local totalWeightedMods = #rawWeights
 		local itemCategoryStr = qg and qg.calcContext and qg.calcContext.itemCategoryQueryStr or dkjson.null
 		for i = 1, math.min(topN, totalWeightedMods) do

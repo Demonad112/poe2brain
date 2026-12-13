@@ -283,11 +283,13 @@ def test_trade_item_labels_and_check_gaps_cli() -> None:
     assert "Only One" not in paired["base_item"]
 
     report = sync_mod.check_localization_gaps()
-    assert set(report.keys()) == {"uniques", "bases", "augments", "gems"}
+    assert set(report) == {
+        "uniques", "bases", "augments", "gems", "keystones", "ascendancies"
+    }
     for cat_stats in report.values():
         assert cat_stats["total"] > 0
-        assert 0.0 <= cat_stats["zh_cn_pct"] <= 100.0
-        assert 0.0 <= cat_stats["zh_tw_pct"] <= 100.0
+        assert not cat_stats["missing_zh_cn"]
+        assert not cat_stats["missing_zh_tw"]
 
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "sync_build_names_zh.py"), "--check-gaps"],
@@ -364,3 +366,27 @@ def test_full_bonded_numeric_template_precedes_prefix_translation() -> None:
     assert canonical_item_modifier("羁绊： 若你近期内造成过暴击，则符文结界回复速度提高 17%") == (
         "Bonded: 17% increased Runic Ward Regeneration Rate if you've dealt a Critical Hit Recently"
     )
+
+
+def test_trade_item_labels_do_not_infer_position_from_reordered_lists() -> None:
+    class Reordered:
+        def get_json(self, url: str) -> dict:
+            entries = (
+                [("Grand Spectrum", "Ruby"), ("Grand Spectrum", "Emerald")]
+                if "pathofexile.com" in url
+                else [("聚光谱", "翠绿珠宝"), ("聚光谱", "赤红珠宝")]
+            )
+            return {
+                "result": [
+                    {
+                        "id": "jewel",
+                        "entries": [
+                            {"name": name, "type": base, "flags": {"unique": True}}
+                            for name, base in entries
+                        ],
+                    }
+                ]
+            }
+
+    paired = _load_sync_script_module().trade_item_labels(Reordered())
+    assert paired == {"base_item": {}, "unique": {}}

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
-"""Regression tests for 1.0.0.2 / 11 Dec post/683 / Hotfixes 1-6 data & PoB2 3a815eba calc gaps."""
+"""Regression tests for 1.0.0.2 / 11 Dec post/683 / Hotfixes 1-6 data & PoB2 868135ae calc gaps."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def test_native_1_0_trap_weapon_bases_load_equip_and_calculate(bridge_1_0: Pob2B
 def test_native_1_0_keystones_exposure_ward_varashta_quality_and_uniques(
     bridge_1_0: Pob2Bridge,
 ) -> None:
-    """Verify 7 native-1.0 calculation rules still missing from upstream PoB2 3a815eba."""
+    """Verify 7 native-1.0 calculation rules still missing from upstream PoB2 868135ae."""
     # 1. Pain Attunement (55048): 1.20x Low-Life More Damage, zero Full-Life penalty, 0 unparsed
     pa_path = _connected_path_to_keystone(55048, class_name="Witch", tree_version="1_0")
     bridge_1_0.call(
@@ -205,7 +205,9 @@ def test_native_1_0_keystones_exposure_ward_varashta_quality_and_uniques(
             ),
         },
     )
-    assert bridge_1_0.call("get_build_summary", {"slot": "gap_etn"})["stats"]["Spirit"] == 0
+    etn = bridge_1_0.call("get_build_summary", {"slot": "gap_etn"})["stats"]
+    assert etn["Spirit"] == 0
+    assert etn["Nightguard"] == etn["UnreservedNightguard"] == 950
     assert not bridge_1_0.call("audit_build", {"slot": "gap_etn"}).get("unparsedModifiers")
 
     iw_path = _connected_path_to_keystone(16498, class_name="Witch", tree_version="1_0")

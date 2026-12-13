@@ -108,7 +108,7 @@ def test_cn_client_phrasings_and_wegame_share_bundle_roundtrip(
         "[passive_keystone_chaos_inoculation|异灵之体]范围内的天赋可以在\n"
         "未连结至天赋树的情况下配置"
     ) == (
-        "Passives in Radius of Chaos Inoculation can be Allocated\n"
+        "Passives in Radius of Chaos Inoculation can be Allocated "
         "without being connected to your tree"
     )
     assert canonical_item_modifier("配置 [DeliriumAnoint_Paragon|典范]") == "Allocates Paragon"
