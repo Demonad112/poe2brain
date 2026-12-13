@@ -91,14 +91,16 @@ def test_sparse_linear_solver_matches_dense_multi_rhs() -> None:
             assert lhs == pytest.approx(rhs[i], abs=1e-11, rel=1e-11)
 
 
+@pytest.mark.parametrize("fracture_price", [180.0, 1000.0])
 def test_lazy_fracture_and_factored_chaos_exact_parity_vs_full_graph(
-    engine: ModPoolEngine,
+    engine: ModPoolEngine, fracture_price: float,
 ) -> None:
     """Deferred fracture expansion + factored Chaos must match full graph to 0.00% on Howard EVs."""
     base = engine.resolve_base("Prismatic Ring")
     slug = base.poe2db_slug
     ilvl = 82
-    pb = PriceBook.build(None, use_fallback_prices=True)
+    prices = {"Fracturing Orb": fracture_price}
+    pb = PriceBook.build(prices, use_fallback_prices=True)
     wants = [engine.resolve_target(slug, "T2 maximum Life", ilvl)]
     req_cnt, alts = parse_flex_expression(
         "2:T1 Fire Resistance|T1 Cold Resistance|T1 Lightning Resistance"
@@ -144,9 +146,14 @@ def test_lazy_fracture_and_factored_chaos_exact_parity_vs_full_graph(
         flex_exprs=["2:T1 Fire Resistance|T1 Cold Resistance|T1 Lightning Resistance"],
         jackpot_exprs=["T1 Chaos Resistance:150"],
         base_cost_ex=2.0,
+        currency_prices_ex=prices,
         n_sims=3000,
     )
-    assert fast_res.state_count < len(f_states)
+    # With corrected ring weights the 180 Ex fixture requires the full graph.
+    if fracture_price == 180:
+        assert fast_res.state_count == len(f_states)
+    else:
+        assert fast_res.state_count < len(f_states)
     opt = fast_res.profiles["optimal_ev"]
     assert opt.expected_cost_ex == pytest.approx(round(f_met.restart_net_ex, 2), abs=1e-6)
     assert opt.gross_expected_cost_ex == pytest.approx(round(f_met.restart_gross_ex, 2), abs=1e-6)

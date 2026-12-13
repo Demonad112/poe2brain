@@ -237,7 +237,7 @@ def test_odds_and_profit_scanner_mc_rust_python_parity() -> None:
         py_rep = _run_pure_python(
             lambda: sc.scan(live_economy=False, live_trade=False, n_sims=1200, seed=77)
         )
-        assert len(rs_rep.evaluations) == len(py_rep.evaluations) == 15
+        assert len(rs_rep.evaluations) == len(py_rep.evaluations) == 18
         for re, pe in zip(rs_rep.evaluations, py_rep.evaluations, strict=True):
             assert re.recipe_id == pe.recipe_id
             assert re.expected_cost_exalted == pytest.approx(pe.expected_cost_exalted, abs=1e-9)
