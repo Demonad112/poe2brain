@@ -508,12 +508,16 @@ def _make_canary_mock_client(
     *,
     leagues_payload: list[dict[str, str]],
     stash_payload: dict[str, Any],
+    exchange_payload: dict[str, Any] | None = None,
+    scout_status: int = 200,
 ) -> Poe2HttpClient:
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if "/economy/leagues" in url:
             return httpx.Response(200, json=leagues_payload)
         if "/economy/exchange/current/overview" in url:
+            if exchange_payload is not None:
+                return httpx.Response(200, json=exchange_payload)
             return httpx.Response(
                 200,
                 json={
@@ -525,7 +529,7 @@ def _make_canary_mock_client(
             assert request.url.params["type"] == "UniqueWeapons"
             return httpx.Response(200, json=stash_payload)
         if "/ReferenceCurrencies" in url:
-            return httpx.Response(200, json=[{"apiId": "exalted"}])
+            return httpx.Response(scout_status, json=[{"apiId": "exalted"}])
         if "NeverSink" in url or ".filter" in url:
             return httpx.Response(200, text="Show\n" + ("# filter line\n" * 100))
         if "/api/version" in url:
@@ -541,6 +545,29 @@ def _make_canary_mock_client(
         raise AssertionError(f"Unexpected canary URL: {url}")
 
     return Poe2HttpClient(sync_transport=httpx.MockTransport(handler))
+
+
+def test_canary_distinguishes_launch_data_gaps_from_exchange_schema_errors() -> None:
+    import run_canary as rc
+
+    league = "Conquerors of Wraeclast"
+    for payload, expected in [({"lines": []}, "Empty Currency"), ({}, "Malformed exchange")]:
+        client = _make_canary_mock_client(
+            leagues_payload=[{"id": league}],
+            exchange_payload=payload,
+            stash_payload={"lines": []},
+            scout_status=400,
+        )
+        try:
+            report = rc.run_canary_checks(http_client=client)
+        finally:
+            client.close()
+        assert report["detected_league"] == league
+        assert not report["ok"] and report["required_passed"] == 3
+        exchange, stash, scout = [c for c in report["checks"] if c["required"] and not c["ok"]]
+        assert expected in exchange["detail"]
+        assert "Empty UniqueWeapons" in stash["detail"]
+        assert scout["status_code"] == 400 and league in scout["detail"]
 
 
 def test_canary_accepts_priced_unique_weapons_in_active_league() -> None:

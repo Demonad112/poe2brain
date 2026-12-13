@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+import httpx
+
 from poe2brain.config import (
     CN_REPO_URL,
     CN_VERSION_MANIFEST_URL,
@@ -118,8 +120,14 @@ def run_canary_checks(
             lines = ex_data.get("lines") if isinstance(ex_data, dict) else None
             core = ex_data.get("core") if isinstance(ex_data, dict) else None
             rates = core.get("rates") if isinstance(core, dict) else {}
-            if not isinstance(lines, list) or len(lines) < 5 or not rates:
-                raise ValueError(f"Malformed exchange payload (lines={len(lines or [])})")
+            if not isinstance(lines, list):
+                raise ValueError("Malformed exchange payload (missing lines list)")
+            if not lines:
+                raise ValueError(f"Empty Currency lines for league {detected_league!r}")
+            if not isinstance(rates, dict) or not rates:
+                raise ValueError("Malformed exchange payload (missing core.rates)")
+            if len(lines) < 5:
+                raise ValueError(f"Only {len(lines)} Currency lines for league {detected_league!r}")
             results.append(
                 CanaryCheckResult(
                     name="poe.ninja exchange overview (Currency)",
@@ -201,13 +209,21 @@ def run_canary_checks(
                 )
             )
         except Exception as exc:
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            detail = f"{type(exc).__name__}: {exc}"
+            if status == 400:
+                detail = (
+                    f"HTTP 400 for {detected_league!r}. Check league availability on poe2scout "
+                    "during launch before changing the league name."
+                )
             results.append(
                 CanaryCheckResult(
                     name="poe2scout ReferenceCurrencies",
                     required=True,
                     ok=False,
                     latency_ms=0.0,
-                    detail=f"{type(exc).__name__}: {exc}",
+                    status_code=status,
+                    detail=detail,
                 )
             )
 
