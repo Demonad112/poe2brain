@@ -1466,7 +1466,7 @@ return function(ctx)
 			curBuild.mainSocketGroup = origMainSG
 			input.skill_number = origCalcsSG
 
-			local origPart = mainGroup and mainGroup.mainActiveSkillCalcs
+			local partGem, originalStatSet
 			local activeSkillTelemetry = nil
 			local buffProvenance = {}
 			pcall(function()
@@ -1476,8 +1476,13 @@ return function(ctx)
 				local ge = ms and ms.activeEffect and ms.activeEffect.grantedEffect or nil
 				local parts = {}
 				if ge and type(ge.statSets) == "table" and #ge.statSets >= 1 and mainGroup then
+					-- CALCULATOR selects a stat set on the source gem. The group's
+					-- active skill index selects a different granted effect entirely.
+					partGem = ms.activeEffect.srcInstance
+					originalStatSet = partGem.statSet
+					partGem.statSet = copyTable(originalStatSet or {}, false)
 					for pIdx, sSet in ipairs(ge.statSets) do
-						mainGroup.mainActiveSkillCalcs = pIdx
+						partGem.statSet[ge.id] = pIdx
 						local pEnv = curBuild.calcsTab.calcs.buildOutput(curBuild, "CALCULATOR")
 						local pOut = pEnv and pEnv.player and pEnv.player.output or {}
 						parts[#parts + 1] = {
@@ -1561,8 +1566,8 @@ return function(ctx)
 				end
 			end)
 
-			if mainGroup then
-				mainGroup.mainActiveSkillCalcs = origPart
+			if partGem then
+				partGem.statSet = originalStatSet
 			end
 
 			local hasHeadhunter = false
