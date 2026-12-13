@@ -6,10 +6,17 @@ from __future__ import annotations
 
 import base64
 import json
+from contextlib import closing
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
+import httpx
+import pytest
+
+from poe2brain.http import Poe2HttpClient
 from poe2brain.i18n.catalog import get_locale_catalog
 from poe2brain.knowledge.tree import try_load_passive_tree
+from poe2brain.pob import wegame
 from poe2brain.pob.wegame import _quest_config_inputs, wegame_bundle_to_pob2_xml
 
 
@@ -181,10 +188,6 @@ def test_wegame_native_class_and_ascendancy_names() -> None:
 
 
 def test_wegame_three_sets_and_one_gem_rename_lookup() -> None:
-    from unittest.mock import patch
-
-    from poe2brain.pob import wegame
-
     bundle = {
         "roleInfo": {"role": {"class_name": "萬兵之主"}},
         "talentTree": {
@@ -236,3 +239,195 @@ def test_wegame_three_sets_and_one_gem_rename_lookup() -> None:
     skill = root.find("Skills/SkillSet/Skill")
     assert skill is not None and skill.get("slot") == "Weapon 1 Set 3"
     assert [skill.get(f"set{i}") for i in (1, 2, 3)] == ["false", "false", "true"]
+
+
+def test_unresolved_links_preserve_context_and_annotations() -> None:
+    unknown = {
+        "baseType": "^1[Key|未知技能]\x00\n<&>",
+        "properties": [{"name": "等级", "values": [["17 (最高)"]]}],
+        "socketedItems": [
+            {"typeLine": "元素穿透", "support": True},
+            {"baseType": "新辅助", "properties": [{"name": "Quality", "values": [["+8%"]]}]},
+        ],
+    }
+    bundle = {
+        "notes": "第一行\n第二行 & <测试>",
+        "skills": {
+            "skills": [
+                unknown,
+                unknown,
+                {"baseType": "独立技能"},
+                {
+                    "baseType": "Spark",
+                    "inventoryId": "Skill",
+                    "note": '保留 "注释"',
+                    "socketedItems": [
+                        {"baseType": "燃烧", "support": True, "note": "已知"},
+                        {"baseType": "[词条](https://example.org)", "support": True},
+                    ],
+                },
+            ]
+        },
+    }
+    root = ET.fromstring(wegame_bundle_to_pob2_xml(bundle)[0])
+    assert root.findtext("Notes").splitlines() == [
+        "第一行",
+        "第二行 & <测试>",
+        "WeGame 未完整导入的技能连接",
+        "未知技能 <&> L17 — 元素穿透 — 新辅助 Q8%",
+        "独立技能",
+        'Spark (保留 "注释") — 燃烧 (已知) — 词条',
+    ]
+    assert [(g.get("nameSpec"), g.get("note")) for g in root.findall(".//Gem")] == [
+        ("Spark", '保留 "注释"'),
+        ("Combustion", "已知"),
+    ]
+    assert "unknown_gem:词条" in root.find("Poe2Brain").get("unmodeled10Elements")
+
+
+def test_wegame_skill_notes_are_bounded_by_codepoint() -> None:
+    skills = [{"baseType": f"未知{i}" + "😀" * 200} for i in range(100)]
+    xml, _ = wegame_bundle_to_pob2_xml({"skills": {"skills": skills}})
+    notes = ET.fromstring(xml).findtext("Notes")
+    assert len(notes) == 8192 and notes.endswith("…") and "😀" in notes
+
+
+def test_granted_skills_keep_links_and_native_game_ids() -> None:
+    bundle = {
+        "equipments": {
+            "equipments": [
+                {
+                    "inventoryId": "Boots",
+                    "baseType": "Iron Greaves",
+                    "grantedSkills": [{"values": [["等级 19 山岳之醒"]]}],
+                }
+            ]
+        },
+        "skills": {
+            "skills": [
+                {
+                    "baseType": label,
+                    "socketedItems": [
+                        {"baseType": name, "support": True}
+                        for name in ("无休晕眩", "元素穿透", "未知辅助")
+                    ],
+                }
+                for label in ("大漠之沙", "天降巨锚", "山岳之醒")
+            ]
+        },
+    }
+    root = ET.fromstring(wegame_bundle_to_pob2_xml(bundle)[0])
+    skills = root.findall(".//Skill")
+    assert [s.find("Gem").get("gemId") for s in skills] == [
+        "Metadata/Items/Gems/SkillGemAscendancySandOfTheSlums",
+        "Metadata/Items/Gem/SkillGemAnchorDrop",
+        "Metadata/Items/Gems/SkillGemMountainsWake",
+    ]
+    assert skills[-1].get("source") == "Item:1:Iron Greaves"
+    for group in skills:
+        assert [g.get("gemId") for g in group.findall("Gem")[1:]] == [
+            "Metadata/Items/Gems/SupportGemOverpowerThree",
+            "Metadata/Items/Gems/SupportGemElementalPenetration",
+        ]
+    assert root.findtext("Notes").splitlines()[1:] == [
+        f"{name} — 无休晕眩 — 元素穿透 — 未知辅助" for name in ("大漠之沙", "天降巨锚", "山岳之醒")
+    ]
+
+
+def test_support_suffixes_preserve_exact_and_distinct_gem_readings() -> None:
+    labels = ["元素穿透" + suffix for suffix in ("（辅）", "(辅)", "辅助", "輔助", "（輔）")]
+    labels.extend(["連擊終結II（輔）", "朽坏", "衰敗", "元素汇流辅助", "大漠之沙（辅）"])
+    skill = {
+        "baseType": "元素汇流",
+        "socketedItems": [{"baseType": n, "support": True} for n in labels],
+    }
+    xml, _ = wegame_bundle_to_pob2_xml({"skills": {"skills": [skill]}})
+    assert [g.get("nameSpec") for g in ET.fromstring(xml).findall(".//Gem")] == [
+        "Elemental Conflux",
+        *(["Elemental Penetration"] * 5),
+        "Combo Finisher II",
+        "Decay",
+        "Corrosion",
+        "Elemental Confluence",
+    ]
+    assert "unknown_gem:大漠之沙（辅）" in xml
+
+
+def test_triggered_gems_use_tw_base_aliases_without_shadowing_regular_gems() -> None:
+    labels = ["鮮血新星", "埋藏之刃", "血肉塊", "穿刺利刃", "映月光束", "劇毒膿包", "Spark"]
+    xml, _ = wegame_bundle_to_pob2_xml({"skills": {"skills": [{"baseType": n} for n in labels]}})
+    root = ET.fromstring(xml)
+    assert root.find("Notes") is None
+    gems = root.findall(".//Gem")
+    assert [g.get("nameSpec") for g in gems] == [
+        "Blood Nova",
+        "Buried Blade",
+        "Flesh Chunks",
+        "Impaling Blade",
+        "Moonbeams",
+        "Toxic Pustules",
+        "Spark",
+    ]
+    assert gems[-1].get("gemId") == "Metadata/Items/Gems/SkillGemSpark"
+
+
+def test_transient_wegame_retries_only_the_failed_endpoint(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    calls = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        endpoint = request.url.path.split("/")[-1]
+        calls.append(endpoint)
+        if endpoint == "GetSkills":
+            code = [8000014, "8000014", "0"][calls.count(endpoint) - 1]
+            return httpx.Response(200, json={"result": {"error_code": code}})
+        return httpx.Response(200, json={"role": {"role_id": 1}})
+
+    with (
+        closing(Poe2HttpClient(sync_transport=httpx.MockTransport(respond))) as http,
+        patch.object(wegame.time, "sleep") as sleep,
+    ):
+        bundle = wegame.fetch_wegame_bundle("a" * 20, http_client=http)
+        assert wegame.fetch_wegame_bundle("a" * 20, http_client=http) == bundle
+    assert calls == [
+        "GetRoleInfo",
+        "GetTalentTree",
+        "GetEquipments",
+        "GetSkills",
+        "GetSkills",
+        "GetSkills",
+        "GetJewels",
+        "GetRoleProfile",
+    ]
+    assert [call.args[0] for call in sleep.call_args_list] == [0.5, 1]
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "timeout", "delays"),
+    [
+        (200, 8000014, 20, [0.5, 1, 1.5]),
+        (200, 8000014, 0.1, []),
+        (200, 8000015, 20, []),
+        (503, 8000014, 20, []),
+    ],
+)
+def test_wegame_error_and_timeout_limits(status, code, timeout, delays) -> None:
+    calls = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(status, json={"result": {"error_code": code}})
+
+    with (
+        closing(
+            Poe2HttpClient(timeout=timeout, sync_transport=httpx.MockTransport(respond))
+        ) as http,
+        patch.object(wegame.time, "sleep") as sleep,
+        pytest.raises(
+            httpx.HTTPStatusError if status == 503 else ValueError,
+            match=str(status if status == 503 else code),
+        ),
+    ):
+        wegame._post_wegame_json(http, "GetSkills", {})
+    assert [call.args[0] for call in sleep.call_args_list] == delays
+    assert len(calls) == len(delays) + 1

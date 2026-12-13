@@ -159,7 +159,15 @@ def game_labels(http: Poe2HttpClient, target_lang: str = "cn") -> dict[str, dict
     # Missing or conflicting index entries use the detail page heading.
     # Only the unique's name is shared across its different bases.
     bases = ("Prosperos_Coin", "Djinn_Barya", "Inscribed_Ultimatum")
-    for slug in ("The_Road_Warrior", "From_Nothing", "Bluetongue", "Forgotten_By_Time", *bases):
+    for slug in (
+        "The_Road_Warrior",
+        "From_Nothing",
+        "Bluetongue",
+        "Forgotten_By_Time",
+        "Hinekoras_Will",
+        "Pale_Sovereigns_Demand",
+        *bases,
+    ):
         pair = []
         for lang in ("us", target_lang):
             page_html = http.get_text(f"https://poe2db.tw/{lang}/{slug}")
@@ -309,7 +317,7 @@ def trade_modifier_templates(
         localized = stats(host)
         for stat in sorted(english.keys() & localized.keys()):
             en, zh = english[stat], localized[stat]
-            if not _CJK_RE.search(zh):
+            if not _CJK_RE.search(zh) or "DNT" in zh or "DNT" in en:
                 continue
             labels.append(["trade_stat", stat, locale, zh])
             # Pseudo filters sum multiple modifiers (e.g. total Strength).

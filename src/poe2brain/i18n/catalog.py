@@ -232,8 +232,11 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
                 gem_zh_to_en.setdefault(zh_nm, en_nm)
                 gem_zh_to_en.setdefault(zh_nm.removesuffix("辅助"), en_nm)
 
+        # A merged support can retain several legacy game IDs. Visit the
+        # name-matched ID last so it wins over the old elemental variants.
         for row in db.query_all(
-            "SELECT id, name, gem_kind FROM gems WHERE is_live_poe2 = 1 ORDER BY id"
+            "SELECT id, name, gem_kind FROM gems WHERE is_live_poe2 = 1 "
+            "ORDER BY id = 'Metadata/Items/Gems/SupportGem' || replace(name, ' ', ''), id"
         ):
             gid = str(row["id"])
             gname = str(row["name"])
@@ -249,6 +252,19 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
                 if low not in active_gems_by_en or "/Gems/SkillGem" in gid:
                     active_gems_by_en[low] = gid
             gem_kind_by_en.setdefault(low, gkind)
+
+        # Triggered grants have PoB game IDs but are not socketable gem drops.
+        # Keep ordinary gems ahead of item-specific variants of the same name.
+        granted_names: dict[str, str] = {}
+        for gid, name, aliases in db.query_all(
+            "SELECT id, name, alias_ids_json FROM gems WHERE NOT is_live_poe2 "
+            "AND gem_kind = 'active' AND EXISTS "
+            "(SELECT 1 FROM json_each(tags_json) WHERE value = 'trigger') ORDER BY id"
+        ):
+            active_gems_by_en.setdefault(name.lower(), gid)
+            for alias in json.loads(aliases):
+                if alias in build_names["skill"] and alias.lower() not in active_gems_by_en:
+                    granted_names[alias] = name
 
         # Some renamed supports only have a PoB metadata ID in the client alias
         # list. Import those IDs without changing the live gem catalog.
@@ -266,6 +282,7 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
         for (category, name, _), variants in entity_variants.items():
             if category != "skill":
                 continue
+            name = granted_names.get(name, name)
             if name.lower() in active_gems_by_en:
                 target = active_zh_to_en
             elif name.lower() in support_gems_by_en:

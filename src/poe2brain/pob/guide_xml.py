@@ -388,6 +388,7 @@ def gem_xml(
     corrupt_level: int = 0,
     minion: str | None = None,
     enable_global: bool = False,
+    note: str = "",
 ) -> str:
     attrs = [
         f"nameSpec={xml_quoteattr(name)}",
@@ -404,6 +405,8 @@ def gem_xml(
         attrs.append(f"skillId={xml_quoteattr(skill_id)}")
     if corrupt_level:
         attrs.append(f'corruptLevel="{corrupt_level}"')
+    if note:
+        attrs.append(f"note={xml_quoteattr(note)}")
     if minion:
         attrs.append(f"skillMinion={xml_quoteattr(minion)}")
         attrs.append(f"skillMinionCalcs={xml_quoteattr(minion)}")
@@ -537,6 +540,7 @@ def serialize_pob2_xml(
     renamed_gems: Sequence[str],
     spectres: Sequence[str] | None = None,
     preserve_quest_rewards: bool = False,
+    author_notes: str = "",
 ) -> str:
     """Assemble the sections in PoB2 load order and record import diagnostics once."""
     build = (
@@ -572,6 +576,8 @@ def serialize_pob2_xml(
             meta.append(f"{name}={xml_quoteattr('|'.join(dict.fromkeys(values)))}")
     if meta:
         lines.append(f"  <Poe2Brain {' '.join(meta)}/>")
+    if author_notes:
+        lines.append(f"  <Notes>{xml_escape(author_notes)}</Notes>")
     lines.append("</PathOfBuilding2>")
     return "\n".join(lines)
 

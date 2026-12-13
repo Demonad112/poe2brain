@@ -10,7 +10,7 @@ import json
 import re
 import time
 import zlib
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 from urllib.parse import unquote
 
@@ -86,25 +86,40 @@ def _post_wegame_json(
     endpoint: str,
     payload: Mapping[str, Any],
 ) -> dict[str, Any]:
-    resp = http.sync_client.post(
-        f"{WEGAME_POE2_API_BASE}/{endpoint}",
-        json=dict(payload),
-        headers={
-            "Content-Type": "application/json",
-            "Origin": "https://www.wegame.com.cn",
-            "Referer": "https://www.wegame.com.cn/helper/poe2/",
-            "User-Agent": USER_AGENT,
-        },
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    if not isinstance(data, dict):
-        raise ValueError(f"Unexpected WeGame {endpoint} payload.")
-    res = data.get("result")
-    if isinstance(res, dict) and res.get("error_code") not in (None, 0):
-        msg = res.get("error_message") or res.get("error_code")
+    # WeGame sometimes returns a temporary business error in an HTTP 200.
+    # Spend the endpoint's original timeout across all attempts and sleeps.
+    deadline = time.monotonic() + http.timeout
+    for delay in (0, 0.5, 1, 1.5):
+        if delay:
+            if time.monotonic() + delay >= deadline:
+                break
+            time.sleep(delay)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        resp = http.sync_client.post(
+            f"{WEGAME_POE2_API_BASE}/{endpoint}",
+            json=dict(payload),
+            timeout=remaining,
+            headers={
+                "Content-Type": "application/json",
+                "Origin": "https://www.wegame.com.cn",
+                "Referer": "https://www.wegame.com.cn/helper/poe2/",
+                "User-Agent": USER_AGENT,
+            },
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if not isinstance(data, dict):
+            raise ValueError(f"Unexpected WeGame {endpoint} payload.")
+        res = data.get("result")
+        if not isinstance(res, dict) or res.get("error_code") in (None, 0, "0"):
+            return data
+        if resp.status_code == 200 and res["error_code"] in (8000014, "8000014"):
+            continue
+        msg = res.get("error_message") or res["error_code"]
         raise ValueError(f"WeGame 角色分享链接已失效或不可读 ({endpoint}: {msg})。{CN_IMPORT_HELP}")
-    return data
+    raise ValueError(f"WeGame 服务暂时不可用 ({endpoint}: 8000014)，请稍后重试。")
 
 
 def fetch_wegame_bundle(
@@ -503,6 +518,21 @@ def _parse_wegame_granted_skills(
     return out
 
 
+def _gem_properties(props: Any) -> Iterator[tuple[str, str]]:
+    for prop in props or []:
+        if not isinstance(prop, Mapping):
+            continue
+        pname = strip_inline_markup(str(prop.get("name") or "")).strip()
+        vals = prop.get("values")
+        val0 = (
+            strip_inline_markup(str(vals[0][0]))
+            if isinstance(vals, list) and vals and vals[0]
+            else ""
+        )
+        if val0:
+            yield pname, val0
+
+
 def _extract_gem_level_quality_reservation(
     props: Any,
 ) -> tuple[int, int, int, int | None]:
@@ -515,18 +545,7 @@ def _extract_gem_level_quality_reservation(
     support_quality_bonus = 0
     spirit_flat: int | None = None
 
-    for prop in props or []:
-        if not isinstance(prop, Mapping):
-            continue
-        pname = strip_inline_markup(str(prop.get("name") or "")).strip()
-        vals = prop.get("values")
-        val0 = (
-            strip_inline_markup(str(vals[0][0]))
-            if isinstance(vals, list) and vals and vals[0]
-            else ""
-        )
-        if not val0:
-            continue
+    for pname, val0 in _gem_properties(props):
         if pname in {"等级", "Level"}:
             m = re.search(r"\d+", val0)
             if m:
@@ -575,6 +594,39 @@ def _extract_gem_level_quality_reservation(
     return final_base_level, corrupt_level, final_quality, spirit_flat
 
 
+def _note_text(value: str) -> str:
+    # Remove XML controls, PoB colour codes and rich links before serializing.
+    plain = re.sub(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]", " ", value)
+    plain = re.sub(r"\^x[\da-fA-F]{6}|\^\d", "", plain)
+    return strip_inline_markup(re.sub(r"\]\([^)]*\)", "]", plain))
+
+
+def _gem_label(gem: Mapping[str, Any]) -> str:
+    label = gem.get("baseType") or gem.get("typeLine") or gem.get("name") or ""
+    return _note_text(str(label)).replace("|", "｜")[:160]
+
+
+def _gem_note(gem: Mapping[str, Any]) -> str:
+    return _note_text(str(gem.get("note") or ""))[:512]
+
+
+def _skill_link_note(group: list[Mapping[str, Any]]) -> str:
+    """Keep the actual displayed L/Q, without the simulator's defaults or adjustments."""
+    link = []
+    for gem in group:
+        parts = [_gem_label(gem) or "?"]
+        for key, value in _gem_properties(gem.get("properties")):
+            match = re.search(r"\d+", value)
+            if match and key in {"Level", "等级"}:
+                parts.append(f"L{match[0]}")
+            elif match and key in {"Quality", "品质"}:
+                parts.append(f"Q{match[0]}%")
+        if note := _gem_note(gem):
+            parts.append(f"({note})")
+        link.append(" ".join(parts))
+    return " — ".join(link)
+
+
 def _resolve_gem_entry(
     raw_gem: Mapping[str, Any],
     catalog: LocaleCatalog,
@@ -583,9 +635,7 @@ def _resolve_gem_entry(
     renamed_gems_1_0: list[str] | None = None,
 ) -> tuple[str, str, bool, str | None] | None:
     """Return `(gem_id, english_name_spec, is_support, spectre_id)`."""
-    raw_label = strip_inline_markup(
-        str(raw_gem.get("baseType") or raw_gem.get("typeLine") or "")
-    ).strip()
+    raw_label = _gem_label(raw_gem)
     if not raw_label:
         return None
     is_sup = bool(raw_gem.get("support"))
@@ -610,12 +660,16 @@ def _resolve_gem_entry(
                 return gid, f"{label_prefix}: {spec_hit[1]}", False, spec_hit[0]
             return gid, f"{label_prefix}: {mon_en}", False, None
 
-    norm_zh = re.sub(r"(?<=[\u3400-\u9fff])([IVX]+)$", r" \1", raw_label)
+    # Retain exact support readings before trying the legacy CN/TW suffixes.
+    stem = re.sub(r"\s*(?:辅助|輔助|（[辅輔]）|\([辅輔]\))$", "", raw_label)
+    norm_zh = re.sub(r"(?<=[\u3400-\u9fff])([IVX]+)$", r" \1", stem)
+    if stem != raw_label:
+        is_sup = True
     en_name = (
-        (catalog.support_zh_to_en.get(norm_zh) if is_sup else None)
+        (catalog.support_zh_to_en.get(raw_label) if is_sup else None)
+        or (catalog.support_zh_to_en.get(norm_zh) if is_sup else None)
         or catalog.gem_zh_to_en.get(norm_zh)
         or catalog.gem_zh_to_en.get(raw_label)
-        or catalog.gem_zh_to_en.get(norm_zh.removesuffix("辅助").strip())
         or ZH_TO_EN_ALIASES.get(norm_zh)
         or (raw_label if not contains_cjk(raw_label) else None)
     )
@@ -623,6 +677,8 @@ def _resolve_gem_entry(
         return None
 
     low = en_name.replace("\u2019", "'").lower().removesuffix(" support").strip()
+    if stem != raw_label and low not in catalog.support_gems_by_en:
+        return None
     if is_sup:
         gid = catalog.support_gems_by_en.get(low) or catalog.active_gems_by_en.get(low)
     else:
@@ -1152,21 +1208,22 @@ def wegame_bundle_to_pob2_xml(
     demanded_spirit = 0
 
     raw_skills = (bundle.get("skills") or {}).get("skills") or []
+    unresolved_links: dict[str, None] = {}
     rename_map = _get_1_0_gem_reverse_rename_map()
     for raw_sk in raw_skills:
         if not isinstance(raw_sk, Mapping):
             continue
+        sub_raw = [g for g in (raw_sk.get("socketedItems") or []) if isinstance(g, Mapping)]
+        group = [raw_sk, *sub_raw]
         primary = _resolve_gem_entry(
             raw_sk, catalog, rename_map=rename_map, renamed_gems_1_0=renamed_gems_1_0
         )
         if not primary:
-            unrec = strip_inline_markup(
-                str(raw_sk.get("baseType") or raw_sk.get("typeLine") or "")
-            ).strip()
-            if unrec:
+            if unrec := _gem_label(raw_sk):
                 unmodeled_1_0.append(f"unknown_gem:{unrec}")
+            if unrec or sub_raw:
+                unresolved_links[_skill_link_note(group)] = None
             continue
-        sub_raw = [g for g in (raw_sk.get("socketedItems") or []) if isinstance(g, Mapping)]
         is_item_granted = raw_sk.get("inventoryId") is None
         matched_grant: tuple[int, str, str] | None = None
         if is_item_granted:
@@ -1188,7 +1245,8 @@ def wegame_bundle_to_pob2_xml(
 
         gem_xml_rows: list[str] = []
         active_names_in_group: list[str] = []
-        for g_pos, g_obj in enumerate([raw_sk, *sub_raw]):
+        incomplete = False
+        for g_pos, g_obj in enumerate(group):
             resolved = (
                 primary
                 if g_pos == 0
@@ -1197,10 +1255,8 @@ def wegame_bundle_to_pob2_xml(
                 )
             )
             if not resolved:
-                unrec_sub = strip_inline_markup(
-                    str(g_obj.get("baseType") or g_obj.get("typeLine") or "")
-                ).strip()
-                if unrec_sub:
+                incomplete = True
+                if unrec_sub := _gem_label(g_obj):
                     unmodeled_1_0.append(f"unknown_gem:{unrec_sub}")
                 continue
             gid, name_spec, is_sup, spec_id = resolved
@@ -1223,11 +1279,12 @@ def wegame_bundle_to_pob2_xml(
                     enable_global=True,
                     corrupt_level=c_lvl,
                     minion=spec_id,
+                    note=_gem_note(g_obj),
                 )
             )
 
-        if not gem_xml_rows:
-            continue
+        if incomplete:
+            unresolved_links[_skill_link_note(group)] = None
 
         # Pick best active skill index within this socket group (e.g. Comet inside Meta trigger)
         main_active_idx = 1
@@ -1284,6 +1341,12 @@ def wegame_bundle_to_pob2_xml(
 
     if custom_override_mods:
         quest_inputs.append(("customMods", "string", "\n".join(custom_override_mods)))
+    author_notes = []
+    if isinstance(bundle.get("notes"), str):
+        author_notes.extend(_note_text(line) for line in bundle["notes"].splitlines())
+    if unresolved_links:
+        author_notes.extend(("WeGame 未完整导入的技能连接", *unresolved_links))
+    text = "\n".join(author_notes)
     xml = serialize_pob2_xml(
         level=level,
         class_name=class_name,
@@ -1309,6 +1372,7 @@ def wegame_bundle_to_pob2_xml(
         ),
         unmodeled=unmodeled_1_0,
         renamed_gems=renamed_gems_1_0,
+        author_notes=text if len(text) <= 8192 else text[:8191] + "…",
     )
 
     if notes is not None:
