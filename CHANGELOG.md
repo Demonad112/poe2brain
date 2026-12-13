@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.1](https://github.com/lifan-builds/poe2brain/compare/v0.5.0...v0.5.1)
+
+- Update PoB2 to [`868135ae`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9).
+  Fix skill selection, alternate starts, WeGame imports and calculations for bolts, casts and traps.
+- Keep the target ascendancy in every leveling plan, including Act 1 with no points spent.
+  Clarify which poisons Acidic Concoction refreshes and flag single-stack DPS comparisons.
+- Refresh Chinese Trade2 names, Timeless Conqueror searches and weighted trade links.
+- Correct mixed crafting weights and add Trap, Quiver and Sceptre recipes.
+  Cover Forgemarks, Bloodmarks, Resistance Fluxes and [Hotfix 7](https://pathofexile2.com/community/post/4505).
+- Reduce MCP discovery and default JSON sizes, speed up CLI startup and reuse unchanged PoB2 reads.
+
 ## [0.5.0](https://github.com/lifan-builds/poe2brain/compare/v0.4.2...v0.5.0)
 
 This release targets Path of Exile 2 **1.0.0, Conquerors of Wraeclast**.
