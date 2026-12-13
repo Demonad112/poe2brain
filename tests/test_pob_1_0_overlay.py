@@ -298,13 +298,15 @@ ctx.methods.audit_failure_probe = function()
     local input = build.calcsTab.input
     local group = build.skillsTab.socketGroupList[1]
     input.skill_number = nil
-    group.mainActiveSkillCalcs = nil
+    local gem = group.gemList[1]
+    local originalSet = gem.statSet
     local groupFailed, partFailed = false, false
     calcs.buildOutput = function(b, mode, ...)
         if mode == "CALCULATOR" and b.mainSocketGroup == 2 then
             groupFailed = true
             error("alternate skill failure")
-        elseif mode == "CALCULATOR" and group.mainActiveSkillCalcs == 1 then
+        elseif mode == "CALCULATOR" and gem.statSet ~= originalSet
+            and gem.statSet[gem.skillId] == 1 then
             partFailed = true
             error("part failure")
         end
@@ -315,7 +317,7 @@ ctx.methods.audit_failure_probe = function()
     return {
         groupFailed = groupFailed, partFailed = partFailed,
         main = build.mainSocketGroup, numberRestored = input.skill_number == nil,
-        partRestored = group.mainActiveSkillCalcs == nil,
+        partRestored = gem.statSet == originalSet,
     }
 end
 """

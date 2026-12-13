@@ -1132,6 +1132,18 @@ return function(ctx)
 
 			local query = params.checkSupport and params.checkSupport:lower():match("^%s*(.-)%s*$")
 			local checkedGem, checkedUnavailable
+			-- A trap throw and its triggered hit share one gem. A cooldown
+			-- support can apply to the throw even when the hit is selected.
+			local function supportsSelectedGem(effect)
+				for _, skill in ipairs(group.displaySkillList) do
+					if skill.activeEffect.srcInstance == activeSkill.activeEffect.srcInstance
+						and calcLib.canGrantedEffectSupportActiveSkill(effect, skill) then
+						return true
+					end
+				end
+				return false
+			end
+
 			local function diagnoseSupport()
 				local removed = ctx.REMOVED_SUPPORTS_1_0
 				local gd = checkedGem
@@ -1144,7 +1156,7 @@ return function(ctx)
 						"No matching obtainable support.", "Use a current support name including tier, or its gem ID.")
 				end
 				local ge = gd.grantedEffect
-				if not calcLib.canGrantedEffectSupportActiveSkill(ge, activeSkill) then
+				if not supportsSelectedGem(ge) then
 					local skill = activeSkill.summonSkill or activeSkill
 					if calcLib.doesTypeExpressionMatch(ge.excludeSkillTypes, skill.skillTypes) then
 						local excluded = skillTypeExpression(ge.excludeSkillTypes)
@@ -1214,7 +1226,7 @@ return function(ctx)
 						keep = (sTier >= 1 and sTier <= maxTierFilter) or (includeLineage and isLineage)
 					end
 					if keep then
-						local okS, canSup = pcall(calcLib.canGrantedEffectSupportActiveSkill, ge, activeSkill)
+						local okS, canSup = pcall(supportsSelectedGem, ge)
 						if okS and canSup then
 							supports[#supports + 1] = {
 								_gemData = gemData,

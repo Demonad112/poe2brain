@@ -768,3 +768,219 @@ def test_inactive_set_item_diff_and_spirit_apply(live_bridge: Pob2Bridge) -> Non
     assert not service.inspect_build(slot)["skills"]["socketGroups"][1]["enabled"]
     assert report.pob_verified_unreserved_after == 175
     assert service.get_stats(slot).spirit_unreserved == 100
+
+
+def test_planner_roundtrip_keeps_global_skills_and_supports(live_bridge: Pob2Bridge) -> None:
+    service = BuildService(bridge=live_bridge)
+    doc = json.dumps(
+        {
+            "name": "Global skill effects",
+            "ascendancy": "Witch3b",
+            "skills": [
+                {
+                    "id": "Essence Drain",
+                    "additional_text": "Level 18, 20% Quality",
+                    "support_skills": ["Swift Affliction II"],
+                },
+                {"id": "Herald of Ice", "additional_text": "Level 18"},
+            ],
+        }
+    )
+    stats = service.load_build(doc, slot="globals", level=80)
+    assert stats.main_skill == "Essence Drain"
+    assert stats.player_skill_dps > 0
+    assert stats.spirit_reserved == 30
+    exported = json.loads(service.export_build("globals", fmt="ggg_json"))
+    assert len(exported["skills"]) == 2
+    assert len(exported["skills"][0]["support_skills"]) == 1
+    assert exported["skills"][0]["additional_text"] == "Level 18, 20% Quality"
+    xml = service.export_build("globals", fmt="xml")
+    assert len(ET.fromstring(xml).findall(".//SkillSet/Skill")) == 2
+    restored = service.load_build(xml, slot="restored_globals")
+    assert restored.skill_groups == stats.skill_groups
+    assert restored.spirit_reserved == stats.spirit_reserved
+
+
+def test_planner_export_preserves_selected_group_without_reordering_slot(
+    live_bridge: Pob2Bridge,
+) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2><Build level="80" targetVersion="0_1" mainSocketGroup="2"/>
+        <Skills><SkillSet id="1">
+            <Skill enabled="true"><Gem nameSpec="Arc" level="18"/></Skill>
+            <Skill enabled="true"><Gem nameSpec="Spark" level="18"/>
+                <Gem nameSpec="Rapid Casting II" level="1"/></Skill>
+        </SkillSet></Skills></PathOfBuilding2>"""
+    original = service.load_build(xml, slot="selected_planner")
+    doc = service.export_build("selected_planner", fmt="ggg_json")
+    assert service.get_stats(slot="selected_planner").skill_groups == original.skill_groups
+    selected = service.load_build(doc, slot="selected_copy", level=80)
+    assert selected.main_skill == original.main_skill == "Spark"
+    assert selected.skill_groups == {1: "Spark", 2: "Arc"}
+    assert len(json.loads(doc)["skills"][0]["support_skills"]) == 1
+
+
+def test_planner_does_not_duplicate_granted_sword_attack(live_bridge: Pob2Bridge) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2>
+        <Build level="80" targetVersion="0_1" className="Duelist" ascendClassName="Master at Arms"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" classId="2" ascendClassId="1"
+            classInternalId="3" ascendancyInternalId="Duelist1" nodes="42459,635">
+            <Overrides><VariantOverride nodeId="635" effectId="20051"/></Overrides></Spec></Tree>
+        <Skills><SkillSet id="1"><Skill enabled="true">
+            <Gem nameSpec="Charged Slash" level="18"/></Skill></SkillSet></Skills>
+        <Items activeItemSet="1"><Item id="1">
+Rarity: RARE
+Dusk Vow
+Mortuary Sword
+Implicits: 0
+100% increased Physical Damage
+        </Item><ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet></Items>
+        </PathOfBuilding2>"""
+    original = service.load_build(xml, slot="sword")
+    assert "Sword Slash" in original.skill_groups.values()
+    doc = service.export_build("sword", fmt="ggg_json")
+    restored = service.load_build(doc, slot="sword_copy", level=80)
+    assert sorted(restored.skill_groups.values()) == sorted(original.skill_groups.values())
+
+
+def test_name_only_grant_is_checked_after_binding(live_bridge: Pob2Bridge) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2>
+        <Build level="80" targetVersion="0_1" className="Huntress" ascendClassName="Spirit Walker"/>
+        <Tree activeSpec="1"><Spec treeVersion="1_0" classId="6" ascendClassId="2"
+            classInternalId="8" ascendancyInternalId="Huntress2" nodes="37769,62743"/></Tree>
+        <Skills><SkillSet id="1">
+            <Skill enabled="true"><Gem nameSpec="Wild Protector" level="18"/></Skill>
+            <Skill enabled="true"><Gem nameSpec="Missing Gem" level="18"/></Skill>
+        </SkillSet></Skills></PathOfBuilding2>"""
+    stats = service.load_build(xml, slot="bear")
+    assert stats.main_skill == "Wild Protector"
+    assert stats.minion_skill_dps and stats.minion_skill_dps > 0
+    assert "unknown_gem:Wild Protector" not in stats.unmodeled_1_0_elements
+    assert "unknown_gem:Missing Gem" in stats.unmodeled_1_0_elements
+
+
+def test_skill_part_audit_uses_gem_stat_set_and_restores_selection(
+    live_bridge: Pob2Bridge,
+) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2><Build level="80" targetVersion="0_1" mainSocketGroup="1"/>
+        <Skills><SkillSet id="1"><Skill enabled="true"><Gem nameSpec="Ice Nova" level="18">
+            <StatSetIndex grantedEffect="IceNovaPlayer" index="2"/>
+        </Gem></Skill></SkillSet></Skills></PathOfBuilding2>"""
+    stats = service.load_build(xml, slot="nova")
+    report = service.audit_build("nova")
+    assert report.active_skill_telemetry is not None
+    base, infused = report.active_skill_telemetry.parts
+    assert infused.label == "Cold-Infused"
+    assert infused.combined_dps > base.combined_dps > 0
+    assert infused.combined_dps == pytest.approx(
+        report.sustainable_pinnacle_stats.combined_dps, abs=0.01
+    )
+    assert service.get_stats(slot="nova").combined_dps == pytest.approx(stats.combined_dps)
+    saved = ET.fromstring(service.export_build("nova", fmt="xml"))
+    assert saved.find(".//StatSetIndex[@grantedEffect='IceNovaPlayer']").get("index") == "2"
+
+
+def test_xml_omitted_quality_matches_explicit_zero(live_bridge: Pob2Bridge) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2><Build level="80" targetVersion="0_1"/>
+        <Skills><SkillSet id="1"><Skill enabled="true">
+            <Gem nameSpec="Arc" level="18"/><Gem nameSpec="Rapid Casting II" level="1"/>
+        </Skill></SkillSet></Skills></PathOfBuilding2>"""
+    implicit = service.load_build(xml, slot="implicit_quality")
+    explicit = service.load_build(xml.replace("<Gem ", '<Gem quality="0" '), slot="zero_q")
+    assert implicit.player_skill_dps == explicit.player_skill_dps > 0
+
+
+def test_trap_support_checks_throw_and_trigger_on_same_gem(live_bridge: Pob2Bridge) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2><Build level="80" targetVersion="0_1"/>
+        <Skills><SkillSet id="1"><Skill enabled="true">
+            <Gem nameSpec="Cluster Trap" level="18" quality="20"/>
+        </Skill></SkillSet></Skills><Items activeItemSet="1"><Item id="1">
+Rarity: RARE
+Dusk Vow
+Refined Trap
+Implicits: 0
+100% increased Physical Damage
+        </Item><ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet></Items>
+        </PathOfBuilding2>"""
+    service.load_build(xml, slot="throw")
+    for name, compatible in (
+        ("Cooldown Recovery II", True),
+        ("Heavy Projectiles II", True),
+        ("Rapid Casting II", False),
+    ):
+        result = live_bridge.call(
+            "list_valid_supports", {"slot": "throw", "groupIndex": 1, "checkSupport": name}
+        )
+        assert result["supportCheck"]["compatible"] is compatible
+        assert any(row["name"] == name for row in result["supports"]) is compatible
+
+
+def test_doedre_cast_time_follows_actual_roll(live_bridge: Pob2Bridge) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2><Build level="80" targetVersion="0_1"/>
+        <Skills><SkillSet id="1"><Skill enabled="true">
+            <Gem nameSpec="Arc" level="18" quality="0"/>
+        </Skill></SkillSet></Skills><Items activeItemSet="1"><Item id="1">
+Rarity: UNIQUE
+Doedre's Tenure
+Stitched Gloves
+Implicits: 0
+100% increased Spell Damage
+{mod}
+        </Item><ItemSet id="1"><Slot name="Gloves" itemId="1"/></ItemSet></Items>
+        </PathOfBuilding2>"""
+    base = service.load_build(xml.format(mod=""), slot="cast_base")
+    old = service.load_build(xml.format(mod="20% reduced Cast Speed"), slot="cast_old")
+    mod = "Spells have +0.1 second to Total Cast Time"
+    new = service.load_build(xml.format(mod=mod), slot="cast_new")
+    assert old.attack_cast_speed == pytest.approx(base.attack_cast_speed * 0.8, abs=0.001)
+    assert 1 / new.attack_cast_speed == pytest.approx(1 / base.attack_cast_speed + 0.1, abs=0.001)
+    assert mod not in [m.line for m in service.audit_build("cast_new").unparsed_modifiers]
+
+
+def test_refined_trap_implicit_increases_limit(live_bridge: Pob2Bridge) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2><Build level="80" targetVersion="0_1"/>
+        <Skills><SkillSet id="1"><Skill enabled="true">
+            <Gem nameSpec="Cluster Trap" level="18" quality="20"/>
+        </Skill></SkillSet></Skills><Items activeItemSet="1"><Item id="1">
+Rarity: RARE
+Dusk Vow
+Refined Trap
+Implicits: 1
++1 to Trap Limit
+100% increased Physical Damage
+        </Item><ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet></Items>
+        </PathOfBuilding2>"""
+    base = service.load_build(
+        xml.replace("Implicits: 1\n+1 to Trap Limit", "Implicits: 0"), slot="base"
+    )
+    actual = service.load_build(xml, slot="trap_limit")
+    assert actual.active_trap_limit == base.active_trap_limit + 1
+    assert "+1 to Trap Limit" not in [
+        item.line for item in service.audit_build("trap_limit").unparsed_modifiers
+    ]
+
+
+def test_crossbow_bolt_keeps_its_native_level_cost(live_bridge: Pob2Bridge) -> None:
+    service = BuildService(bridge=live_bridge)
+    xml = """<PathOfBuilding2><Build level="80" targetVersion="0_1"/>
+        <Skills><SkillSet id="1"><Skill enabled="true">
+            <Gem nameSpec="Permafrost Bolts" level="{level}" quality="0"/>
+        </Skill></SkillSet></Skills><Items activeItemSet="1"><Item id="1">
+Rarity: NORMAL
+Esoteric Crossbow
+Implicits: 0
+        </Item><ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet></Items>
+        </PathOfBuilding2>"""
+    for level, expected in [(18, 38), (17, 35), (18, 38)]:
+        stats = service.load_build(xml.format(level=level), slot="ammo")
+        assert stats.mana_cost == expected
+        assert stats.mana_per_second_cost > 0
+        audit = service.audit_build("ammo").sustainable_pinnacle_stats
+        assert audit.mana_cost == expected

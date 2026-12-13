@@ -16,6 +16,14 @@ return function(ctx, core, parseOverlay10ModLine)
 			return nil
 		end
 		local low = normKey(line)
+		local trapLimit = low:match("^([%+%-]%d+) to trap limit$")
+		if trapLimit then
+			return { makeMod("ActiveTrapLimit", "BASE", tonumber(trapLimit), 0, 0) }
+		end
+		local castTime = low:match("^spells have %+([%d%.]+) seconds? to total cast time$")
+		if castTime then
+			return { makeMod("TotalCastTime", "BASE", tonumber(castTime), ModFlag.Spell, 0) }
+		end
 		if low == "charms cannot be used" then
 			return { makeMod("CharmsCannotBeUsed10", "FLAG", true, 0, 0) }
 		end

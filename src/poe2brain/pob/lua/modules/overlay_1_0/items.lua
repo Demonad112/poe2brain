@@ -388,22 +388,6 @@ return function(ctx, catalog, core)
 			if not hasMove then
 				baseList:NewMod("MovementSpeed", "INC", 5, src)
 			end
-		elseif title == "doedre's tenure" then
-			-- post/683: Spells have +0.1s to Total Cast Time (was 15-25% reduced Cast Speed)
-			local hasTotalCastTime = false
-			for i = #baseList, 1, -1 do
-				local m = baseList[i]
-				if m then
-					if m.name == "Speed" and m.type == "INC" and m.flags == ModFlag.Cast and type(m.value) == "number" and m.value < 0 then
-						table.remove(baseList, i)
-					elseif m.name == "TotalCastTime" and m.type == "BASE" then
-						hasTotalCastTime = true
-					end
-				end
-			end
-			if not hasTotalCastTime then
-				baseList:NewMod("TotalCastTime", "BASE", 0.1, src, ModFlag.Spell)
-			end
 		elseif title == "tangletongue" then
 			-- post/683: +4-6% to Critical Hit Chance (previously +5-8%)
 			for i, m in ipairs(baseList) do

@@ -334,49 +334,36 @@ return function(ctx)
 
 		local importedSkills = 0
 		if type(doc.skills) == "table" then
-			build.skillsTab.socketGroupList = {}
-			for sIdx, sk in ipairs(doc.skills) do
-				if type(sk) == "table" and sk.id then
-					local activeData = ctx.findGemDataByIdentifier(sk.id)
-					if activeData then
-						local actLvl, actQual = ctx.parseAdditionalTextLevelQuality(sk.additional_text, false)
-						local gemList = {
-							{
-								nameSpec = activeData.name or "",
-								gemId = activeData.id,
-								gemData = activeData,
-								level = actLvl,
-								quality = actQual,
-								enabled = true,
-							},
-						}
-						for _, sup in ipairs(sk.support_skills or {}) do
-							local supId = type(sup) == "string" and sup or (type(sup) == "table" and sup.id)
-							local supText = type(sup) == "table" and sup.additional_text or nil
-							local supData = ctx.findGemDataByIdentifier(supId)
-							if supData then
-								local supLvl, supQual = ctx.parseAdditionalTextLevelQuality(supText, true)
-								gemList[#gemList + 1] = {
-									nameSpec = supData.name or "",
-									gemId = supData.id,
-									gemData = supData,
-									level = supLvl,
-									quality = supQual,
-									enabled = true,
-								}
-							end
+			-- Use the active skill set's own list and PoB's gem defaults (notably
+			-- enableGlobal1). SaveDB and the planner exporter read that same list.
+			local tab = build.skillsTab
+			wipeTable(tab.socketGroupList)
+			local function plannerGem(gem, text, support)
+				local level, quality = ctx.parseAdditionalTextLevelQuality(text, support)
+				return { elem = "Gem", attrib = {
+					nameSpec = gem.name, gemId = gem.gameId, variantId = gem.variantId,
+					level = tostring(level), quality = tostring(quality),
+				} }
+			end
+			for _, sk in ipairs(doc.skills) do
+				local active = type(sk) == "table" and sk.id and ctx.findGemDataByIdentifier(sk.id)
+				if active then
+					local group = {
+						elem = "Skill", attrib = {
+							label = active.name, enabled = "true", includeInFullDPS = tostring(importedSkills == 0),
+						},
+						plannerGem(active, sk.additional_text, false),
+					}
+					for _, sup in ipairs(sk.support_skills or {}) do
+						local supId = type(sup) == "string" and sup or (type(sup) == "table" and sup.id)
+						local support = ctx.findGemDataByIdentifier(supId, true)
+						if support then
+							local text = type(sup) == "table" and sup.additional_text or nil
+							group[#group + 1] = plannerGem(support, text, true)
 						end
-						local group = {
-							label = activeData.name or "",
-							enabled = true,
-							includeInFullDPS = (sIdx == 1),
-							mainActiveSkill = 1,
-							gemList = gemList,
-						}
-						table.insert(build.skillsTab.socketGroupList, group)
-						build.skillsTab:ProcessSocketGroup(group)
-						importedSkills = importedSkills + 1
 					end
+					tab:LoadSkill(group, tab.activeSkillSetId)
+					importedSkills = importedSkills + 1
 				end
 			end
 			if #build.skillsTab.socketGroupList > 0 then
@@ -390,6 +377,7 @@ return function(ctx)
 			build.itemsTab.slots[entry.slot]:SetSelItemId(entry.item.id)
 		end
 		ctx.refreshBuild()
+		ctx.bindImportedGrantedSkills()
 		build = ctx.build
 		for _, entry in ipairs(gear) do
 			local tab = build.itemsTab
@@ -509,7 +497,18 @@ return function(ctx)
 				end
 			end
 		end
+		-- The planner format has no main-group field. Its first skill is the
+		-- primary on import, so export in that order without changing the slot.
+		local groups = skillSet and skillSet.socketGroupList
+		local main = build.mainSocketGroup
+		local reorder = groups and main and main > 1 and groups[main]
+		if reorder then
+			table.insert(groups, 1, table.remove(groups, main))
+		end
 		local okExp, tbl = pcall(BuildExportPoE2.BuildTable, build, metadata, selection)
+		if reorder then
+			table.insert(groups, main, table.remove(groups, 1))
+		end
 		if skillSet and skillSet.socketGroupList then
 			for gIdx, origList in pairs(savedGemLists) do
 				skillSet.socketGroupList[gIdx].gemList = origList

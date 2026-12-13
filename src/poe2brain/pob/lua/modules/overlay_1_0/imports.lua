@@ -72,6 +72,12 @@ return function(ctx, core)
 			local origLoadSkill = skillsTabCls.LoadSkill
 			if type(origLoadSkill) == "function" then
 				function skillsTabCls:LoadSkill(node, skillSetId)
+					-- XML may omit quality. CalcTools expects a number even at 0%.
+					for _, child in ipairs(node) do
+						if child.elem == "Gem" then
+							child.attrib.quality = child.attrib.quality or "0"
+						end
+					end
 					local overlayOn = isPatch10OverlayActive(self.build)
 					if overlayOn and type(node) == "table" and node.elem == "Skill" then
 						local sawActive = false
@@ -105,20 +111,7 @@ return function(ctx, core)
 							end
 						end
 					end
-					local res = origLoadSkill(self, node, skillSetId)
-					if type(self.skillSets) == "table" then
-						local targetSet = self.skillSets[skillSetId or self.activeSkillSetId]
-						local grpList = targetSet and targetSet.socketGroupList or self.socketGroupList
-						local grp = type(grpList) == "table" and grpList[#grpList] or nil
-						if type(grp) == "table" and type(grp.gemList) == "table" then
-							for _, g in ipairs(grp.gemList) do
-								if type(g) == "table" and not g.gemData and not g.grantedEffect and type(g.nameSpec) == "string" and g.nameSpec ~= "" then
-									recordPendingUnmodeled("unknown_gem:" .. g.nameSpec)
-								end
-							end
-						end
-					end
-					return res
+					return origLoadSkill(self, node, skillSetId)
 				end
 			end
 		end
@@ -597,6 +590,17 @@ return function(ctx, core)
 				ctx._p10PendingImport = prevPending
 				if not ok then
 					error(res, 0)
+				end
+				-- A name-only gem may have just bound to an item or passive grant.
+				-- Check the resolved groups, including inactive skill sets.
+				for _, skillSet in pairs(ctx.build.skillsTab.skillSets) do
+					for _, group in ipairs(skillSet.socketGroupList) do
+						for _, gem in ipairs(group.gemList) do
+							if not gem.gemData and not gem.grantedEffect and gem.nameSpec and gem.nameSpec ~= "" then
+								appendUnique(pending.unmodeled, "unknown_gem:" .. gem.nameSpec)
+							end
+						end
+					end
 				end
 				flushPendingImportMeta(pending, params and params.slot)
 				if #pending.unmodeled > 0 then

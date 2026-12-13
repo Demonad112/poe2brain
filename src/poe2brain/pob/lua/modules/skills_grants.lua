@@ -24,7 +24,7 @@ return function(ctx)
 		local groups = skills.socketGroupList
 		local grants, claimed, ambiguousNames, ambiguousSeen = {}, {}, {}, {}
 		for _, group in ipairs(groups) do
-			if (group.sourceItem or group.sourceNode) and #group.gemList == 1 then
+			if (group.sourceItem or group.sourceNode or group.source == "Default Attack") and #group.gemList == 1 then
 				local name = group.gemList[1].nameSpec
 				grants[name] = grants[name] or {}
 				table.insert(grants[name], group)
@@ -41,7 +41,10 @@ return function(ctx)
 			local effect = gem and data.skills[gem.skillId]
 			if not group.source and gem and grants[gem.nameSpec] then
 				local explicitSlotMatch = group.slot ~= nil
-				if not gem.skillId or explicitSlotMatch or (effect and (effect.fromItem or effect.fromTree)) then
+				-- Some 1.0 default attacks and ascendancy grants lack fromItem/fromTree.
+				-- Tier-zero planner gems still have an exact skill ID to match below.
+				local grantedGem = gem.skillId and gem.gemData and gem.gemData.Tier == 0
+				if not gem.skillId or explicitSlotMatch or grantedGem or (effect and (effect.fromItem or effect.fromTree)) then
 					local matched, isAmbiguous = nil, false
 					for _, source in ipairs(grants[gem.nameSpec]) do
 						if (not gem.skillId or gem.skillId == source.gemList[1].skillId) and (not group.slot or group.slot == source.slot)

@@ -5,6 +5,26 @@
 return function(ctx, catalog, core, items)
 	local common = ctx.common
 	local data = ctx.data
+	-- CalcOffence inherits a bolt's cost from its ammo effect. In native 1.0
+	-- some gems store it only on the bolt, so the first calculation erases it.
+	if core.hasNative10Data then
+		for _, gem in pairs(data.gems) do
+			local ammo = gem.grantedEffect
+			if ammo.skillTypes and ammo.skillTypes[SkillType.CrossbowAmmoSkill] then
+				for _, bolt in ipairs(gem.additionalGrantedEffects) do
+					if bolt.skillTypes[SkillType.CrossbowSkill] then
+						for level, row in pairs(ammo.levels) do
+							local shot = bolt.levels[level]
+							if not row.cost and shot then
+								row.cost = shot.cost
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
 	local ORIG_AILMENT_CONSTANTS = catalog.ORIG_AILMENT_CONSTANTS
 	local ORIG_INEVITABLE_CRIT_PER_REROLL = catalog.ORIG_INEVITABLE_CRIT_PER_REROLL
 	local OVERLAY_1_0_AILMENT_CONSTANTS = catalog.OVERLAY_1_0_AILMENT_CONSTANTS
