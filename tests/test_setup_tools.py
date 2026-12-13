@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import subprocess
 import zipfile
 from pathlib import Path
@@ -402,7 +403,8 @@ def test_missing_output_option_value_cannot_consume_dry_run(
     )
     result = CliRunner().invoke(app, ["uninstall", option, "--dry-run", "--json"])
     assert result.exit_code == 2
-    assert option in result.output and "requires" in result.output
+    plain_output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert option in plain_output and "requires" in plain_output
     assert not (tmp_path / "--dry-run").exists()
 
 

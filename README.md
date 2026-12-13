@@ -268,7 +268,7 @@ uv run poe2brain-mcp
 
 ## Optional workbench assistant
 
-Set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` before running `uv run poe2 web --open`. Open **Build workbench → Build assistant**. Without a key, chat stays disabled. You can also put the same settings in a JSON object at `$XDG_CONFIG_HOME/poe2brain/assistant.json` (default `~/.config/poe2brain/assistant.json`, mode `0600`). An environment key takes precedence over the file. Anthropic wins if both keys are set in the same source.
+Set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` before running `uv run poe2 web --open`. Open **Build workbench → Build assistant**. Without a key, chat stays disabled. On macOS and Linux you can also put the same settings in a JSON object at `$XDG_CONFIG_HOME/poe2brain/assistant.json` (default `~/.config/poe2brain/assistant.json`, mode `0600`). On Windows, use environment variables. An environment key takes precedence over the file. Anthropic wins if both keys are set in the same source.
 
 - For an OpenAI-compatible Chat Completions endpoint, set `OPENAI_BASE_URL` including the API prefix (e.g. `http://localhost:8000/v1`), the OpenAI key and both model IDs together. Remote endpoints require HTTPS.
 - Gem facts, prices and regex use `OPENAI_FAST_MODEL` or `ANTHROPIC_FAST_MODEL`. Planning and comparisons use `OPENAI_MODEL` or `ANTHROPIC_MODEL`. Each answer shows the model. Search **Session tools** to select tools within `POE2BRAIN_MCP_PROFILE` (`full` or `core`). Expand a call for its arguments, result preview and time.

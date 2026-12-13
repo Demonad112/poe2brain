@@ -4,6 +4,7 @@
 
 import json
 import logging
+import os
 import secrets
 from pathlib import Path
 
@@ -87,7 +88,12 @@ def test_disabled_config_permissions_and_local_boundary(engine, tmp_path, monkey
     config.chmod(0o644)
     denied = engine.handle_request("GET", ROUTE, {})
     assert denied.status == 503 and key not in denied.text()
-    config.chmod(0o600)
+    if os.name == "nt":
+        # Windows chmod only toggles read-only. Keep the file rejected and use env settings.
+        monkeypatch.setenv("OPENAI_API_KEY", key)
+        monkeypatch.setenv("OPENAI_FAST_MODEL", "local-fast")
+    else:
+        config.chmod(0o600)
     info = engine.handle_request("GET", ROUTE, {})
     assert info.json()["enabled"] and key not in info.text()
     requests = mock_provider(monkeypatch, completion(content="Done"))

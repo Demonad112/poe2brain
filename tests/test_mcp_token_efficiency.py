@@ -104,6 +104,7 @@ def test_mcp_list_tools_schema_compacted_and_within_token_budget() -> None:
     for tool_dict in full_wire:
         assert "outputSchema" not in tool_dict, f"{tool_dict['name']} emitted dummy outputSchema"
         desc = tool_dict.get("description") or ""
+        assert desc == " ".join(desc.split()), tool_dict["name"]
         assert len(desc) <= 160, f"{tool_dict['name']} description too verbose ({len(desc)}c)"
         for node in _walk_schema_nodes(tool_dict["inputSchema"]):
             assert "title" not in node, f"{tool_dict['name']} kept redundant title: {node}"

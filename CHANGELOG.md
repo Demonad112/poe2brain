@@ -1,0 +1,67 @@
+# Changelog
+
+## [0.5.0](https://github.com/lifan-builds/poe2brain/compare/v0.4.2...v0.5.0)
+
+This release targets Path of Exile 2 **1.0.0, Conquerors of Wraeclast**.
+It bundles SQLite data from client 1.0.0.2 and pins Path of Building 2 to
+[`3a815eba`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/commit/3a815eba6c5cf38433e148e19cd2fc90b2a5112b).
+
+### Game data and calculations
+
+- Load the native `1_0` passive tree and preserve the older `0_5` tree for saved builds.
+  The updated data includes per-level skill stats, keystone text, uniques, crafting
+  currencies and the 1.0 item filter rules.
+- Equip Basket, Clay, Clockwork and Masterwork Traps and calculate their damage in PoB2.
+  Fix Pain Attunement, Exposure, Sorcery Ward, Instruments of Power, the quality cap,
+  Palm of the Dreamer, Original Sin and Radiant Grief calculations.
+- Search mechanic text and tags again. The patch history covers the December 11
+  addendum and Hotfixes 1–6, including Rupture's rename to Compound Fracture,
+  Armour Explosion, Shroud and Igniferis. Build audits flag effects PoB2 still
+  cannot model, including Shroud's nonlethal damage rule.
+- Attribute hit and damage-over-time modifiers to damage types the skill actually
+  deals, including elemental modifiers in DPS breakdowns (#16).
+
+### Build planning and imports
+
+- Import Pastebin links, Warband and WeGame builds. Preserve explicit quest state
+  and apply fixed campaign rewards once. Compare three weapon sets, Spirit pools,
+  additional charm slots, tree specs and item sets.
+- Edit gem levels, quality and supports, find connected respecs, solve for minimum
+  rolls and rank uniques. Gear scores show the contribution of individual modifiers.
+  Compare combat presets, boss readiness, map clear and defensive layers.
+- Inspect incomplete poe.ninja exports and keep utility and zero-damage skill groups
+  out of DPS rankings. Compare peer builds and follow leveling and campaign routes,
+  plan Atlas passives and review deaths from local logs.
+- Save named checkpoints, sync slots through a folder or Git with conflict detection,
+  and export versioned guides. The local web workbench supports recalculation, undo,
+  export and an optional assistant using your own provider key.
+
+### Trade2, crafting and economy
+
+- Use dedicated equipment, gem, socket, quality and requirement filters in
+  `trade search`, `trade link` and MCP. Combine AND, COUNT, NOT and WEIGHT groups.
+  Twelve new presets bring the total to 32. Run `poe2 trade link --list-presets`
+  to see them all.
+- Use `--from-build` to measure slot weights in PoB2, account for missing
+  resistances and Spirit, and apply character requirements. Explicit weights
+  and bounds take priority. The prefilled link keeps the exact weighted query
+  when the public API can only sample candidates.
+- Compare stat rolls, PoB2 gains and value per Exalted under a price cap.
+  Include unfinished items with estimated finishing costs or generate vendor
+  search patterns from a build.
+- Practice crafts step by step, evaluate orb outcomes in PoB2 and preserve
+  Desecrated targets. Track stash changes, replay historical prices, inspect
+  rate limits and compare currency exchange chains.
+
+### CLI, MCP and setup
+
+- Add a Claude Desktop `.mcpb` bundle and four MCP prompts for build reviews,
+  league starters, gear upgrades and craft plans. Compact tool schemas for
+  both the full and core profiles.
+- Look up Russian, Korean and Japanese entity names, search official patch notes,
+  compare pasted guides and inspect local performance logs with `poe2 perf`.
+- Fix the PoB2 pin reported by `poe2 version --json` (#10). Decode Windows
+  updater output as UTF-8 when the game realm is unset (#12). Reject missing
+  output option values before they can consume `--dry-run`.
+- Distinguish unavailable league data from malformed exchange responses in
+  upstream health checks (#13).

@@ -246,6 +246,7 @@ def get_mcp_server(profile: str = "full") -> Any:
             continue
         server.tool(structured_output=False)(_wrap_mcp_wire(fn))
     for tool in server._tool_manager._tools.values():
+        tool.description = " ".join(tool.description.split())
         tool.parameters = _compact_mcp_tool_schema(tool.parameters)
     register_prompts(server, prof)
     _MCP_SERVERS[prof] = server

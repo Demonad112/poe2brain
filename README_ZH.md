@@ -271,7 +271,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ## 可选的构筑助手
 
-设置 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY` 后运行 `uv run poe2 web --lang zh --open`，进入 **构筑工作台 → 构筑助手**。未配置密钥时聊天停用。也可将同名设置写入 JSON 对象，保存在 `$XDG_CONFIG_HOME/poe2brain/assistant.json`（默认 `~/.config/poe2brain/assistant.json`，权限 `0600`）。环境变量中的密钥优先于文件，同一来源同时设置两个密钥时优先用 Anthropic。
+设置 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY` 后运行 `uv run poe2 web --lang zh --open`，进入 **构筑工作台 → 构筑助手**。未配置密钥时聊天停用。macOS 和 Linux 用户也可将同名设置写入 JSON 对象，保存在 `$XDG_CONFIG_HOME/poe2brain/assistant.json`（默认 `~/.config/poe2brain/assistant.json`，权限 `0600`）。Windows 用户请使用环境变量。环境变量中的密钥优先于文件，同一来源同时设置两个密钥时优先用 Anthropic。
 
 - 使用兼容 OpenAI Chat Completions 的服务时，在同一处设置含 API 前缀的 `OPENAI_BASE_URL`（例如 `http://localhost:8000/v1`）、OpenAI 密钥和两个模型 ID。远程服务须使用 HTTPS。
 - 宝石资料、价格和正则查询使用 `OPENAI_FAST_MODEL` 或 `ANTHROPIC_FAST_MODEL`，规划和对比使用 `OPENAI_MODEL` 或 `ANTHROPIC_MODEL`。每条回答显示模型。在**本次会话工具**中搜索并勾选 `POE2BRAIN_MCP_PROFILE`（`full` 或 `core`）范围内的工具，展开调用可查看参数、结果摘要和耗时。
