@@ -118,7 +118,7 @@ def poe2_search_knowledge(
     client_log: str | None = None,
     class_name: str | None = None,
 ) -> dict[str, Any]:
-    """Search synced data (up to 12 queries), wiki, patch feed or campaign."""
+    """Search data (≤12 queries), wiki, patches or campaign."""
 
     def _search(term: str, count: int) -> dict[str, Any]:
         if patch_feed:

@@ -90,21 +90,17 @@ def _mcp_tool(fn: Callable[..., Any]) -> Callable[..., Any]:
 def _compact_mcp_tool_schema(node: Any) -> Any:
     """Strip schema boilerplate and defaults shared in the server instructions."""
     if isinstance(node, dict):
-        if "anyOf" in node and isinstance(node["anyOf"], list):
-            non_null = [branch for branch in node["anyOf"] if branch != {"type": "null"}]
-            if len(non_null) < len(node["anyOf"]):
-                if len(non_null) == 1 and isinstance(non_null[0], dict):
-                    merged = dict(non_null[0])
-                    for k, v in node.items():
-                        if k not in ("anyOf", "title") and not (k == "default" and v is None):
-                            merged[k] = v
-                    return _compact_mcp_tool_schema(merged)
-                cleaned = {
-                    k: (non_null if k == "anyOf" else v)
+        branches = node.get("anyOf")
+        if isinstance(branches, list) and {"type": "null"} in branches:
+            choices = [b for b in branches if b != {"type": "null"}]
+            if len(choices) == 1 and isinstance(choices[0], dict):
+                siblings = {
+                    k: v
                     for k, v in node.items()
-                    if k != "title" and not (k == "default" and v is None)
+                    if k != "anyOf" and not (k == "default" and v is None)
                 }
-                return _compact_mcp_tool_schema(cleaned)
+                return _compact_mcp_tool_schema({**choices[0], **siblings})
+            node = {**node, "anyOf": choices}
         out: dict[str, Any] = {}
         for k, v in node.items():
             if k == "title":

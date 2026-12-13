@@ -378,6 +378,7 @@ def test_journey2_ssf_chase_drop_reroll_architect(
                 unique_item="Svalinn",
                 exclude_uniques=["Temporalis", "Mageblood", "Headhunter", "Kalandra's Touch"],
                 ssf_viable_first=True,
+                sort_by="ehp",  # Include defensive setups without damage groups.
                 include_pob_code=True,
                 limit=5,
             )

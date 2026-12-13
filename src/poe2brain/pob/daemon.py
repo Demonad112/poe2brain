@@ -19,7 +19,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
-from poe2brain._subprocess import windows_no_window_kwargs
+from poe2brain._subprocess import pid_is_alive, windows_no_window_kwargs
 from poe2brain.config import get_cache_dir
 from poe2brain.pob.arguments import coerce_str_list, normalize_pob_objective, parse_config_kv_pairs
 from poe2brain.pob.bridge import (
@@ -93,20 +93,6 @@ def default_daemon_pid_path(socket_path: Path | None = None) -> Path:
     return sock.with_suffix(".pid")
 
 
-def _pid_is_alive(pid: int | None) -> bool:
-    if pid is None or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
-
-
 def is_daemon_alive(socket_path: Path | None = None, *, timeout: float = 0.25) -> bool:
     sock_path = Path(socket_path) if socket_path is not None else default_daemon_socket_path()
     if not sock_path.exists():
@@ -141,7 +127,7 @@ def daemon_status(socket_path: Path | None = None) -> dict[str, Any]:
         "running": running,
         "socket_path": str(sock),
         "pid": pid,
-        "pid_alive": _pid_is_alive(pid),
+        "pid_alive": pid_is_alive(pid),
     }
 
 
@@ -197,13 +183,13 @@ def stop_background_daemon(socket_path: Path | None = None) -> dict[str, Any]:
     st = daemon_status(sock)
     pid = st["pid"]
     stopped = False
-    if pid is not None and _pid_is_alive(pid):
+    if pid is not None and pid_is_alive(pid):
         try:
             os.kill(pid, signal.SIGTERM)
             deadline = time.monotonic() + 3.0
-            while time.monotonic() < deadline and _pid_is_alive(pid):
+            while time.monotonic() < deadline and pid_is_alive(pid):
                 time.sleep(0.05)
-            stopped = not _pid_is_alive(pid)
+            stopped = not pid_is_alive(pid)
         except OSError:
             stopped = False
     if not is_daemon_alive(sock):

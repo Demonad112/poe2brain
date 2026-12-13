@@ -332,20 +332,6 @@ def _fast_default_daemon_socket_path_str() -> str:
     return cand
 
 
-def _fast_pid_alive(pid: int | None) -> bool:
-    if pid is None or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
-
-
 def _extract_fast_controls_raw(
     args: list[str],
 ) -> tuple[bool, bool, list[str], str | None, int | None, list[str]] | None:

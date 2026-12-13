@@ -397,9 +397,9 @@ _POB2_1_0_CHANGED_UNIQUES: tuple[
         "pob2_1_0_drift_blood_price",
         "high",
         "Blood Price is completely reworked in 1.0: grants Blood Magic, enemies in Presence have "
-        ">=10% Life Reserved, and Attacks gain Added Physical Damage equal to 25–33% of Life Cost.",
+        ">=10% Life Reserved, and Attacks gain Added Physical Damage equal to 15–20% of Life Cost.",
         "血价在 1.0 全面重做：提供祭血术、周围敌人至少保留 10% 生命，"
-        "攻击获得等同生命消耗 25–33% 的附加物伤。",
+        "攻击获得等同生命消耗 15–20% 的附加物伤。",
     ),
     (
         "tangletongue",

@@ -16,93 +16,14 @@ from poe2brain.models.items import (
     ParsedItem,
     ParsedMod,
 )
+from poe2brain.trade.clipboard import (
+    _EQUIPMENT_CATEGORIES,
+    BASE_SKILL_LINES,
+    HELP_TEXT_PREFIXES,
+    ITEM_CLASS_TO_CATEGORY,
+    _split_sections,
+)
 from poe2brain.trade.ee2_bundle import EE2Bundle, get_default_bundle
-
-ITEM_CLASS_TO_CATEGORY: dict[str, tuple[str, str | None]] = {
-    "Amulets": ("Amulet", "accessory.amulet"),
-    "Rings": ("Ring", "accessory.ring"),
-    "Belts": ("Belt", "accessory.belt"),
-    "Trinkets": ("Trinket", "accessory.trinket"),
-    "Body Armours": ("Body Armour", "armour.chest"),
-    "Helmets": ("Helmet", "armour.helmet"),
-    "Gloves": ("Gloves", "armour.gloves"),
-    "Boots": ("Boots", "armour.boots"),
-    "Shields": ("Shield", "armour.shield"),
-    "Tower Shields": ("Tower Shield", "armour.shield"),
-    "Crest Shields": ("Crest Shield", "armour.shield"),
-    "Targes": ("Targe", "armour.shield"),
-    "Round Shields": ("Targe", "armour.shield"),  # soft alias for official 1.0 Targes
-    "Bucklers": ("Buckler", "armour.buckler"),
-    "Foci": ("Focus", "armour.focus"),
-    "Quivers": ("Quiver", "armour.quiver"),
-    "Bows": ("Bow", "weapon.bow"),
-    "Crossbows": ("Crossbow", "weapon.crossbow"),
-    "Wands": ("Wand", "weapon.wand"),
-    "Sceptres": ("Sceptre", "weapon.sceptre"),
-    "Staves": ("Staff", "weapon.staff"),
-    "Quarterstaves": ("Warstaff", "weapon.warstaff"),
-    "Warstaves": ("Warstaff", "weapon.warstaff"),
-    "One Hand Swords": ("One-Handed Sword", "weapon.onesword"),
-    "Two Hand Swords": ("Two-Handed Sword", "weapon.twosword"),
-    "One Hand Axes": ("One-Handed Axe", "weapon.oneaxe"),
-    "Two Hand Axes": ("Two-Handed Axe", "weapon.twoaxe"),
-    "One Hand Maces": ("One-Handed Mace", "weapon.onemace"),
-    "Two Hand Maces": ("Two-Handed Mace", "weapon.twomace"),
-    "Claws": ("Claw", "weapon.claw"),
-    "Daggers": ("Dagger", "weapon.dagger"),
-    "Rune Daggers": ("Rune Dagger", "weapon.runedagger"),
-    "Spears": ("Spear", "weapon.spear"),
-    "Flails": ("Flail", "weapon.flail"),
-    "Talismans": ("Talisman", "weapon.talisman"),
-    "Traps": ("Trap", "weapon"),
-    "TrapTool": ("Trap", "weapon"),
-    "Fishing Rods": ("Fishing Rod", "weapon.rod"),
-    "Life Flasks": ("Life Flask", "flask.life"),
-    "Mana Flasks": ("Mana Flask", "flask.mana"),
-    "Charms": ("Charm", "flask.charm"),
-    "Jewels": ("Jewel", "jewel"),
-    "Abyss Jewels": ("Abyss Jewel", "jewel.abyss"),
-    "Waystones": ("Waystone", "map.waystone"),
-    "Maps": ("Map", "map"),
-    "Tablet": ("Tablet", "map.tablet"),
-    "Tablets": ("Tablet", "map.tablet"),
-    "Precursor Tablets": ("Tablet", "map.tablet"),
-    "TowerAugmentation": ("Tablet", "map.tablet"),
-    "Map Fragments": ("Map Fragment", "map.fragment"),
-    "Breachstones": ("Breachstone", "map.breachstone"),
-    "Breachstone": ("Breachstone", "map.breachstone"),
-    "Expedition Logbooks": ("Logbook", "map.logbook"),
-    "Trial Coins": ("Trial Coin", "map.barya"),
-    "Inscribed Ultimatum": ("Ultimatum", "map.ultimatum"),
-    "Inscribed Ultimatums": ("Ultimatum", "map.ultimatum"),
-    "Pinnacle Keys": ("Pinnacle Key", "map.bosskey"),
-    "Vault Keys": ("Reliquary Key", "map.bosskey"),
-    "Relics": ("Relic", "sanctum.relic"),
-    "Skill Gems": ("Skill Gem", "gem.activegem"),
-    "Active Skill Gems": ("Skill Gem", "gem.activegem"),
-    "Active Skill Gem": ("Skill Gem", "gem.activegem"),
-    "Spirit Gems": ("Spirit Gem", "gem.activegem"),
-    "Buff Gems": ("Spirit Gem", "gem.activegem"),
-    "Support Gems": ("Support Gem", "gem.supportgem"),
-    "Support Skill Gems": ("Support Gem", "gem.supportgem"),
-    "Support Skill Gem": ("Support Gem", "gem.supportgem"),
-    "Meta Skill Gems": ("Meta Gem", "gem.metagem"),
-    "Meta Skill Gem": ("Meta Gem", "gem.metagem"),
-    "Uncut Skill Gems": ("Uncut Skill Gem", "currency"),
-    "Uncut Spirit Gems": ("Uncut Spirit Gem", "currency"),
-    "Uncut Support Gems": ("Uncut Support Gem", "currency"),
-    "Socketable": ("Socketable", "currency.socketable"),
-    "Soul Cores": ("Soul Core", "currency.soulcore"),
-    "SoulCore": ("Soul Core", "currency.soulcore"),
-    "Runes": ("Rune", "currency.rune"),
-    "Idols": ("Idol", "currency.idol"),
-    "Omen": ("Omen", "currency.omen"),
-    "Omens": ("Omen", "currency.omen"),
-    "Stackable Currency": ("Currency", "currency"),
-    "StackableCurrency": ("Currency", "currency"),
-    "Currency": ("Currency", "currency"),
-    "Divination Cards": ("Divination Card", "card"),
-}
 
 EE2_CATEGORY_TO_TRADE: dict[str, str] = {
     "Amulet": "accessory.amulet",
@@ -353,9 +274,7 @@ SLOT_ALIASES_TO_TRADE: dict[str, str] = {
     "魂核": "currency.soulcore",
 }
 
-_EE2_CATEGORY_TO_TRADE_CI: dict[str, str] = {
-    k.lower(): v for k, v in EE2_CATEGORY_TO_TRADE.items()
-}
+_EE2_CATEGORY_TO_TRADE_CI: dict[str, str] = {k.lower(): v for k, v in EE2_CATEGORY_TO_TRADE.items()}
 _ITEM_CLASS_TO_CATEGORY_CI: dict[str, str] = {
     k.lower(): v[1] for k, v in ITEM_CLASS_TO_CATEGORY.items() if v[1]
 }
@@ -406,61 +325,11 @@ FLASK_CHARM_SKIP_PATTERNS = (
     re.compile(r"^Currently\s+has\s+\d+\s+Charges$"),
 )
 
-HELP_TEXT_PREFIXES = (
-    "Right Click to ",
-    "Right-click to ",
-    "Can be used in a ",
-    "Place into an allocated ",
-    "Place one or more Skill Gems ",
-    "Place into a Skill's Support ",
-    "Used automatically when condition is met.",
-    "Socket this into ",
-    "Combine this with ",
-    "Click to ",
-)
 
 STALE_01_BASE_PREFIX_RE = re.compile(r"^(Expert|Advanced)\s+(.+)$", re.I)
 _CJK_CHAR_RE = re.compile(r"[\u3400-\u9fff]")
 _CJK_ANY_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
 
-_EQUIPMENT_CATEGORIES = frozenset(
-    {
-        "Amulet",
-        "Ring",
-        "Belt",
-        "Body Armour",
-        "Helmet",
-        "Gloves",
-        "Boots",
-        "Shield",
-        "Tower Shield",
-        "Crest Shield",
-        "Targe",
-        "Round Shield",  # soft alias for official 1.0 Targes
-        "Buckler",
-        "Focus",
-        "Quiver",
-        "Bow",
-        "Crossbow",
-        "Wand",
-        "Sceptre",
-        "Staff",
-        "Warstaff",
-        "One-Handed Sword",
-        "Two-Handed Sword",
-        "One-Handed Axe",
-        "Two-Handed Axe",
-        "One-Handed Mace",
-        "Two-Handed Mace",
-        "Claw",
-        "Dagger",
-        "Rune Dagger",
-        "Spear",
-        "Flail",
-        "Talisman",
-        "Trap",
-    }
-)
 
 _UNRECOGNIZED_CHECK_DOMAINS = frozenset(
     {
@@ -544,9 +413,7 @@ def _detect_stale_base_warnings(
         if _lookup_base_item_status(prior_low)[0]:
             return []
     if exists_retired:
-        return [
-            f"Retired/non-live base type {clean!r}: not an active PoE2 {POE2_PATCH} drop base."
-        ]
+        return [f"Retired/non-live base type {clean!r}: not an active PoE2 {POE2_PATCH} drop base."]
     if bundle.find_item(clean, namespace="ITEM") or bundle.find_item(clean):
         return []
     if rarity in (ItemRarity.NORMAL, ItemRarity.MAGIC, ItemRarity.RARE) and (
@@ -648,18 +515,6 @@ def resolve_trade_category(item: ParsedItem, bundle: EE2Bundle | None = None) ->
         if ee2_cat:
             return EE2_CATEGORY_TO_TRADE.get(ee2_cat)
     return None
-
-
-def _split_sections(clipboard: str) -> list[list[str]]:
-    sections: list[list[str]] = [[]]
-    for raw_line in clipboard.strip().splitlines():
-        line = raw_line.strip()
-        if line == "--------":
-            if sections[-1]:
-                sections.append([])
-        elif line:
-            sections[-1].append(line)
-    return [s for s in sections if s]
 
 
 def _parse_damage_avg(val_str: str) -> float:
@@ -1447,13 +1302,6 @@ def extract_granted_skill_lines(item: Mapping[str, Any]) -> list[str]:
             value = strip_wiki_markup(str(values[0][0]))
             lines.append(f"{name}: {value}")
     return lines
-
-
-BASE_SKILL_LINES = {
-    "Grants Skill: Parry",
-    "Grants Skill: Raise Shield",
-    "Grants Skill: Spear Throw",
-}
 
 
 def trade2_fetch_to_pob2_text(fetch_entry: dict[str, Any]) -> str:

@@ -131,7 +131,6 @@ class _InspectorCatalog:
     base_to_class: dict[str, str] = field(default_factory=dict)
     base_lower_to_canon: dict[str, str] = field(default_factory=dict)
     gem_kind_by_id: dict[str, str] = field(default_factory=dict)
-    gem_kind_by_name: dict[str, str] = field(default_factory=dict)
     gem_kinds_by_name: dict[str, set[str]] = field(default_factory=dict)
     gem_tags_by_name: dict[str, set[str]] = field(default_factory=dict)
     keystones_by_id: dict[int, str] = field(default_factory=dict)
@@ -217,7 +216,6 @@ def _load_catalog(
                     cat.gem_kind_by_id[str(gid).lower()] = kind_low
                 if gname and kind_low:
                     name_low = str(gname).lower()
-                    cat.gem_kind_by_name[name_low] = kind_low
                     cat.gem_kinds_by_name.setdefault(name_low, set()).add(kind_low)
                     if gtags_raw:
                         try:
@@ -337,7 +335,7 @@ def _parse_single_item_element(
     return (disp_name, canon_base, item_class, rarity, ilvl, runes, anoint)
 
 
-def _is_support_gem(gem_el: ET.Element, cat: _InspectorCatalog) -> bool:
+def _is_support_gem(gem_el: ET.Element, cat: _InspectorCatalog, *, after_active: bool) -> bool:
     gem_id = (gem_el.get("gemId") or "").strip()
     name_spec = (gem_el.get("nameSpec") or "").strip()
     skill_id = (gem_el.get("skillId") or "").strip()
@@ -351,13 +349,14 @@ def _is_support_gem(gem_el: ET.Element, cat: _InspectorCatalog) -> bool:
             return True
         if "/SkillGem" in gem_id:
             return False
-    if name_spec:
-        kind = cat.gem_kind_by_name.get(name_spec.lower())
-        if kind is not None:
-            return "support" in kind
     if skill_id.startswith("Support") or variant_id.endswith("Support"):
         return True
-    return False
+    # Unleash and other names exist both as grants and supports. Name-only
+    # exports place a support after the active gem.
+    kinds = cat.gem_kinds_by_name.get(name_spec.lower(), set())
+    if "active" in kinds and (skill_id or variant_id or not after_active):
+        return False
+    return any("support" in kind for kind in kinds)
 
 
 # Derived purely from SQLite `gems.gem_kind` and `gems.tags_json` taxonomy (no hardcoded skill list)
@@ -395,6 +394,10 @@ def is_non_primary_skill(
     eff_cat = cat if cat is not None else _load_catalog()
     kinds = eff_cat.gem_kinds_by_name.get(low)
     tags = eff_cat.gem_tags_by_name.get(low)
+    if tags and "active_blocking" in tags and "sustained" not in tags:
+        return True
+    if tags and {"minion", "persistent"} <= tags and tags.isdisjoint({"support", "buff", "meta"}):
+        return False
     if kinds and (kinds & _NON_PRIMARY_GEM_KINDS):
         return True
     if tags and (tags & _NON_PRIMARY_GEM_TAGS):
@@ -477,7 +480,7 @@ def _read_skill_groups(
                 g_name = (gem_el.get("nameSpec") or "").strip()
                 if not g_name:
                     continue
-                if _is_support_gem(gem_el, cat):
+                if _is_support_gem(gem_el, cat, after_active=bool(grp_actives)):
                     if g_name not in grp_supports:
                         grp_supports.append(g_name)
                     if g_name not in support_gems:
@@ -555,23 +558,24 @@ def inspect_pob2_xml_or_code(
     raw_asc = (build_el.get("ascendClassName") if build_el is not None else None) or ""
     ascendancy_name = raw_asc if (raw_asc and raw_asc != "None") else None
     level = int((build_el.get("level") if build_el is not None else None) or 1)
-    xml_stats: dict[str, float] = {}
-    if build_el is not None:
-        for ps in build_el.findall("PlayerStat"):
-            st_name = ps.get("stat")
-            st_val = ps.get("value")
-            if st_name and st_val is not None:
+
+    def read_stats(actor: str) -> dict[str, float]:
+        stats = {}
+        for entry in root.findall(f"Build/{actor}Stat"):
+            if name := entry.get("stat"):
                 try:
-                    xml_stats[st_name] = float(st_val)
+                    stats[name] = float(entry.get("value", ""))
                 except ValueError:
                     continue
+        return stats
 
+    xml_stats = read_stats("Player")
+    minion = read_stats("Minion")
+    minion_dps = minion.get("CombinedDPS") or minion.get("TotalDPS", 0.0)
     total_dps = float(xml_stats.get("TotalDPS", 0.0))
     combined_dps = float(xml_stats.get("CombinedDPS", 0.0))
     full_dps = float(xml_stats.get("FullDPS", 0.0))
-    effective_dps = (
-        full_dps if full_dps > 0.0 else (combined_dps if combined_dps > 0.0 else total_dps)
-    )
+    effective_dps = full_dps if full_dps > 0 else max(combined_dps or total_dps, minion_dps)
     total_ehp = float(xml_stats.get("TotalEHP", 0.0))
     life = float(xml_stats.get("Life", 0.0))
     energy_shield = float(xml_stats.get("EnergyShield", 0.0))
@@ -717,8 +721,8 @@ def inspect_pob2_xml_or_code(
             continue
         damage[name] = damage.get(name, 0) + value
     # PlayerStat describes only the exported group. FullDPS is a build-wide roll-up.
-    if selected and ("CombinedDPS" in xml_stats or "TotalDPS" in xml_stats):
-        damage[selected] = max(combined_dps, total_dps)
+    if selected and (minion_dps or "CombinedDPS" in xml_stats or "TotalDPS" in xml_stats):
+        damage[selected] = max(combined_dps, total_dps, minion_dps)
     main_skill = _select_best_main_skill(
         selected, skill_groups, active_skills, cat=cat, dps_by_skill=damage
     )

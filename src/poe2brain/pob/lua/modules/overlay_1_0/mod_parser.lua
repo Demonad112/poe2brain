@@ -20,6 +20,14 @@ return function(ctx, core, parseOverlay10ModLine)
 		if trapLimit then
 			return { makeMod("ActiveTrapLimit", "BASE", tonumber(trapLimit), 0, 0) }
 		end
+		local lifePct = low:match("^attacks gain added physical damage equal to (%d+)%% of their life cost$")
+		if lifePct then
+			local cost = { type = "PercentStat", stat = "LifeCost", percent = tonumber(lifePct), floor = true }
+			return {
+				makeMod("PhysicalMin", "BASE", 1, ModFlag.Attack, 0, cost),
+				makeMod("PhysicalMax", "BASE", 1, ModFlag.Attack, 0, cost),
+			}
+		end
 		local castTime = low:match("^spells have %+([%d%.]+) seconds? to total cast time$")
 		if castTime then
 			return { makeMod("TotalCastTime", "BASE", tonumber(castTime), ModFlag.Spell, 0) }

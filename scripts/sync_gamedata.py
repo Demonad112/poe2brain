@@ -184,6 +184,48 @@ def _maybe_refresh_tree_1_0_lua_gz(
     return compile_ggg_1_0_tree_lua_gz(tree_json_path, bundled_dir / TREE_1_0_LUA_GZ_FILENAME)
 
 
+def _refresh_unique_rolls(cur: sqlite3.Cursor, bundled_dir: Path) -> None:
+    """Apply verified 1.0 rolls to both the item inspector and full-text search."""
+    path = bundled_dir / "patch_1_0_deltas.json"
+    if not path.is_file():
+        return
+    for name, mods in json.loads(path.read_text(encoding="utf-8")).get("unique_rolls", {}).items():
+        cur.execute(
+            "UPDATE uniques SET explicits_json = ?, implicits_json = COALESCE(?, implicits_json) "
+            "WHERE name = ?",
+            (
+                json.dumps(mods["explicits"], ensure_ascii=False),
+                json.dumps(mods["implicits"], ensure_ascii=False) if "implicits" in mods else None,
+                name,
+            ),
+        )
+        rows = cur.execute(
+            "SELECT id, base_type, slot_category, implicits_json, drop_source "
+            "FROM uniques WHERE name = ?",
+            (name,),
+        ).fetchall()
+        for uid, base, category, implicits, source in rows:
+            body = _unique_body(
+                name, base, category, json.loads(implicits), mods["explicits"], source
+            )
+            cur.execute(
+                "UPDATE knowledge_fts SET body = ? WHERE doc_type = 'unique' AND doc_id = ?",
+                (body, uid),
+            )
+
+
+def _unique_body(
+    name: str,
+    base: str,
+    category: str,
+    implicits: list[str],
+    explicits: list[str],
+    source: str | None,
+) -> str:
+    suffix = f" | Source: {source}" if source else ""
+    return f"{name} ({base}, {category}): {'; '.join(implicits)} | {'; '.join(explicits)}{suffix}"
+
+
 def build_database(
     repoe_dir: Path,
     ee2_data_dir: Path,
@@ -329,32 +371,9 @@ def build_database(
         cur.executemany(
             "INSERT INTO uniques VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", unique_rows
         )
-        for (
-            uid,
-            uname,
-            btype,
-            scat,
-            _rl,
-            imps,
-            exps,
-            _is_live,
-            _dds,
-            _leaf,
-            dsrc,
-            _hvar,
-        ) in unique_rows:
-            exp_text = "; ".join(json.loads(exps))
-            imp_text = "; ".join(json.loads(imps))
-            src_suffix = f" | Source: {dsrc}" if dsrc else ""
-            fts_rows.append(
-                (
-                    "unique",
-                    uid,
-                    uname,
-                    scat,
-                    f"{uname} ({btype}, {scat}): {imp_text} | {exp_text}{src_suffix}",
-                )
-            )
+        for uid, name, base, category, _, imps, exps, _, _, _, source, _ in unique_rows:
+            body = _unique_body(name, base, category, json.loads(imps), json.loads(exps), source)
+            fts_rows.append(("unique", uid, name, category, body))
         _ = conq_unique_fts  # FTS rows for all unique_rows (including Conquerors) built above.
 
         base_rows, base_fts = build_base_item_rows(
@@ -564,6 +583,7 @@ def build_database(
             )
 
         cur.executemany("INSERT INTO knowledge_fts VALUES (?, ?, ?, ?, ?)", fts_rows)
+        _refresh_unique_rolls(cur, bundled_dir)
         cjk_fts_rows: list[tuple[str, str, str, str, str]] = []
         for dt, did, title, cat, _body in fts_rows:
             if dt == "mod_tier":
@@ -819,6 +839,7 @@ def refresh_direct_datc64_bundled_tables(
             "('mechanic_fact', 'mechanics_fact', 'patch_delta')"
         )
         cur.executemany("INSERT INTO knowledge_fts VALUES (?, ?, ?, ?, ?)", overlay_fts)
+        _refresh_unique_rolls(cur, bundled_dir)
 
         cur.execute(
             "DELETE FROM knowledge_cjk_fts WHERE doc_type IN "

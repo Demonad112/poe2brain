@@ -1115,6 +1115,8 @@ def test_cli_ninja_and_filter_commands_and_structured_errors(
             "--max-uniques",
             "5",
             "--ssf-viable",
+            "--sort",
+            "ehp",  # The only low-unique Svalinn row has no damage group.
             "--limit",
             "5",
             "--json",

@@ -11541,7 +11541,7 @@
       ],
       "change_type": "reworked",
       "renamed_from": null,
-      "summary": "Now provides 80-100% increased Armour, +180-220 to Maximum Life, and Enemies in your Presence have at least 10% of Life Reserved. It also now grants Attacks gain added Physical Damage equal to 25-33% of their Life Cost, and Blood Magic.",
+      "summary": "Now provides 80-100% increased Armour, +180-220 to Maximum Life, and Enemies in your Presence have at least 10% of Life Reserved. It also now grants Attacks gain added Physical Damage equal to 15-20% of their Life Cost, and Blood Magic. (Live roll from https://poe2db.tw/us/Blood_Price, launch notes listed 25-33%.)",
       "details": [
         "Now provides 80-100% increased Armour, +180-220 to Maximum Life, and Enemies in your Presence have at least 10% of Life Reserved.",
         "It also now grants Attacks gain added Physical Damage equal to 25-33% of their Life Cost, and Blood Magic. Existing versions of this Unique are unaffected by these changes."
@@ -14403,5 +14403,80 @@
       "pob2_0_5_status": "stale_in_0_5",
       "source_section": "Unique Items"
     }
-  ]
+  ],
+  "unique_rolls": {
+    "Arakaali's Gift": {
+      "source_url": "https://poe2db.tw/us/Arakaalis_Gift",
+      "explicits": [
+        "Recover Life equal to (40-60)% of Mana Flask's Recovery Amount when used",
+        "Recover Mana equal to (15-20)% of Life Flask's Recovery Amount when used"
+      ]
+    },
+    "Blood Price": {
+      "source_url": "https://poe2db.tw/us/Blood_Price",
+      "explicits": [
+        "(80-100)% increased Armour",
+        "+(180-220) to maximum Life",
+        "Attacks gain added Physical damage equal to (15-20)% of their Life Cost",
+        "Enemies in your Presence have at least 10% of Life Reserved",
+        "Blood Magic"
+      ]
+    },
+    "Doedre's Tenure": {
+      "source_url": "https://poe2db.tw/us/Doedres_Tenure",
+      "explicits": [
+        "+(20-30) to maximum Energy Shield",
+        "100% increased Spell Damage",
+        "+(10-15) to Intelligence",
+        "Spells have +0.1 seconds to Total Cast Time"
+      ]
+    },
+    "Guiding Palm of the Mind": {
+      "source_url": "https://poe2db.tw/us/Guiding_Palm_of_the_Mind",
+      "explicits": [
+        "50% reduced Spirit",
+        "Gain 25% of Damage as Extra Lightning Damage",
+        "Allies in your Presence deal 1 to (56-70) added Attack Lightning Damage",
+        "50% of your Base Life Regeneration is granted to Allies in your Presence",
+        "+(20-30) to Dexterity",
+        "25% increased Light Radius",
+        "Grants effect of Guided Tempest Shrine"
+      ]
+    },
+    "Molten Tenet": {
+      "source_url": "https://poe2db.tw/us/Molten_Tenet",
+      "explicits": [
+        "Gain 10% of Physical Damage as Extra Fire Damage",
+        "+(10-20) to Strength",
+        "+(25-50)% to Fire Resistance",
+        "+(25-50)% of Armour also applies to Fire Damage",
+        "Enemies in your Presence Gain 10% of their Physical Damage as Extra Fire Damage",
+        "10% of Fire Damage prevented Recouped as Life"
+      ]
+    },
+    "Nightscale": {
+      "source_url": "https://poe2db.tw/us/Nightscale",
+      "explicits": [
+        "(60-100)% increased Energy Shield",
+        "(30-40)% increased Critical Hit Chance",
+        "+(10-20) to Intelligence",
+        "+(20-30)% to Cold Resistance",
+        "100% increased Mana Regeneration Rate if you've dealt a Critical Hit Recently"
+      ],
+      "implicits": [
+        "Grants Skill: Siren's Scales"
+      ]
+    },
+    "Redblade Banner": {
+      "source_url": "https://poe2db.tw/us/Redblade_Banner",
+      "explicits": [
+        "(20-30)% increased Block chance",
+        "(80-120)% increased Armour",
+        "+(20-30) to Strength",
+        "+(100-150) to Stun Threshold",
+        "Enemies in your Presence have double Power",
+        "Gain Redblade Ferocity for 8 seconds when your Warcry counts at least 20 Power"
+      ]
+    }
+  }
 }

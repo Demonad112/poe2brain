@@ -1168,21 +1168,23 @@ def fetch_character(
     assert pob_code is not None
     xml_text = decode_pob2_code_to_xml(pob_code)
     insp = inspect_pob2_xml_or_code(xml_text)
-    export_incomplete = bool(
-        source_kind in _LIVE_CAMPAIGN_SOURCES
-        and (insp.level or 0) >= _CAMPAIGN_DONE_LEVEL
-        and insp.active_skills
-        and all(is_non_primary_skill(sk) for sk in insp.active_skills)
-    )
+    endgame = source_kind in _LIVE_CAMPAIGN_SOURCES and insp.level >= _CAMPAIGN_DONE_LEVEL
+    export_incomplete = endgame and all(is_non_primary_skill(sk) for sk in insp.active_skills)
     if export_incomplete:
         notes.insert(
             0,
             "export_missing_main_skill: The poe.ninja PoB export for this level "
-            f"{insp.level} character only contains utility skills "
-            f"({', '.join(insp.active_skills[:6])}); the damage skills shown on the poe.ninja "
-            "page are absent from the export, so PoB2 DPS does not describe the build. "
+            f"{insp.level} character has no primary damage group "
+            f"(exported skills: {', '.join(insp.active_skills[:6]) or 'none'}). "
+            "PoB2 DPS may not describe this build. "
             "Ask the owner for a PoB code or import your own character via "
             "poe2_pob_import_character.",
+        )
+
+    if endgame and insp.ascendancy_name and not insp.ascendancy_notables:
+        notes.append(
+            f"export_missing_ascendancy: No {insp.ascendancy_name} notables in the export. "
+            "Verify the tree before using calculated stats."
         )
 
     pob_stats = None

@@ -39,7 +39,9 @@ def _gz_bytes(payload: dict[str, Any]) -> bytes:
 
 def test_gitcode_release_mirror_priority_for_own_releases(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("POE2BRAIN_GITHUB_MIRROR", raising=False)
-    gh_asset = "https://github.com/lifan-builds/poe2brain/releases/download/market-data/manifest.json"
+    gh_asset = (
+        "https://github.com/lifan-builds/poe2brain/releases/download/market-data/manifest.json"
+    )
     expected_gc = (
         "https://gitcode.com/lifan-builds/poe2brain/releases/download/market-data/manifest.json"
     )
@@ -628,3 +630,38 @@ def test_canary_allows_empty_stash_lines_only_during_permanent_inter_league() ->
     stash_bad = next(c for c in rep_bad["checks"] if "UniqueWeapons" in c["name"])
     assert stash_bad["ok"] is False
     assert "Malformed UniqueWeapons payload" in stash_bad["detail"]
+
+
+def test_rolling_index_recovers_prior_family_from_rows(tmp_path: Path, monkeypatch) -> None:
+    import sync_build_index as sbi
+
+    monkeypatch.delenv("GGG_OAUTH_CLIENT_ID", raising=False)
+    previous = tmp_path / "previous"
+    expected = {"sc_trade": "Forbidden Rites", "hc_ssf": "HC SSF Forbidden Rites"}
+    for mode, name in expected.items():
+        sbi.write_gzip_json(
+            previous / f"builds_{mode}.json.gz",
+            {
+                "league": "Conquerors of Wraeclast",
+                "league_slug": "forbiddenrites",
+                "mode": mode,
+                "builds": [{"account": "a", "character": "c", "league": name}],
+            },
+        )
+    for out in (tmp_path / "first", tmp_path / "second"):
+        manifest = json.loads(
+            sbi.sync_build_index(
+                league="Conquerors of Wraeclast",
+                previous_dir=previous,
+                out_dir=out,
+                skip_pob_audit=True,
+            ).read_text()
+        )
+        assert {s["mode"]: s["league"] for s in manifest["slices"]} == expected
+        for entry in manifest["slices"]:
+            data = (out / entry["asset"]).read_bytes()
+            assert hashlib.sha256(data).hexdigest() == entry["sha256"]
+            payload = json.loads(gzip.decompress(data))
+            assert payload["league"] == payload["builds"][0]["league"] == entry["league"]
+        assert not (out / "web_builds.json").exists()
+        previous = out

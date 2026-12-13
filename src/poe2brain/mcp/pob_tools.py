@@ -27,7 +27,7 @@ def poe2_pob_load(
     skill_group: int | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Load code, URL, XML or .build. Pick skill_group from skill_groups."""
+    """Load code/URL/XML/.build. See skill_groups for IDs."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
@@ -124,7 +124,7 @@ def poe2_pob_eval_item(
     orb: str | None = None,
     omen: list[str] | str | None = None,
 ) -> dict[str, Any]:
-    """Test swaps, score gear, rank uniques or value an orb."""
+    """Test swaps, score gear, rank uniques or price orbs."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()

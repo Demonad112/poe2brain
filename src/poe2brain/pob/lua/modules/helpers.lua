@@ -365,10 +365,13 @@ return function(ctx)
 				unresolvedEquipment = joinPipeList(self.unresolvedEquipment),
 				unplacedChakraRunes = joinPipeList(self.unplacedChakraRunes),
 				ambiguousGrantedSkills = joinPipeList(self.ambiguousGrantedSkills),
+				unmodeled10Elements = joinPipeList(self.unmodeled10Elements),
+				renamedGems10 = joinPipeList(self.renamedGems10),
 			}
 		end
 		if cur.sourceSocketGroup or cur.confirmed or cur.preserveQuestRewards
-			or cur.unresolvedEquipment or cur.unplacedChakraRunes or cur.ambiguousGrantedSkills then
+			or cur.unresolvedEquipment or cur.unplacedChakraRunes or cur.ambiguousGrantedSkills
+			or cur.unmodeled10Elements or cur.renamedGems10 then
 			build.savers.Poe2Brain = cur
 		else
 			build.savers.Poe2Brain = nil
@@ -395,23 +398,24 @@ return function(ctx)
 		ctx.build = build
 		build.viewMode = "NOTES"
 		local remap = ctx.bindImportedGrantedSkills()
-		local savedGroup, sourceGroup, confirmed, unresolvedEq, unplacedChakra, ambiguousGrants, preserveQuestRewards
+		local unmodeled, renamed
+		local sourceGroup, confirmed, unresolvedEq, unplacedChakra, ambiguousGrants, preserveQuestRewards
 		for _, node in ipairs(build.xmlSectionList) do
-			if node.elem == "Build" then
-				savedGroup = tonumber(node.attrib.mainSkillIndex) or tonumber(node.attrib.mainSocketGroup)
-			elseif node.elem == "Poe2Brain" then
+			if node.elem == "Poe2Brain" then
 				sourceGroup = tonumber(node.attrib.sourceSocketGroup)
 				confirmed = node.attrib.confirmed == "true"
 				preserveQuestRewards = node.attrib.preserveQuestRewards == "true"
 				unresolvedEq = splitPipeList(node.attrib.unresolvedEquipment)
 				unplacedChakra = splitPipeList(node.attrib.unplacedChakraRunes)
 				ambiguousGrants = splitPipeList(node.attrib.ambiguousGrantedSkills)
+				unmodeled = splitPipeList(node.attrib.unmodeled10Elements)
+				renamed = splitPipeList(node.attrib.renamedGems10)
 			end
 		end
-		sourceGroup = sourceGroup or savedGroup
+		-- PoB has already remapped the saved index when it merged grant groups.
 		if remap and sourceGroup then sourceGroup = remap[sourceGroup] end
 		local keepSource = (sourceGroup and (confirmed or sourceGroup ~= build.mainSocketGroup)) and sourceGroup or nil
-		if keepSource or unresolvedEq or unplacedChakra or ambiguousGrants or preserveQuestRewards then
+		if keepSource or unresolvedEq or unplacedChakra or ambiguousGrants or preserveQuestRewards or unmodeled or renamed then
 			local cur = build.savers.Poe2Brain or {}
 			ctx.setPoe2BrainMeta({
 				sourceSocketGroup = keepSource,
@@ -420,6 +424,8 @@ return function(ctx)
 				unresolvedEquipment = unresolvedEq or cur.unresolvedEquipment,
 				unplacedChakraRunes = unplacedChakra or cur.unplacedChakraRunes,
 				ambiguousGrantedSkills = ambiguousGrants or cur.ambiguousGrantedSkills,
+				unmodeled10Elements = unmodeled or cur.unmodeled10Elements,
+				renamedGems10 = renamed or cur.renamedGems10,
 			})
 		end
 		collectgarbage("collect")
@@ -903,8 +909,6 @@ return function(ctx)
 	ctx.actorDpsStat = actorDpsStat
 	ctx.stripPobColorCodes = stripPobColorCodes
 	ctx.padBase64 = padBase64
-	ctx.splitPipeList = splitPipeList
-	ctx.joinPipeList = joinPipeList
 	ctx.getTradeStatTextMap = getTradeStatTextMap
 	ctx.DEFAULT_SLOT_BASES = DEFAULT_SLOT_BASES
 	ctx.closeAllPopups = closeAllPopups

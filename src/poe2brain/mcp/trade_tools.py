@@ -647,7 +647,7 @@ def poe2_plan_upgrades(
     open_browser: bool = False,
     floors: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Budget gear with stat floors. Omit price_exalted for owned items."""
+    """Gear floors. Omit price_exalted if owned."""
     return common._safe_tool_call(
         lambda: execute_plan_upgrades(
             budgets=budgets,

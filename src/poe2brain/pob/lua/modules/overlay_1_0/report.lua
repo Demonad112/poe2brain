@@ -11,34 +11,10 @@ return function(ctx, core, items)
 	local function collectOverlay10Report(build)
 		local meta = build and build.savers and build.savers.Poe2Brain
 		local unmodeled = {}
-		local renamed = {}
-		if type(meta) == "table" then
-			for _, v in ipairs(meta.unmodeled10Elements or {}) do
-				appendUnique(unmodeled, v)
-			end
-			for _, v in ipairs(meta.renamedGems10 or {}) do
-				appendUnique(renamed, v)
-			end
+		for _, value in ipairs(meta and meta.unmodeled10Elements or {}) do
+			unmodeled[#unmodeled + 1] = value
 		end
-		-- Also hydrate from xmlSectionList when ensureSlot reloaded a slot directly via local loadEngineFromXML
-		if build and type(build.xmlSectionList) == "table" then
-			for _, node in ipairs(build.xmlSectionList) do
-				if type(node) == "table" and node.elem == "Poe2Brain" and type(node.attrib) == "table" then
-					for _, v in ipairs(ctx.splitPipeList(node.attrib.unmodeled10Elements) or {}) do
-						appendUnique(unmodeled, v)
-					end
-					for _, v in ipairs(ctx.splitPipeList(node.attrib.renamedGems10) or {}) do
-						appendUnique(renamed, v)
-					end
-				end
-			end
-			if (#unmodeled > 0 or #renamed > 0) and (not meta or not meta.unmodeled10Elements) and ctx.setPoe2BrainMeta then
-				ctx.setPoe2BrainMeta({
-					unmodeled10Elements = (#unmodeled > 0) and unmodeled or nil,
-					renamedGems10 = (#renamed > 0) and renamed or nil,
-				})
-			end
-		end
+		local renamed = meta and meta.renamedGems10 or {}
 		local clamped = {}
 		local itemsTab = build and build.itemsTab
 		if itemsTab and type(itemsTab.orderedSlots) == "table" then

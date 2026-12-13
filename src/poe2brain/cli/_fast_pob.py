@@ -13,7 +13,6 @@ from poe2brain.cli._fast_common import (
     _fast_default_daemon_socket_path_str,
     _fast_game_realm,
     _fast_is_valid_slot_name,
-    _fast_pid_alive,
     _fast_preferred_lang,
     _fast_slots_dir,
     _truthy_env,
@@ -700,6 +699,8 @@ def _fast_pob_daemon_status(
     json_out: str | None,
     max_bytes: int | None,
 ) -> int | None:
+    from poe2brain._subprocess import pid_is_alive
+
     if rest not in (["--json"], ["status", "--json"]) or _fast_preferred_lang() != "en":
         return None
     import socket
@@ -738,7 +739,7 @@ def _fast_pob_daemon_status(
         "running": running,
         "socket_path": sock,
         "pid": pid,
-        "pid_alive": _fast_pid_alive(pid),
+        "pid_alive": pid_is_alive(pid),
     }
     if not _emit_fast_json_raw(
         payload,

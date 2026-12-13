@@ -366,17 +366,8 @@ ctx.mainObj = mainObj
 ctx.build = mainObj.modes["BUILD"]
 ctx.data = data
 ctx.common = common
-if ctx.tree10OverlayActive and common and common.classes and common.classes.PassiveTreeView then
-	local origTreeViewDraw = common.classes.PassiveTreeView.Draw
-	if type(origTreeViewDraw) == "function" then
-		common.classes.PassiveTreeView.Draw = function(self, build, ...)
-			if build and build.spec and build.spec.treeVersion == "1_0" then
-				return
-			end
-			return origTreeViewDraw(self, build, ...)
-		end
-	end
-end
+-- Headless builds need tree calculations, never jewel radius textures on the first frame.
+common.classes.PassiveTreeView.Draw = function() end
 ctx.base64 = require("base64")
 ctx.BuildExportPoE2 = require("Modules.BuildExportPoE2")
 ctx.tradeHelpers = LoadModule("Classes/TradeHelpers")

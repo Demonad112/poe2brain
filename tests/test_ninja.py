@@ -409,8 +409,9 @@ def test_multi_facet_search_and_guardrails(tmp_path: Path) -> None:
 
         rep_all = svc.search_builds("Forbidden Rites", limit=20)
         assert rep_all.corpus_total_builds == len(sample_builds)
-        # Two utility-only exports (War Banner and Convalescence) have no damage group.
-        assert rep_all.matched_builds == rep_all.corpus_total_builds - 2
+        # Raise Shield is the only blocking attack in two of these utility exports.
+        assert rep_all.matched_builds == rep_all.corpus_total_builds - 3
+        assert not svc.search_builds("Forbidden Rites", unique_item="Svalinn", max_uniques=5).builds
         assert len(rep_all.builds) == 20
         assert rep_all.top_ascendancies
         assert rep_all.top_skills
@@ -1236,7 +1237,8 @@ def test_character_import_uses_calculated_skill_in_summary_and_audit(tmp_path: P
         assert stats.player_skill_dps > 0
 
 
-def test_character_export_without_damage_skills_is_flagged(tmp_path: Path) -> None:
+@pytest.mark.parametrize("empty", [False, True])
+def test_character_export_without_damage_skills_is_flagged(tmp_path: Path, empty: bool) -> None:
     xml = (
         '<PathOfBuilding2><Build className="Duelist" ascendClassName="Knight" level="87" '
         'mainSocketGroup="1"/><Skills activeSkillSet="1"><SkillSet id="1">'
@@ -1246,6 +1248,8 @@ def test_character_export_without_damage_skills_is_flagged(tmp_path: Path) -> No
         'gemId="Metadata/Items/Gem/SkillGemWarBanner" skillId="WarBannerReservationPlayer" '
         'level="17" enabled="true"/></Skill></SkillSet></Skills></PathOfBuilding2>'
     )
+    if empty:
+        xml = xml.split("<Skills")[0] + "</PathOfBuilding2>"
     code = base64.urlsafe_b64encode(zlib.compress(xml.encode("utf-8"))).decode("ascii")
     handler, _seen = _mock_ninja_handler_factory(code)
     with NinjaBuildsService(
@@ -1257,10 +1261,11 @@ def test_character_export_without_damage_skills_is_flagged(tmp_path: Path) -> No
         imp = svc.fetch_character("acct-1234", "UtilityOnly")
         assert svc.build_store.find_character("acct-1234", "UtilityOnly") is None
     assert imp.notes and imp.notes[0].startswith("export_missing_main_skill:")
-    assert "Herald of Ice" in imp.notes[0]
+    assert ("none" if empty else "Herald of Ice") in imp.notes[0]
+    assert any(note.startswith("export_missing_ascendancy:") for note in imp.notes)
 
 
-@pytest.mark.parametrize("skill", ["Shield Wall", "Flameblast", "Ice Shot"])
+@pytest.mark.parametrize("skill", ["Shield Wall", "Flameblast", "Ice Shot", "Resonating Shield"])
 def test_utility_selection_uses_exported_damage_group(skill: str) -> None:
     inspected = inspect_pob2_xml_or_code(f"""<PathOfBuilding2><Build mainSocketGroup="1"/>
         <Skills>

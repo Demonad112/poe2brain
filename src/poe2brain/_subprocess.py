@@ -24,3 +24,17 @@ def windows_no_window_kwargs(*, detached: bool = False) -> dict[str, Any]:
     if detached:
         flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", _CREATE_NEW_PROCESS_GROUP)
     return {"creationflags": flags}
+
+
+def pid_is_alive(pid: int | None) -> bool:
+    if pid is None or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True

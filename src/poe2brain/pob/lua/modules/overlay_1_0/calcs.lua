@@ -1439,6 +1439,25 @@ return function(ctx, catalog, core, items)
 	-- Install surgical wrappers on PoB2's shared `calcs` module table (zero file mutation).
 	local calcsMod = package.loaded["Modules.CalcBase"] or require("Modules.Calcs")
 	if type(calcsMod) == "table" then
+		-- CalcDefence caps damage at remaining Life before spending Runic Ward.
+		-- With loss prevention it records overkill while leaving the actor alive
+		-- at 1 Life. Spend the post-prevention remainder against Ward, then Life.
+		local reducePools = calcsMod.reducePoolsByDamage
+		function calcsMod.reducePoolsByDamage(pools, damage, actor)
+			local left = reducePools(pools, damage, actor)
+			local out = actor.output
+			if left.Life == 1 and left.OverkillDamage > 0 and out.preventedLifeLossTotal > 0 then
+				local taken = 1 - (out.preventedLifeLoss + out.preventedLifeLossBelowHalf) / 100
+				local pool = left.Ward + left.Life
+				local spent = math.min(left.OverkillDamage * taken, pool)
+				left.OverkillDamage = math.max(0, left.OverkillDamage - pool / taken)
+				left.Life = math.min(1, pool - spent)
+				left.Ward = pool - spent - left.Life
+				left.hitPoolRemaining = math.max(0, left.hitPoolRemaining - spent)
+			end
+			return left
+		end
+
 		local origBuildModListForNodeList = calcsMod.buildModListForNodeList
 		if type(origBuildModListForNodeList) == "function" then
 			function calcsMod.buildModListForNodeList(env, nodeList, finishJewels, includeKeystoneMods)

@@ -8,7 +8,7 @@ import gzip
 import json
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -19,14 +19,11 @@ from poe2brain.config import (
 )
 from poe2brain.http import Poe2HttpClient, get_cached_json
 from poe2brain.knowledge.meta import MetaService
-from poe2brain.models.builds import CharacterTimelineReport
 from poe2brain.models.ninja import (
     BuildIndexSyncReport,
-    NinjaBuildEntry,
     NinjaBuildSearchReport,
-    NinjaCharacterImport,
-    NinjaSnapshotStateReport,
 )
+from poe2brain.ninja import fetchers, scoring
 from poe2brain.ninja.fetchers import (
     _MAXROLL_POB_RE as _MAXROLL_POB_RE,
 )
@@ -94,34 +91,10 @@ from poe2brain.ninja.fetchers import (
     _time_machine_age_hours as _time_machine_age_hours,
 )
 from poe2brain.ninja.fetchers import (
-    assert_not_protected_url as _assert_not_protected_url,
-)
-from poe2brain.ninja.fetchers import (
-    discover_nearest_timemachine as _discover_nearest_timemachine,
-)
-from poe2brain.ninja.fetchers import (
-    fetch_character as _fetch_character,
-)
-from poe2brain.ninja.fetchers import (
-    fetch_dictionary as _fetch_dictionary,
-)
-from poe2brain.ninja.fetchers import (
-    get_snapshot_state as _get_snapshot_state,
-)
-from poe2brain.ninja.fetchers import (
-    parse_character_target as _parse_character_target,
-)
-from poe2brain.ninja.fetchers import (
-    probe_character_timeline as _probe_character_timeline,
-)
-from poe2brain.ninja.fetchers import (
     refresh_live_top_records as _refresh_live_top_records,
 )
 from poe2brain.ninja.fetchers import (
     sort_time_machine_labels as sort_time_machine_labels,
-)
-from poe2brain.ninja.fetchers import (
-    try_fetch_char_pob as _try_fetch_char_pob,
 )
 from poe2brain.ninja.scoring import (
     _MOBILITY_SKILL_TAGS as _MOBILITY_SKILL_TAGS,
@@ -172,22 +145,7 @@ from poe2brain.ninja.scoring import (
     format_search_report as _format_search_report,
 )
 from poe2brain.ninja.scoring import (
-    matches_term_in_list as _matches_term_in_list,
-)
-from poe2brain.ninja.scoring import (
-    matches_weapon as _matches_weapon,
-)
-from poe2brain.ninja.scoring import (
     parse_search_query as _parse_search_query,
-)
-from poe2brain.ninja.scoring import (
-    record_to_entry as _record_to_entry,
-)
-from poe2brain.ninja.scoring import (
-    resolve_ascendancy_alias as _resolve_ascendancy_alias,
-)
-from poe2brain.ninja.scoring import (
-    validate_not_poe1_trap as _validate_not_poe1_trap,
 )
 from poe2brain.ninja.store import (
     DEFAULT_BUILD_INDEX_SYNC_TTL_SECONDS,
@@ -456,9 +414,7 @@ class NinjaBuildsService:
         )
         return [], updated_at, notes, False
 
-    @staticmethod
-    def _assert_not_protected_url(url: str) -> None:
-        _assert_not_protected_url(url)
+    _assert_not_protected_url = staticmethod(fetchers.assert_not_protected_url)
 
     def _pace_uncached_char_request(self) -> None:
         if self.min_uncached_char_interval_seconds <= 0:
@@ -540,14 +496,7 @@ class NinjaBuildsService:
             return envelope["code"]
         raise ValueError(f"Unexpected cached text envelope for {url}")
 
-    def fetch_dictionary(
-        self,
-        dict_hash: str,
-        *,
-        force_refresh: bool = False,
-    ) -> list[str]:
-        """Fetch and decode a live `NDIC` v2 dictionary from `poe.ninja/api/lookup/poe2/...`."""
-        return _fetch_dictionary(self, dict_hash, force_refresh=force_refresh)
+    fetch_dictionary = fetchers.fetch_dictionary
 
     def _resolve_class_and_asc(self, raw_cls: str) -> tuple[str, str | None]:
         resolved = self.meta_service._resolve_character_class_and_ascendancy(raw_cls)
@@ -555,50 +504,12 @@ class NinjaBuildsService:
             return resolved
         return (raw_cls, None)
 
-    def get_snapshot_state(
-        self,
-        league: str = DEFAULT_LEAGUE,
-        *,
-        force_refresh: bool = False,
-    ) -> NinjaSnapshotStateReport:
-        """Query live `build-index-state` (`30m` TTL) + `snapshot-versions` (`15m` TTL)
-        across `Conquerors of Wraeclast`, `HC Conquerors of Wraeclast`,
-        `SSF Conquerors of Wraeclast`, and `HC SSF Conquerors of Wraeclast`.
-        """
-        return _get_snapshot_state(self, league, force_refresh=force_refresh)
-
-    @staticmethod
-    def _validate_not_poe1_trap(query: str | None) -> None:
-        _validate_not_poe1_trap(query)
-
-    @staticmethod
-    def _resolve_ascendancy_alias(query: str) -> str:
-        return _resolve_ascendancy_alias(query)
-
-    @staticmethod
-    def _matches_term_in_list(
-        target_query: str,
-        candidates: Iterable[str],
-        vocab_norms: Mapping[str, str] | None = None,
-    ) -> bool:
-        return _matches_term_in_list(target_query, candidates, vocab_norms)
-
-    @staticmethod
-    def _matches_weapon(query: str, weapon_types: Iterable[str], keystones: Iterable[str]) -> bool:
-        return _matches_weapon(query, weapon_types, keystones)
-
-    @staticmethod
-    def _record_to_entry(
-        rec: Mapping[str, Any],
-        *,
-        include_pob_code: bool = False,
-        default_league_url: str | None = None,
-    ) -> NinjaBuildEntry:
-        return _record_to_entry(
-            rec,
-            include_pob_code=include_pob_code,
-            default_league_url=default_league_url,
-        )
+    get_snapshot_state = fetchers.get_snapshot_state
+    _validate_not_poe1_trap = staticmethod(scoring.validate_not_poe1_trap)
+    _resolve_ascendancy_alias = staticmethod(scoring.resolve_ascendancy_alias)
+    _matches_term_in_list = staticmethod(scoring.matches_term_in_list)
+    _matches_weapon = staticmethod(scoring.matches_weapon)
+    _record_to_entry = staticmethod(scoring.record_to_entry)
 
     def search_builds(
         self,
@@ -749,117 +660,8 @@ class NinjaBuildsService:
                 return rec
         return None
 
-    def _parse_character_target(
-        self,
-        account_or_url: str,
-        character: str | None = None,
-        *,
-        default_league: str = DEFAULT_LEAGUE,
-    ) -> tuple[str, str, str, str | None]:
-        """Parse `(account, character, league_hint, url_timemachine)` from URL or pair."""
-        return _parse_character_target(account_or_url, character, default_league=default_league)
-
-    def _try_fetch_char_pob(
-        self,
-        *,
-        ov_slug: str,
-        account: str,
-        character: str,
-        timemachine: str | None,
-        force_refresh: bool = False,
-        browser_url: str | None = None,
-    ) -> tuple[str | None, int]:
-        """Return `(pob_code_or_none, http_status_code)` with negative 404 memoization."""
-        return _try_fetch_char_pob(
-            self,
-            ov_slug=ov_slug,
-            account=account,
-            character=character,
-            timemachine=timemachine,
-            force_refresh=force_refresh,
-            browser_url=browser_url,
-        )
-
-    def _discover_nearest_timemachine(
-        self,
-        *,
-        ov_slug: str,
-        account: str,
-        character: str,
-        requested_tm: str,
-        sorted_labels: Sequence[str],
-        max_probes: int = 5,
-        force_refresh: bool = False,
-    ) -> tuple[str | None, str | None]:
-        """Binary-search chronological snapshots after `requested_tm` to find the earliest
-        available historical snapshot without hammering poe.ninja.
-        """
-        return _discover_nearest_timemachine(
-            self,
-            ov_slug=ov_slug,
-            account=account,
-            character=character,
-            requested_tm=requested_tm,
-            sorted_labels=sorted_labels,
-            max_probes=max_probes,
-            force_refresh=force_refresh,
-        )
-
-    def probe_character_timeline(
-        self,
-        account_or_url: str,
-        character: str | None = None,
-        *,
-        league: str = DEFAULT_LEAGUE,
-        candidate_labels: Sequence[str] | None = None,
-        include_current: bool = True,
-        include_pob_code: bool = False,
-        max_probes: int = 7,
-        force_refresh: bool = False,
-    ) -> CharacterTimelineReport:
-        """Probe a character's historical `poe.ninja` time-machine snapshots (`week-1` .. `current`)
-        using polite binary-search milestone discovery (`<= max_probes` HTTP calls) so callers can
-        find the exact earliest & latest snapshots without crashing on HTTP 404.
-        """
-        return _probe_character_timeline(
-            self,
-            account_or_url,
-            character,
-            league=league,
-            candidate_labels=candidate_labels,
-            include_current=include_current,
-            include_pob_code=include_pob_code,
-            max_probes=max_probes,
-            force_refresh=force_refresh,
-        )
-
-    def fetch_character(
-        self,
-        account_or_url: str,
-        character: str | None = None,
-        *,
-        league: str = DEFAULT_LEAGUE,
-        timemachine: str | None = None,
-        fallback_nearest_timemachine: bool = True,
-        load_into_pob: bool = False,
-        slot: str = "main",
-        audit: bool = False,
-        force_refresh: bool = False,
-    ) -> NinjaCharacterImport:
-        """Fetch a PoE2 character or shared build and inspect its `<PathOfBuilding2>` XML.
-
-        Supports poe.ninja, PoE2DB, Maxroll, pobb.in, and Pastebin, with optional
-        loading and auditing inside `Pob2Bridge`.
-        """
-        return _fetch_character(
-            self,
-            account_or_url,
-            character,
-            league=league,
-            timemachine=timemachine,
-            fallback_nearest_timemachine=fallback_nearest_timemachine,
-            load_into_pob=load_into_pob,
-            slot=slot,
-            audit=audit,
-            force_refresh=force_refresh,
-        )
+    _parse_character_target = staticmethod(fetchers.parse_character_target)
+    _try_fetch_char_pob = fetchers.try_fetch_char_pob
+    _discover_nearest_timemachine = fetchers.discover_nearest_timemachine
+    probe_character_timeline = fetchers.probe_character_timeline
+    fetch_character = fetchers.fetch_character

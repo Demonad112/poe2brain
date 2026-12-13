@@ -25,8 +25,6 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import hashlib
-import io
 import json
 import os
 import tempfile
@@ -37,6 +35,7 @@ from typing import Any
 from urllib.parse import quote, urljoin, urlparse
 
 import httpx
+from snapshot_io import write_gzip_json
 
 from poe2brain.config import (
     DEFAULT_BUILD_INDEX_MANIFEST_URL,
@@ -64,15 +63,25 @@ def _is_closed_batch_build_url(raw_url: str) -> bool:
     return host in _CLOSED_BATCH_HOSTS
 
 
-def _write_deterministic_gzip_json(path: Path, payload: Mapping[str, Any]) -> str:
-    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    buf = io.BytesIO()
-    with gzip.GzipFile(filename="", mode="wb", fileobj=buf, compresslevel=9, mtime=0) as gz:
-        gz.write(raw_json)
-    blob = buf.getvalue()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(blob)
-    return hashlib.sha256(blob).hexdigest()
+def _merge_slice(
+    slices: dict[tuple[str, str], list[dict[str, Any]]],
+    payload: Mapping[str, Any],
+    manifest_entry: Mapping[str, Any],
+) -> None:
+    rows = payload.get("builds")
+    if not isinstance(rows, list):
+        return
+    league = payload.get("league") or manifest_entry.get("league")
+    slug = (
+        manifest_entry.get("league_slug")
+        or payload.get("league_slug")
+        or normalize_league_slug(league)
+    )
+    mode = manifest_entry.get("mode") or payload.get("mode") or "sc_trade"
+    if league and normalize_league_slug(league) == slug:
+        for row in rows:
+            row.setdefault("league", league)
+    slices.setdefault((slug, mode), []).extend(rows)
 
 
 def _load_previous_from_dir(prev_dir: Path) -> dict[tuple[str, str], list[dict[str, Any]]]:
@@ -85,14 +94,7 @@ def _load_previous_from_dir(prev_dir: Path) -> dict[tuple[str, str], list[dict[s
                 payload = json.load(fh)
         except (OSError, ValueError):
             continue
-        builds = payload.get("builds") or []
-        if not isinstance(builds, list):
-            continue
-        lslug = str(payload.get("league_slug") or "") or normalize_league_slug(
-            str(payload.get("league") or DEFAULT_LEAGUE)
-        )
-        mode = str(payload.get("mode") or "sc_trade")
-        slices.setdefault((lslug, mode), []).extend(builds)
+        _merge_slice(slices, payload, {})
     return slices
 
 
@@ -127,14 +129,7 @@ def _load_previous_from_manifest_url(
         except (httpx.HTTPError, OSError, ValueError, RuntimeError) as exc:
             print(f"[sync_build_index] Skipped previous slice {asset}: {exc}")
             continue
-        lslug = str(
-            sl.get("league_slug")
-            or normalize_league_slug(str(payload.get("league") or DEFAULT_LEAGUE))
-        )
-        mode = str(sl.get("mode") or payload.get("mode") or "sc_trade")
-        builds = payload.get("builds") or []
-        if isinstance(builds, list):
-            slices.setdefault((lslug, mode), []).extend(builds)
+        _merge_slice(slices, payload, sl)
     return slices
 
 
@@ -442,11 +437,7 @@ def _enrich_records_with_pob2(
         r
         for r in records
         if r.get("pob_code")
-        and (
-            force_reaudit
-            or r.get("dewatered_dps") is None
-            or r.get("audit_patch") != POE2_PATCH
-        )
+        and (force_reaudit or r.get("dewatered_dps") is None or r.get("audit_patch") != POE2_PATCH)
     ]
     if not needs_audit or max_audits <= 0:
         return 0
@@ -636,7 +627,9 @@ def sync_build_index(
                     row["audit_patch"] = b_patch
                 row["live_refreshed"] = False
                 b_rows.append(row)
-            slices[(league_slug, "sc_trade")] = b_rows
+            b_payload["builds"] = b_rows
+            b_payload.setdefault("league", base_league)
+            _merge_slice(slices, b_payload, {})
             print(f"[sync_build_index] Bootstrapped {len(b_rows)} records from {bootstrap_file}.")
 
         by_slice: dict[tuple[str, str], dict[tuple[str, str], dict[str, Any]]] = {}
@@ -708,9 +701,7 @@ def sync_build_index(
                         "updated_at": updated_at,
                         "modes": ladder_modes,
                     }
-                    ladder_sha = _write_deterministic_gzip_json(
-                        out_dir / ladder_asset_name, ladder_payload
-                    )
+                    ladder_sha = write_gzip_json(out_dir / ladder_asset_name, ladder_payload)
                     print(
                         f"[sync_build_index] Wrote {ladder_asset_name} "
                         f"({len(ladder_modes)} GGG ladder modes)."
@@ -830,7 +821,19 @@ def sync_build_index(
             )
             if not records:
                 continue
-            disp_league = family.get(sl_mode, family["sc_trade"])[0]
+            # Old manifests mislabeled prior leagues. Recover the family from matching rows.
+            slice_family = family
+            if sl_league != league_slug:
+                historical = next(
+                    (
+                        r["league"]
+                        for r in records
+                        if r.get("league") and normalize_league_slug(r["league"]) == sl_league
+                    ),
+                    sl_league,
+                )
+                _, slice_family = _league_family_specs(historical)
+            disp_league = slice_family.get(sl_mode, slice_family["sc_trade"])[0]
             slice_sources = sorted({str(r.get("source") or "build_index") for r in records})
             all_sources.update(slice_sources)
             if sl_league == league_slug:
@@ -849,7 +852,7 @@ def sync_build_index(
                 "sources": slice_sources,
                 "builds": records,
             }
-            sha = _write_deterministic_gzip_json(asset_path, slice_payload)
+            sha = write_gzip_json(asset_path, slice_payload)
             if sl_league == league_slug:
                 league_slice_paths.append(asset_path)
 

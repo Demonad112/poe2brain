@@ -16,8 +16,6 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import hashlib
-import io
 import json
 import os
 import sys
@@ -26,6 +24,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
+
+from snapshot_io import write_gzip_json
 
 from poe2brain.config import (
     DEFAULT_LEAGUE,
@@ -48,17 +48,6 @@ from poe2brain.trade.economy import (
     EconomyService,
     export_snapshot_dict,
 )
-
-
-def _write_deterministic_gzip_json(path: Path, payload: Mapping[str, Any]) -> str:
-    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    buf = io.BytesIO()
-    with gzip.GzipFile(filename="", mode="wb", fileobj=buf, compresslevel=9, mtime=0) as gz:
-        gz.write(raw_json)
-    blob = buf.getvalue()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(blob)
-    return hashlib.sha256(blob).hexdigest()
 
 
 def discover_active_economy_leagues(
@@ -330,7 +319,7 @@ def sync_market_snapshot(
                     exported = export_snapshot_dict(snap, patch=POE2_PATCH, updated_at=updated_at)
                     days = archive["leagues"].setdefault(lg_name, {})
                     days[updated_at[:10]] = _daily_summary(exported)
-                    sha = _write_deterministic_gzip_json(out_dir / asset_name, exported)
+                    sha = write_gzip_json(out_dir / asset_name, exported)
                     manifest_slices.append(
                         {
                             "league": lg_name,
@@ -362,17 +351,14 @@ def sync_market_snapshot(
             json.dumps(web_payload, ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8",
         )
-        print(
-            f"[sync_market_snapshot] Wrote {web_path} "
-            f"({web_path.stat().st_size / 1024:.1f} KB)."
-        )
+        print(f"[sync_market_snapshot] Wrote {web_path} ({web_path.stat().st_size / 1024:.1f} KB).")
 
         neversink_asset: str | None = None
         neversink_sha: str | None = None
         if not skip_neversink:
             ns_bundle = _bundle_neversink_filters(client, updated_at=updated_at)
             neversink_asset = "neversink_filters.json.gz"
-            neversink_sha = _write_deterministic_gzip_json(out_dir / neversink_asset, ns_bundle)
+            neversink_sha = write_gzip_json(out_dir / neversink_asset, ns_bundle)
             print(
                 f"[sync_market_snapshot] Bundled {len(ns_bundle['filters'])} NeverSink filters "
                 f"-> {neversink_asset}."
@@ -383,7 +369,7 @@ def sync_market_snapshot(
         cx_sha: str | None = None
         if cx_digest is not None:
             cx_asset = "ggg_cx_digest.json.gz"
-            cx_sha = _write_deterministic_gzip_json(out_dir / cx_asset, cx_digest)
+            cx_sha = write_gzip_json(out_dir / cx_asset, cx_digest)
             print(f"[sync_market_snapshot] Bundled GGG OAuth currency-exchange -> {cx_asset}.")
 
         manifest: dict[str, Any] = {
@@ -395,7 +381,7 @@ def sync_market_snapshot(
             "web_economy_asset": "web_economy.json",
             "slices": manifest_slices,
             "archive_asset": archive_path.name,
-            "archive_sha256": _write_deterministic_gzip_json(archive_path, archive),
+            "archive_sha256": write_gzip_json(archive_path, archive),
         }
         if neversink_asset and neversink_sha:
             manifest["neversink_asset"] = neversink_asset

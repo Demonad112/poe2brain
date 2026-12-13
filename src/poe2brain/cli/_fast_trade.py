@@ -12,6 +12,14 @@ import os
 import sys
 from typing import TYPE_CHECKING, Any
 
+from poe2brain.trade.clipboard import (
+    _EQUIPMENT_CATEGORIES,
+    BASE_SKILL_LINES,
+    HELP_TEXT_PREFIXES,
+    ITEM_CLASS_TO_CATEGORY,
+    _split_sections,
+)
+
 if TYPE_CHECKING:
     import re
     import sqlite3
@@ -19,91 +27,6 @@ if TYPE_CHECKING:
 _INDEX_SCHEMA_VERSION = "1"
 _INDEX_FILENAME = "ee2_parse_index_v1.sqlite"
 
-_ITEM_CLASS_TO_CATEGORY_NAME: dict[str, str] = {
-    "Amulets": "Amulet",
-    "Rings": "Ring",
-    "Belts": "Belt",
-    "Trinkets": "Trinket",
-    "Body Armours": "Body Armour",
-    "Helmets": "Helmet",
-    "Gloves": "Gloves",
-    "Boots": "Boots",
-    "Shields": "Shield",
-    "Tower Shields": "Tower Shield",
-    "Crest Shields": "Crest Shield",
-    "Targes": "Targe",
-    "Round Shields": "Targe",
-    "Bucklers": "Buckler",
-    "Foci": "Focus",
-    "Quivers": "Quiver",
-    "Bows": "Bow",
-    "Crossbows": "Crossbow",
-    "Wands": "Wand",
-    "Sceptres": "Sceptre",
-    "Staves": "Staff",
-    "Quarterstaves": "Warstaff",
-    "Warstaves": "Warstaff",
-    "One Hand Swords": "One-Handed Sword",
-    "Two Hand Swords": "Two-Handed Sword",
-    "One Hand Axes": "One-Handed Axe",
-    "Two Hand Axes": "Two-Handed Axe",
-    "One Hand Maces": "One-Handed Mace",
-    "Two Hand Maces": "Two-Handed Mace",
-    "Claws": "Claw",
-    "Daggers": "Dagger",
-    "Rune Daggers": "Rune Dagger",
-    "Spears": "Spear",
-    "Flails": "Flail",
-    "Talismans": "Talisman",
-    "Traps": "Trap",
-    "TrapTool": "Trap",
-    "Fishing Rods": "Fishing Rod",
-    "Life Flasks": "Life Flask",
-    "Mana Flasks": "Mana Flask",
-    "Charms": "Charm",
-    "Jewels": "Jewel",
-    "Abyss Jewels": "Abyss Jewel",
-    "Waystones": "Waystone",
-    "Maps": "Map",
-    "Tablet": "Tablet",
-    "Tablets": "Tablet",
-    "Precursor Tablets": "Tablet",
-    "TowerAugmentation": "Tablet",
-    "Map Fragments": "Map Fragment",
-    "Breachstones": "Breachstone",
-    "Breachstone": "Breachstone",
-    "Expedition Logbooks": "Logbook",
-    "Trial Coins": "Trial Coin",
-    "Inscribed Ultimatum": "Ultimatum",
-    "Inscribed Ultimatums": "Ultimatum",
-    "Pinnacle Keys": "Pinnacle Key",
-    "Vault Keys": "Reliquary Key",
-    "Relics": "Relic",
-    "Skill Gems": "Skill Gem",
-    "Active Skill Gems": "Skill Gem",
-    "Active Skill Gem": "Skill Gem",
-    "Spirit Gems": "Spirit Gem",
-    "Buff Gems": "Spirit Gem",
-    "Support Gems": "Support Gem",
-    "Support Skill Gems": "Support Gem",
-    "Support Skill Gem": "Support Gem",
-    "Meta Skill Gems": "Meta Gem",
-    "Meta Skill Gem": "Meta Gem",
-    "Uncut Skill Gems": "Uncut Skill Gem",
-    "Uncut Spirit Gems": "Uncut Spirit Gem",
-    "Uncut Support Gems": "Uncut Support Gem",
-    "Socketable": "Socketable",
-    "Soul Cores": "Soul Core",
-    "SoulCore": "Soul Core",
-    "Runes": "Rune",
-    "Idols": "Idol",
-    "Omen": "Omen",
-    "Omens": "Omen",
-    "Stackable Currency": "Currency",
-    "StackableCurrency": "Currency",
-    "Currency": "Currency",
-    "Divination Cards": "Divination Card",
-}
 
 _VALID_RARITIES: frozenset[str] = frozenset(
     {"normal", "magic", "rare", "unique", "gem", "currency", "quest"}
@@ -119,76 +42,11 @@ _SUFFIX_DOMAIN_MARKERS: tuple[tuple[str, str], ...] = (
     (" (crafted)", "crafted"),
 )
 
-_HELP_TEXT_PREFIXES: tuple[str, ...] = (
-    "Right Click to ",
-    "Right-click to ",
-    "Can be used in a ",
-    "Place into an allocated ",
-    "Place one or more Skill Gems ",
-    "Place into a Skill's Support ",
-    "Used automatically when condition is met.",
-    "Socket this into ",
-    "Combine this with ",
-    "Click to ",
-)
-
-_EQUIPMENT_CATEGORIES: frozenset[str] = frozenset(
-    {
-        "Amulet",
-        "Ring",
-        "Belt",
-        "Body Armour",
-        "Helmet",
-        "Gloves",
-        "Boots",
-        "Shield",
-        "Tower Shield",
-        "Crest Shield",
-        "Targe",
-        "Buckler",
-        "Focus",
-        "Quiver",
-        "Bow",
-        "Crossbow",
-        "Wand",
-        "Sceptre",
-        "Staff",
-        "Warstaff",
-        "One-Handed Sword",
-        "Two-Handed Sword",
-        "One-Handed Axe",
-        "Two-Handed Axe",
-        "One-Handed Mace",
-        "Two-Handed Mace",
-        "Claw",
-        "Dagger",
-        "Rune Dagger",
-        "Spear",
-        "Flail",
-        "Talisman",
-        "Trap",
-    }
-)
 
 _UNRECOGNIZED_CHECK_DOMAINS: frozenset[str] = frozenset(
     {"explicit", "implicit", "fractured", "desecrated", "crafted", "corrupted"}
 )
 
-_BUILTIN_IGNORED_SKILLS: frozenset[str] = frozenset(
-    {
-        "Grants Skill: Parry",
-        "Grants Skill: Raise Shield",
-        "Grants Skill: Spear Throw",
-    }
-)
-
-_BASE_SKILL_LINES: frozenset[str] = frozenset(
-    {
-        "Grants Skill: Parry",
-        "Grants Skill: Raise Shield",
-        "Grants Skill: Spear Throw",
-    }
-)
 
 _FALLBACK_DOMAINS_EE2: tuple[str, ...] = (
     "explicit",
@@ -398,8 +256,7 @@ def _build_parse_index_db(data_dir: str, target_path: str | None) -> sqlite3.Con
             ee2_cf_map.setdefault(ref_low, []).append([pair[0], pair[1]])
 
     ee2_cf_rows = [
-        (k, json.dumps(v, ensure_ascii=False, separators=(",", ":")))
-        for k, v in ee2_cf_map.items()
+        (k, json.dumps(v, ensure_ascii=False, separators=(",", ":"))) for k, v in ee2_cf_map.items()
     ]
 
     off_exact_map: dict[str, dict[str, list[str]]] = {}
@@ -431,8 +288,7 @@ def _build_parse_index_db(data_dir: str, target_path: str | None) -> sqlite3.Con
         for k, v in off_exact_map.items()
     ]
     off_cf_rows = [
-        (k, json.dumps(v, ensure_ascii=False, separators=(",", ":")))
-        for k, v in off_cf_map.items()
+        (k, json.dumps(v, ensure_ascii=False, separators=(",", ":"))) for k, v in off_cf_map.items()
     ]
 
     items_idx: dict[str, int] = {}
@@ -637,7 +493,7 @@ class EE2ParseIndex:
             if clean.endswith(unscal):
                 clean = clean[: -len(unscal)].rstrip()
         clean = rx["inline_roll"].sub(r"\g<val>", clean)
-        if clean in _BUILTIN_IGNORED_SKILLS:
+        if clean in BASE_SKILL_LINES:
             return []
 
         candidates = _generate_candidate_templates(clean)
@@ -683,15 +539,12 @@ class EE2ParseIndex:
                     if not chosen_ids:
                         continue
                     if opt_val is not None:
-                        return [
-                            f"{tid}|{opt_val}" if "|" not in tid else tid for tid in chosen_ids
-                        ]
+                        return [f"{tid}|{opt_val}" if "|" not in tid else tid for tid in chosen_ids]
                     return chosen_ids
 
             if off_exact_hits is None:
                 off_exact_sql = (
-                    "SELECT txt, dom_map_json FROM official_exact "
-                    f"WHERE txt IN ({placeholders_ex})"
+                    f"SELECT txt, dom_map_json FROM official_exact WHERE txt IN ({placeholders_ex})"
                 )
                 off_exact_hits = dict(self._conn.execute(off_exact_sql, unique_exact).fetchall())
                 off_cf_sql = (
@@ -886,9 +739,7 @@ def _get_tier_regexes() -> dict[str, Any]:
     import re
 
     _TIER_REGEXES = {
-        "range_paren": re.compile(
-            r"\((?P<lo>-?\d+(?:\.\d+)?)\s*-\s*(?P<hi>-?\d+(?:\.\d+)?)\)"
-        ),
+        "range_paren": re.compile(r"\((?P<lo>-?\d+(?:\.\d+)?)\s*-\s*(?P<hi>-?\d+(?:\.\d+)?)\)"),
         "plain_num": re.compile(r"(?<!\d)[+-]?\d+(?:\.\d+)?"),
         "ws": re.compile(r"\s+"),
     }
@@ -1046,9 +897,7 @@ def _lookup_base_item_meta_fast(
         if energy_shield:
             parts_def.append("int")
         suffix_def = (
-            "_".join(parts_def)
-            if parts_def
-            else ("str" if pfx == "Shields" else "dex_int")
+            "_".join(parts_def) if parts_def else ("str" if pfx == "Shields" else "dex_int")
         )
         if pfx == "Shields" and suffix_def not in ("str", "str_dex", "str_int"):
             suffix_def = "str"
@@ -1538,9 +1387,7 @@ def enrich_parsed_item_dict_with_mod_tiers(item_dict: dict[str, Any]) -> None:
             tmpl = mod_templates[idx]
             cands = single_map.get(tmpl, [])
             pref_side = (
-                "prefix"
-                if cur_p < max_prefixes
-                else ("suffix" if cur_s < max_suffixes else None)
+                "prefix" if cur_p < max_prefixes else ("suffix" if cur_s < max_suffixes else None)
             )
             best = _pick_best_tier_candidate(
                 cands,
@@ -1620,7 +1467,7 @@ def enrich_parsed_item_dict_with_mod_tiers(item_dict: dict[str, Any]) -> None:
         if dt is not None:
             r_min = m.get("roll_min")
             r_max = m.get("roll_max")
-            scalable = (r_min is not None and r_max is not None and r_max > r_min)
+            scalable = r_min is not None and r_max is not None and r_max > r_min
             affix_tiers.append((int(dt), m.get("roll_percentile"), scalable))
 
     t1_t2 = [a for a in affix_tiers if a[0] <= 2]
@@ -1636,9 +1483,11 @@ def enrich_parsed_item_dict_with_mod_tiers(item_dict: dict[str, Any]) -> None:
 
     divine_upside = False
     if can_craft and rarity in ("magic", "rare") and len(t1_t2) >= 2:
-        if (len(low_roll_t1_t2) >= 2) or (
-            avg_t1_t2_pct is not None and len(scalable_t1_t2) >= 2 and avg_t1_t2_pct < 35.0
-        ) or (len(very_low_t1) >= 1 and len(t1_t2) >= 3):
+        if (
+            (len(low_roll_t1_t2) >= 2)
+            or (avg_t1_t2_pct is not None and len(scalable_t1_t2) >= 2 and avg_t1_t2_pct < 35.0)
+            or (len(very_low_t1) >= 1 and len(t1_t2) >= 3)
+        ):
             divine_upside = True
 
     item_dict["divine_reroll_upside"] = divine_upside
@@ -1648,16 +1497,18 @@ def enrich_parsed_item_dict_with_mod_tiers(item_dict: dict[str, Any]) -> None:
         verdict = "slam_or_craft" if (can_craft and (item_level or 0) >= 81) else "vendor"
     elif divine_upside and len(t1_t2) >= 3:
         verdict = "divine_candidate"
-    elif can_craft and open_slots > 0 and (
-        len(t1_t2) >= 2
-        or (len(t1_t2) >= 1 and fractured)
-        or (rarity == "magic" and len(t1_t2) >= 1)
+    elif (
+        can_craft
+        and open_slots > 0
+        and (
+            len(t1_t2) >= 2
+            or (len(t1_t2) >= 1 and fractured)
+            or (rarity == "magic" and len(t1_t2) >= 1)
+        )
     ):
         verdict = "slam_or_craft"
     elif (
-        len(t1_t2) >= 3
-        or (len(t1_t2) >= 2 and len(t1_t3) >= 4)
-        or (fractured and len(t1_t2) >= 1)
+        len(t1_t2) >= 3 or (len(t1_t2) >= 2 and len(t1_t3) >= 4) or (fractured and len(t1_t2) >= 1)
     ):
         verdict = "keep_or_sell"
     elif can_craft and open_slots >= 2 and len(t1_t2) >= 1:
@@ -1714,11 +1565,7 @@ def _detect_stale_base_warnings_fast(
 
     rx = _get_regexes()
     clean = base_type.strip()
-    if (
-        not clean
-        or rarity in ("currency", "gem", "quest")
-        or rx["cjk_char"].search(clean)
-    ):
+    if not clean or rarity in ("currency", "gem", "quest") or rx["cjk_char"].search(clean):
         return []
 
     low = clean.lower()
@@ -1751,9 +1598,7 @@ def _detect_stale_base_warnings_fast(
         if _lookup_base_item_status_fast(prior_low)[0]:
             return []
     if exists_retired:
-        return [
-            f"Retired/non-live base type {clean!r}: not an active PoE2 {patch} drop base."
-        ]
+        return [f"Retired/non-live base type {clean!r}: not an active PoE2 {patch} drop base."]
     if index.has_item(clean, namespace="ITEM") or index.has_item(clean):
         return []
     if rarity in ("normal", "magic", "rare") and category in _EQUIPMENT_CATEGORIES:
@@ -1762,18 +1607,6 @@ def _detect_stale_base_warnings_fast(
             f"PoE2 {patch} base catalog."
         ]
     return []
-
-
-def _split_sections_fast(clipboard: str) -> list[list[str]]:
-    sections: list[list[str]] = [[]]
-    for raw_line in clipboard.strip().splitlines():
-        line = raw_line.strip()
-        if line == "--------":
-            if sections[-1]:
-                sections.append([])
-        elif line:
-            sections[-1].append(line)
-    return [s for s in sections if s]
 
 
 def _strip_ggg_condition_markup_fast(text: str) -> str:
@@ -1910,7 +1743,7 @@ def fast_parse_clipboard_item_dict(
 
         raw_text = normalize_zh_item_clipboard(raw_text)
 
-    sections = _split_sections_fast(raw_text)
+    sections = _split_sections(raw_text)
     if not sections:
         raise ValueError("Empty clipboard item text")
 
@@ -1981,8 +1814,8 @@ def fast_parse_clipboard_item_dict(
             name = cleaned_single if (rarity == "unique" and identified) else None
 
     category: str | None = None
-    if item_class and item_class in _ITEM_CLASS_TO_CATEGORY_NAME:
-        category = _ITEM_CLASS_TO_CATEGORY_NAME[item_class]
+    if item_class and item_class in ITEM_CLASS_TO_CATEGORY:
+        category = ITEM_CLASS_TO_CATEGORY[item_class][0]
     elif rarity == "gem" and item_class is None:
         category = "Meta Gem"
 
@@ -2180,7 +2013,7 @@ def fast_parse_clipboard_item_dict(
                     catalyst_type = qm.group("qtype")
             continue
 
-        if any(first.startswith(p) for p in _HELP_TEXT_PREFIXES):
+        if any(first.startswith(p) for p in HELP_TEXT_PREFIXES):
             continue
 
         is_prop_section = False
@@ -2496,7 +2329,7 @@ def fast_parsed_item_dict_to_pob2_text(item: dict[str, Any]) -> str:
         elif dom == "rune":
             header_mods.append(f"{{rune}}{raw}")
         elif dom in ("implicit", "skill"):
-            if raw not in _BASE_SKILL_LINES:
+            if raw not in BASE_SKILL_LINES:
                 header_mods.append(f"{{implicit}}{raw}")
         elif dom == "fractured":
             explicit_mods.append(f"{{fractured}}{raw}")
