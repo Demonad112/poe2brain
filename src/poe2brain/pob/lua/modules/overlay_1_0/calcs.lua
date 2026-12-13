@@ -1550,12 +1550,6 @@ return function(ctx, catalog, core, items)
 		local origOffence = calcsMod.offence
 		if type(origOffence) == "function" then
 			function calcsMod.offence(env, actor, activeSkill)
-				-- CalcOffence multiplies corpse life by one of these two values.
-				local skillData = activeSkill and activeSkill.skillData
-				if skillData and skillData.explodeCorpse and skillData.corpseExplosionLifeMultiplier == nil
-					and skillData.selfFireExplosionLifeMultiplier == nil then
-					skillData.corpseExplosionLifeMultiplier = 0
-				end
 				local active = isPatch10OverlayActive(env and env.build)
 				if not active then
 					if actor == env.player then

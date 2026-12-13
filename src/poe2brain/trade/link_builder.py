@@ -884,6 +884,11 @@ def _resolve_exchange_slug(name: str, bundle: EE2Bundle) -> str:
     low = raw.lower()
     if low in _COMMON_EXCHANGE_SLUGS:
         return _COMMON_EXCHANGE_SLUGS[low]
+    if not raw.isascii():
+        from poe2brain.i18n.resolver import resolve_entity
+
+        raw = resolve_entity(raw, category="currency") or raw
+        low = raw.lower()
     if raw in bundle.trade_tag_by_name:
         return bundle.trade_tag_by_name[raw]
     if low in bundle.trade_tag_by_name:
@@ -1179,8 +1184,8 @@ def _resolve_spec_to_candidate(
         raise ValueError(f"Ambiguous stat {spec.raw!r}. Use a specific stat ID from {suggestions}")
     if best.score < 75:
         raise ValueError(f"Unrecognized PoE2 trade stat {spec.raw!r}. Try --search-stats.")
-    if STAT_ID_RE.match(normalized_query):
-        tid = best.trade_ids[0].partition("|")[0]
+    if STAT_ID_RE.fullmatch(best.ref):
+        tid = best.trade_ids[0]
         label = next((text for _, key, text in bundle.official_stats_flat if key == tid), None)
         if label is None:
             raise ValueError(f"Unknown Trade2 stat ID {tid!r}. Try --search-stats.")
@@ -1311,11 +1316,17 @@ def _build_cn_filter_guide(
     min_ilvl: int | None,
     corrupted: bool | None,
 ) -> list[str]:
+    from poe2brain.i18n.catalog import get_locale_catalog
+    from poe2brain.i18n.resolver import resolve_entity
+
+    labels = get_locale_catalog().trade_stat_labels.get("zh-CN", {})
     guide: list[str] = [f"国服市集入口: {CN_MARKET_URL}"]
     if unique_name:
-        guide.append(f"传奇名称: {unique_name}")
+        name = resolve_entity(unique_name, category="unique", target_locale="zh-CN")
+        guide.append(f"传奇名称: {name or unique_name}")
     if base_type:
-        guide.append(f"基底类型: {base_type}")
+        base = resolve_entity(base_type, category="base_item", target_locale="zh-CN")
+        guide.append(f"基底类型: {base or base_type}")
     if category:
         guide.append(f"物品分类: {category}")
     if min_ilvl is not None:
@@ -1335,7 +1346,11 @@ def _build_cn_filter_guide(
         if rf.option is not None:
             bounds.append(f"option={rf.option}")
         b_txt = f" ({', '.join(bounds)})" if bounds else ""
-        guide.append(f"[{rf.group_type}/{rf.domain}] {rf.label}{b_txt}")
+        stat_id = rf.trade_ids[0] if rf.trade_ids else ""
+        if rf.option is not None and "|" not in stat_id:
+            stat_id = f"{stat_id}|{rf.option}"
+        label = labels.get(stat_id, rf.label)
+        guide.append(f"[{rf.group_type}/{rf.domain}] {label}{b_txt}")
     return guide
 
 
@@ -1456,6 +1471,14 @@ def build_trade_link(
     """Build a verified PoE2 Trade2 search or bulk exchange URL for any trade scenario."""
     if bundle is None:
         bundle = get_default_bundle()
+
+    if (base_type and not base_type.isascii()) or (unique_name and not unique_name.isascii()):
+        from poe2brain.i18n.resolver import resolve_entity
+
+        if base_type:
+            base_type = resolve_entity(base_type, category="base_item") or base_type
+        if unique_name:
+            unique_name = resolve_entity(unique_name, category="unique") or unique_name
 
     resolved_league = normalize_league_name(league)
     realm = get_game_realm()

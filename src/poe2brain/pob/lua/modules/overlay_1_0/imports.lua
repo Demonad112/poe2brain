@@ -360,10 +360,66 @@ return function(ctx, core)
 							end
 						end
 					end
-					return origImportSkills(self, charData)
+					local result = origImportSkills(self, charData)
+					-- The native importer reports skipped gems in a dialog. Preserve
+					-- its per-gem lines before headless cleanup dismisses the dialog.
+					local notice = ctx.mainObj.popups[1]
+					if notice and notice.title == "Unrecognised Gems" then
+						for i = 2, #notice.controls do
+							recordPendingUnmodeled("unknown_gem:" .. notice.controls[i].label)
+						end
+						ctx.mainObj:ClosePopup()
+					end
+					return result
 				end
 			end
 		end
+	end
+
+	-- PassiveSpec validates connectivity before ItemsTab applies its slots. Bind jewels
+	-- to this spec first so an alternate class start can sustain the whole allocation.
+	local function bindTreeJewels(root, spec)
+		local items, sockets
+		for _, section in ipairs(root) do
+			if section.elem == "Items" then items = section end
+		end
+		if not items then return false end
+		local selected, bindings = nil, {}
+		local function collect(slot)
+			if slot.elem ~= "Slot" then return end
+			local id = (slot.attrib.name or ""):match("^Jewel (%d+)$")
+			if id then bindings[id] = slot.attrib.itemId end
+		end
+		for _, entry in ipairs(items) do
+			collect(entry)
+			if entry.elem == "ItemSet" and (not selected or entry.attrib.id == items.attrib.activeItemSet) then
+				selected = entry
+			end
+		end
+		for _, slot in ipairs(selected or {}) do collect(slot) end
+		for _, entry in ipairs(spec) do
+			if entry.elem == "Sockets" then
+				sockets = entry
+				for _, socket in ipairs(entry) do
+					if socket.elem == "Socket" then
+						-- A spec can explicitly clear a slot with itemId="0".
+						bindings[socket.attrib.nodeId] = nil
+					end
+				end
+			end
+		end
+		local changed = false
+		for id, itemId in pairs(bindings) do
+			if tonumber(itemId) and tonumber(itemId) > 0 then
+				if not sockets then
+					sockets = { elem = "Sockets", attrib = {} }
+					table.insert(spec, sockets)
+				end
+				table.insert(sockets, { elem = "Socket", attrib = { nodeId = id, itemId = itemId } })
+				changed = true
+			end
+		end
+		return changed
 	end
 
 	-- 4. Wrap methods.load_build_xml, methods.import_ggg_character_json, and methods.load_ggg_build
@@ -451,7 +507,7 @@ return function(ctx, core)
 						end
 
 						-- The Build header describes only the active spec, including its tree version.
-						local activeSpec
+						local activeSpec, specElement
 						for _, sec in ipairs(doc[1]) do
 							if type(sec) == "table" and sec.elem == "Tree" then
 								local wanted = tonumber(sec.attrib.activeSpec) or 1
@@ -460,7 +516,7 @@ return function(ctx, core)
 									if type(sp) == "table" and sp.elem == "Spec" then
 										index = index + 1
 										if index == wanted then
-											activeSpec = sp.attrib
+											activeSpec, specElement = sp.attrib, sp
 											break
 										end
 									end
@@ -475,7 +531,7 @@ return function(ctx, core)
 							and treeVersions and treeVersions[effectiveTreeVersion] ~= nil
 						local targetTreeVersion = isTargetTree10 and effectiveTreeVersion or nil
 
-						local modified = false
+						local modified = isTargetTree10 and specElement and bindTreeJewels(doc[1], specElement)
 						local fallbackClass = nil
 						local targetTree = (effectiveTreeVersion and ctx.mainObj and ctx.mainObj.LoadTree and ctx.mainObj:LoadTree(effectiveTreeVersion))
 							or (ctx.build and ctx.build.latestTree)

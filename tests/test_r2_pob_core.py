@@ -357,7 +357,7 @@ def test_real_pob2_r2_overcaps_zh_label_zh_audit_and_single_slot_runes(
             "附加 22 - 44 基础物理伤害\n攻击速度提高 18%\n+27% 火焰抗性"
         )
         zh_diff = shared_pob_service.diff_item(zh_bow, target_slot="Weapon 1", slot=slot_a)
-        assert zh_diff.candidate_label == "暴风之翼, Zealot Bow"
+        assert zh_diff.candidate_label == "暴风之翼, Fanatic Bow"
         assert "??" not in (zh_diff.candidate_label or "")
 
         # 3. S04 Build A zh-CN & zh-TW audit warnings: 100% localized (including warning #0!)

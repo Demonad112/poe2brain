@@ -27,7 +27,7 @@
 
 </div>
 
-> **灵感致谢：** 特别感谢 UP 主 **[流放降临-某雷](https://space.bilibili.com/2132384)** 与他的流放 1 开源项目 [`exilemoulei/pob4agents`](https://github.com/exilemoulei/pob4agents) 把「PoE 接 AI 助手」这条路趟了出来！`poe2brain` 是受其启发、专为 **《流放之路 2》（PoE2）** 从零独立编写的姊妹引擎；玩一代的兄弟强烈推荐去支持雷哥的 [`pob4agents`](https://github.com/exilemoulei/pob4agents)！
+> **灵感致谢** · 感谢 [流放降临-某雷](https://space.bilibili.com/2132384) 和 [Path-of-Agents/pob4agents](https://github.com/Path-of-Agents/pob4agents) 带来的启发。该项目支持流放 1，也已推出面向流放 2 的 `p4a2`。`poe2brain` 是独立开发的流放 2 引擎。
 
 ---
 
@@ -162,6 +162,8 @@ flowchart TB
 
 ### 第 2 步：下载并初始化 `poe2brain`
 
+已有源码安装的用户可在项目目录运行 `uv run poe2 update`，国内镜像用户运行 `uv run poe2 update --cn`。
+
 ```bash
 git clone https://github.com/lifan-builds/poe2brain.git
 cd poe2brain
@@ -247,6 +249,9 @@ uv run poe2 pob radius-jewels --jewel "Controlled Metamorphosis" --slot main
 # 找 30% 移速鞋，按生命加两倍总抗性排序
 uv run poe2 trade search --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --fetch-sample 3
 
+# 搜索沃拉娜（Vorana）且种子为 1234 的英雄的悲歌
+uv run poe2 trade link --unique "Heroic Tragedy" --stat "timeless Vorana:1234:1234" --offline
+
 # 4. 市集 50E 内按 PoB2 权重搜提升（自动模拟补满 20% 品质 + 高级符文再算真伤）
 uv run poe2 trade upgrades --equip-slot "Weapon 1" --max-exalted 50 --slot main
 
@@ -289,7 +294,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 三种优化均在已载入存档的临时副本上预览，保留原存档。`max_evals`（`--max-evals`）包含基线、候选方案和复核次数。天赋点数预算按退点和加点之和计算，始终检查属性需求。
 
-- PoB2 固定在 `3a815eba`，支持 Guard、Flask Guard、1.0 版 Decay、Prospero's Blade 和 Abyssal Lich 天赋。本地补丁修复了 Bone Shrapnel / Frozen Spite 导致的崩溃，避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
+- PoB2 固定在 `868135ae`，支持陷阱制作、暗金盾牌技能和 Nightguard。本地补丁避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
 - 1.0.0.2 的 116 张机制卡片涵盖全部基石天赋、Warband 选项和征服者的阵营、城堡与兵种，校验结果为 0 冲突。导入天赋树链接时会保留 `Lessons in War` 的 Warband 选择。
 - 用 `poe2_pob_export(fmt="learning_html")` 或 `poe2 pob export --format learning_html --out guide.html` 导出单文件交互式 BD 学习指南，离线查看技能、装备、防御和练级路线。
 - 用 `poe2_pob_audit(full=True)` 或 `poe2 pob audit --full --json` 查看 `defense_layers` 的三层防御分析，包括规避（Avoidance）、减伤（Mitigation）和恢复（Recovery）。

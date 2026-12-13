@@ -59,7 +59,9 @@ class LocaleCatalog:
     en_by_category_lower: dict[str, dict[str, str]]
     all_en_lower: dict[str, str]
     item_modifier_templates: dict[str, str]
+    trade_stat_labels: dict[str, dict[str, str]]
     passive_zh_to_en: dict[str, str]
+    keystone_by_string_id: dict[str, str]
     uniques_by_name: dict[str, str]
     uniques_by_slug: dict[str, tuple[str, str]]
     zh_to_unique: dict[str, str]
@@ -74,6 +76,7 @@ class LocaleCatalog:
     support_gems_by_en: dict[str, str]
     gem_kind_by_en: dict[str, str]
     gem_zh_to_en: dict[str, str]
+    support_zh_to_en: dict[str, str]
     spectres: dict[str, tuple[str, str]]
     quests: list[dict[str, Any]]
     # Glossary & pure-Python script fallback tables built from entity_names
@@ -101,6 +104,7 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
     en_by_category_lower: dict[str, dict[str, str]] = {}
     all_en_lower: dict[str, str] = {}
     item_modifier_templates: dict[str, str] = {}
+    trade_stat_labels: dict[str, dict[str, str]] = {}
 
     uniques_by_name: dict[str, str] = {}
     uniques_by_slug: dict[str, tuple[str, str]] = {}
@@ -135,8 +139,21 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
             gem_zh_to_en.setdefault(zh_sk, en_sk)
             gem_zh_to_en.setdefault(zh_sk.removesuffix("辅助"), en_sk)
 
+        keystone_by_string_id = {
+            str(key): str(name)
+            for key, name in db.query_all(
+                "SELECT string_id, name FROM passive_nodes WHERE is_keystone AND string_id != ''"
+            )
+        }
+        compact: dict[str, set[str]] = {}
         for row in db.query_all("SELECT zh_template, en_template FROM zh_item_modifiers"):
-            item_modifier_templates[str(row["zh_template"])] = str(row["en_template"])
+            zh = str(row["zh_template"])
+            en = str(row["en_template"])
+            item_modifier_templates[zh] = en
+            compact.setdefault("".join(zh.split()), set()).add(" ".join(en.split()))
+        for key, translations in compact.items():
+            if len(translations) == 1:
+                item_modifier_templates.setdefault(key, next(iter(translations)))
 
         for row in db.query_all("SELECT name, base_type FROM uniques WHERE is_live_poe2 = 1"):
             uname = str(row["name"])
@@ -194,6 +211,9 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
             en_nm = str(row["en_name"])
             loc = str(row["locale"])
             zh_nm = str(row["zh_name"])
+            if cat == "trade_stat":
+                trade_stat_labels.setdefault(loc, {})[en_nm] = zh_nm.strip()
+                continue
             canonical_candidates.setdefault(zh_nm, set()).add(en_nm)
             en_to_locale.setdefault(loc, {}).setdefault(cat, {}).setdefault(en_nm, zh_nm)
             zh_to_en_by_category.setdefault(cat, {}).setdefault(zh_nm, en_nm)
@@ -229,6 +249,33 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
                 if low not in active_gems_by_en or "/Gems/SkillGem" in gid:
                     active_gems_by_en[low] = gid
             gem_kind_by_en.setdefault(low, gkind)
+
+        # Some renamed supports only have a PoB metadata ID in the client alias
+        # list. Import those IDs without changing the live gem catalog.
+        for name, alias in db.query_all(
+            "SELECT g.name, a.value FROM gems g, json_each(g.alias_ids_json) a "
+            "WHERE NOT g.is_live_poe2 AND g.id LIKE '%/SupportGem%' "
+            "AND a.value LIKE 'Metadata/Items/Gems/%' ORDER BY g.id"
+        ):
+            support_gems_by_en.setdefault(name.lower(), alias)
+
+        # A support and a spirit gem can share a localized label (元素汇流).
+        # Retain both readings so imports can use the socket's support flag.
+        active_zh_to_en: dict[str, str] = {}
+        support_zh_to_en: dict[str, str] = {}
+        for (category, name, _), variants in entity_variants.items():
+            if category != "skill":
+                continue
+            if name.lower() in active_gems_by_en:
+                target = active_zh_to_en
+            elif name.lower() in support_gems_by_en:
+                target = support_zh_to_en
+            else:
+                continue
+            for variant in variants:
+                target.setdefault(variant, name)
+                target.setdefault(variant.removesuffix("辅助"), name)
+        gem_zh_to_en.update(active_zh_to_en)
 
         for row in db.query_all("SELECT id, name FROM spectres"):
             sname = str(row["name"])
@@ -356,7 +403,9 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
         en_by_category_lower=en_by_category_lower,
         all_en_lower=all_en_lower,
         item_modifier_templates=item_modifier_templates,
+        trade_stat_labels=trade_stat_labels,
         passive_zh_to_en=passive_zh_to_en,
+        keystone_by_string_id=keystone_by_string_id,
         uniques_by_name=uniques_by_name,
         uniques_by_slug=uniques_by_slug,
         zh_to_unique=zh_to_unique,
@@ -371,6 +420,7 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
         support_gems_by_en=support_gems_by_en,
         gem_kind_by_en=gem_kind_by_en,
         gem_zh_to_en=gem_zh_to_en,
+        support_zh_to_en=support_zh_to_en,
         spectres=spectres,
         quests=quests,
         zh_cn_to_zh_tw=zh_cn_to_zh_tw,

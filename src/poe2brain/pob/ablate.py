@@ -748,6 +748,7 @@ def _ablate_nodes(
     alloc_set = {
         int(nid) for nid in (tree_block.get("allocatedNodeIds") or ()) if int(nid) < 65536
     }
+    alloc_set.update(tree_block.get("alternateClassStartNodeIds", ()))
 
     tree_graph: PassiveTree | None = None
     notes_out: list[str] = []
@@ -1514,6 +1515,7 @@ def _evaluate_pairwise_ablations(
         alloc_set = {
             int(nid) for nid in (tree_block.get("allocatedNodeIds") or ()) if int(nid) < 65536
         }
+        alloc_set.update(tree_block.get("alternateClassStartNodeIds", ()))
         try:
             tree_graph = load_passive_tree()
             graph_has_edges = len(alloc_set) >= 2 and any(

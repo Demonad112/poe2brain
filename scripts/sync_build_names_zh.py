@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import html
+import io
 import json
 import re
 import sqlite3
@@ -32,7 +34,8 @@ _CJK_RE = re.compile(r"[\u3400-\u9fff]")
 class GameLabels(HTMLParser):
     """Pair the game's displayed names across locales using the same entity links."""
 
-    def __init__(self) -> None:
+    def __init__(self, classes: set[str]) -> None:
+        self.classes = classes
         super().__init__()
         self.labels: dict[tuple[str, str], set[str]] = defaultdict(set)
         self.entity: tuple[str, str] | None = None
@@ -56,11 +59,27 @@ class GameLabels(HTMLParser):
             ),
             None,
         )
-        self.entity = (category, unquote(attr["href"].split("/")[-1])) if category else None
+        # Newer PoE2DB hover URLs use opaque tokens. The CSS class identifies
+        # the kind while the link slug stays the same across locales.
+        slug = unquote(attr.get("href", "").split("/")[-1])
+        for css in attr.get("class", "").split():
+            if css in {"gem_blue", "gem_green", "gem_red", "gemitem", "gem_white"}:
+                category = "skill"
+            elif css == "PassiveSkills":
+                category = "passive"
+            elif css == "UniqueItem":
+                category = "unique"
+            elif css in {"whiteitem", "item_currency"}:
+                category = "base_item"
+            elif css in self.classes:
+                category = "class" if slug == css else "ascendancy"
+        self.entity = (category, slug) if category and hover and slug else None
 
     def handle_data(self, data):
         if self.entity and data.strip():
             self.labels[self.entity].add(data.strip())
+            if self.entity[0] == "unique":
+                self.entity = None  # Base type follows the unique name inside the same link.
 
     def handle_endtag(self, tag):
         if tag == "a":
@@ -68,11 +87,55 @@ class GameLabels(HTMLParser):
 
 
 def game_labels(http: Poe2HttpClient, target_lang: str = "cn") -> dict[str, dict[str, str]]:
-    kinds = ("class", "ascendancy", "skill", "passive", "unique")
+    from poe2brain.knowledge.tree import load_passive_tree
+
+    classes = set(load_passive_tree().classes)
+    kinds = ("class", "ascendancy", "skill", "passive", "unique", "base_item")
     labels = {kind: defaultdict(set) for kind in kinds}
     pages = (
         "Skill_Gems",
         "Support_Gems",
+        "Runes",
+        "Augment",
+        "Trial_Coins",
+        "Inscribed_Ultimatum",
+        "Stackable_Currency",
+        "Flails",
+        "Two_Hand_Swords",
+        "One_Hand_Axes",
+        "Two_Hand_Axes",
+        "Traps",
+        "Daggers",
+        "Wands",
+        "One_Hand_Swords",
+        "One_Hand_Maces",
+        "Two_Hand_Maces",
+        "Sceptres",
+        "Spears",
+        "Bows",
+        "Staves",
+        "Quarterstaves",
+        "Crossbows",
+        "Talismans",
+        "Quivers",
+        "Bucklers",
+        "Foci",
+        "Tower_Shields",
+        "Crest_Shields",
+        "Targes",
+        "Gloves",
+        "Boots",
+        "Body_Armours",
+        "Helmets",
+        "Amulets",
+        "Rings",
+        "Belts",
+        "Life_Flasks",
+        "Mana_Flasks",
+        "Charms",
+        "Jewels",
+        "Relics",
+        "Tablet",
         "Ascendancy_class",
         "Keystone",
         "Notable",
@@ -81,7 +144,7 @@ def game_labels(http: Poe2HttpClient, target_lang: str = "cn") -> dict[str, dict
     for page in pages:
         catalogs = []
         for lang in ("us", target_lang):
-            catalog = GameLabels()
+            catalog = GameLabels(classes)
             catalog.feed(http.get_text(f"https://poe2db.tw/{lang}/{page}"))
             if not catalog.labels:
                 raise ValueError(f"No game labels in {lang}/{page}")
@@ -93,15 +156,30 @@ def game_labels(http: Poe2HttpClient, target_lang: str = "cn") -> dict[str, dict
                 (translated,) = chinese[entity]
                 if _CJK_RE.search(translated):
                     labels[entity[0]][name].add(translated)
+    # Missing or conflicting index entries use the detail page heading.
+    # Only the unique's name is shared across its different bases.
+    bases = ("Prosperos_Coin", "Djinn_Barya", "Inscribed_Ultimatum")
+    for slug in ("The_Road_Warrior", "From_Nothing", "Bluetongue", "Forgotten_By_Time", *bases):
+        pair = []
+        for lang in ("us", target_lang):
+            page_html = http.get_text(f"https://poe2db.tw/{lang}/{slug}")
+            heading = re.search(r"<h3[^>]*>([^<]+)</h3>", page_html)
+            if slug in bases:
+                heading = re.search(r"<title>([^<]+?) - ", page_html)
+            if heading:
+                pair.append(html.unescape(heading[1].strip()))
+        if len(pair) == 2 and _CJK_RE.search(pair[1]):
+            kind = "base_item" if slug in bases else "unique"
+            labels[kind][pair[0]] = {pair[1]}
     return {
         kind: {en: next(iter(zh)) for en, zh in values.items() if len(zh) == 1}
         for kind, values in labels.items()
     }
 
 
-def trade_static_labels(http: Poe2HttpClient) -> dict[str, str]:
+def trade_static_labels(http: Poe2HttpClient, host: str) -> dict[str, str]:
     en_cat = http.get_json("https://www.pathofexile.com/api/trade2/data/static")["result"]
-    zh_cat = http.get_json("https://poe.game.qq.com/api/trade2/data/static")["result"]
+    zh_cat = http.get_json(f"https://{host}/api/trade2/data/static")["result"]
     en_by_id = {
         e["id"]: e["text"].strip()
         for g in en_cat
@@ -116,13 +194,13 @@ def trade_static_labels(http: Poe2HttpClient) -> dict[str, str]:
     }
     return {
         en_by_id[k]: zh_by_id[k]
-        for k in (en_by_id.keys() & zh_by_id.keys())
+        for k in sorted(en_by_id.keys() & zh_by_id.keys())
         if _CJK_RE.search(zh_by_id[k])
     }
 
 
 def trade_item_labels(http: Poe2HttpClient) -> dict[str, dict[str, str]]:
-    """Pair international & mainland CN `/api/trade2/data/items` catalogs by group & position/id."""
+    """Match Trade2 items by stable keys and unambiguous remainders."""
     en_groups = {
         str(g["id"]): list(g.get("entries") or [])
         for g in http.get_json("https://www.pathofexile.com/api/trade2/data/items")["result"]
@@ -141,21 +219,29 @@ def trade_item_labels(http: Poe2HttpClient) -> dict[str, dict[str, str]]:
         if is_unique:
             en_name = str(en_entry.get("name") or "").strip()
             zh_name = str(zh_entry.get("name") or "").strip()
-            if en_name and zh_name and _CJK_RE.search(zh_name):
+            if (
+                en_name
+                and "INCOMPLETE" not in en_name
+                and zh_name
+                and _CJK_RE.search(zh_name)
+                and "未完成" not in zh_name
+            ):
                 unique_cands[en_name].add(zh_name)
         en_type = str(en_entry.get("type") or en_entry.get("text") or "").strip()
         zh_type = str(zh_entry.get("type") or zh_entry.get("text") or "").strip()
-        if en_type and zh_type and _CJK_RE.search(zh_type):
+        if (
+            en_type
+            and "INCOMPLETE" not in en_type
+            and zh_type
+            and _CJK_RE.search(zh_type)
+            and "未完成" not in zh_type
+        ):
             base_cands[en_type].add(zh_type)
 
     def _entry_key(entry: dict[str, Any]) -> str | None:
-        for field in ("id", "disc"):
-            val = str(entry.get(field) or "").strip()
-            if val:
-                return f"{field}:{val}"
-        return None
+        return str(entry.get("id") or "").strip() or None
 
-    for group_id in en_groups.keys() & zh_groups.keys():
+    for group_id in sorted(en_groups.keys() & zh_groups.keys()):
         en_entries = en_groups[group_id]
         zh_entries = zh_groups[group_id]
         for is_unique in (True, False):
@@ -168,7 +254,7 @@ def trade_item_labels(http: Poe2HttpClient) -> dict[str, dict[str, str]]:
             if not en_slice or not zh_slice:
                 continue
 
-            # 1. Pair entries sharing a unique explicit `id` / `disc` key inside this slice.
+            # 1. Pair entries sharing a unique explicit ID inside this slice.
             en_by_key: dict[str, list[dict[str, Any]]] = defaultdict(list)
             zh_by_key: dict[str, list[dict[str, Any]]] = defaultdict(list)
             for e in en_slice:
@@ -185,12 +271,21 @@ def trade_item_labels(http: Poe2HttpClient) -> dict[str, dict[str, str]]:
                     _record(en_by_key[k][0], zh_by_key[k][0], is_unique=is_unique)
                     matched_keys.add(k)
 
-            # 2. Pair remaining entries positionally when both locales have identical slice counts.
+            # Realm ordering differs. Only a single unmatched pair can be inferred.
             en_rem = [e for e in en_slice if _entry_key(e) not in matched_keys]
             zh_rem = [e for e in zh_slice if _entry_key(e) not in matched_keys]
-            if len(en_rem) == len(zh_rem):
-                for en_e, zh_e in zip(en_rem, zh_rem, strict=True):
-                    _record(en_e, zh_e, is_unique=is_unique)
+            if len(en_rem) != len(zh_rem):
+                continue
+            if not is_unique:
+                known = {en: next(iter(v)) for en, v in base_cands.items() if len(v) == 1}
+                paired = {e.get("type") for e in en_rem if e.get("type") in known}
+                translated = {known[name] for name in paired}
+                if not translated.issubset({e.get("type") for e in zh_rem}):
+                    continue
+                en_rem = [e for e in en_rem if e.get("type") not in paired]
+                zh_rem = [e for e in zh_rem if e.get("type") not in translated]
+            if len(en_rem) == len(zh_rem) == 1 and _entry_key(en_rem[0]) == _entry_key(zh_rem[0]):
+                _record(en_rem[0], zh_rem[0], is_unique=is_unique)
 
     return {
         "unique": {en: next(iter(zhs)) for en, zhs in unique_cands.items() if len(zhs) == 1},
@@ -198,32 +293,40 @@ def trade_item_labels(http: Poe2HttpClient) -> dict[str, dict[str, str]]:
     }
 
 
-def trade_modifier_templates(http: Poe2HttpClient) -> dict[str, str]:
-    locales = []
-    for host in ("www.pathofexile.com", "poe.game.qq.com"):
+def trade_modifier_templates(
+    http: Poe2HttpClient,
+) -> tuple[dict[str, str], list[list[str]]]:
+    """Keep ID-aligned display labels, only reversing unambiguous stat text."""
+
+    def stats(host: str) -> dict[str, str]:
         catalog = http.get_json(f"https://{host}/api/trade2/data/stats")
-        locales.append(
-            {
-                row["id"]: row["text"]
-                for group in catalog["result"]
-                if group["id"] != "pseudo"
-                for row in group["entries"]
-            }
-        )
-    english, chinese = locales
+        return {row["id"]: row["text"] for group in catalog["result"] for row in group["entries"]}
+
+    english = stats("www.pathofexile.com")
     candidates: dict[str, set[str]] = defaultdict(set)
-    for stat in english.keys() & chinese.keys():
-        en, zh = english[stat], chinese[stat]
-        if en.count("#") != zh.count("#") or (en.count("#") > 1 and "\n" in zh):
-            continue
-        candidates[zh].add(en)
-        if stat.startswith("skill.") and zh.startswith("获得技能: 等级 # "):
-            candidates["Grants Skill: Level # " + zh.removeprefix("获得技能: 等级 # ")].add(en)
-    return {zh: next(iter(en)) for zh, en in candidates.items() if len(en) == 1}
+    labels = []
+    for locale, host in (("zh-CN", "poe.game.qq.com"), ("zh-TW", "pathofexile.tw")):
+        localized = stats(host)
+        for stat in sorted(english.keys() & localized.keys()):
+            en, zh = english[stat], localized[stat]
+            if not _CJK_RE.search(zh):
+                continue
+            labels.append(["trade_stat", stat, locale, zh])
+            # Pseudo filters sum multiple modifiers (e.g. total Strength).
+            # Their labels are useful for Trade2 but cannot describe a single roll.
+            if stat.startswith("pseudo."):
+                continue
+            if en.count("#") != zh.count("#") or (en.count("#") > 1 and "\n" in zh):
+                continue
+            candidates[zh].add(en)
+            if stat.startswith("skill.") and zh.startswith("获得技能: 等级 # "):
+                name = zh.removeprefix("获得技能: 等级 # ")
+                candidates["Grants Skill: Level # " + name].add(en)
+    return {zh: next(iter(en)) for zh, en in candidates.items() if len(en) == 1}, labels
 
 
 def check_localization_gaps(db_path: Path | None = None) -> dict[str, dict[str, Any]]:
-    """Audit offline `zh-CN` / `zh-TW` coverage across uniques, bases, augments, and gems."""
+    """Audit offline `zh-CN` / `zh-TW` coverage across live items, gems and reference entries."""
     target = db_path or get_gamedata_db_path()
     specs: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("uniques", "SELECT DISTINCT name FROM uniques WHERE is_live_poe2 = 1", ("unique",)),
@@ -239,6 +342,12 @@ def check_localization_gaps(db_path: Path | None = None) -> dict[str, dict[str, 
             ("base_item", "currency"),
         ),
         ("gems", "SELECT DISTINCT name FROM gems WHERE is_live_poe2 = 1", ("skill",)),
+        ("keystones", "SELECT DISTINCT name FROM passive_nodes WHERE is_keystone", ("passive",)),
+        (
+            "ascendancies",
+            "SELECT DISTINCT name FROM passive_nodes WHERE is_ascendancy",
+            ("passive",),
+        ),
     )
 
     report: dict[str, dict[str, Any]] = {}
@@ -305,13 +414,16 @@ def sync_all() -> None:
     ee2 = BUNDLED_DATA_DIR / "ee2"
     rev = json.loads((ee2 / "ee2_manifest.json").read_text())["commit"]
     base = f"https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2/{rev}/renderer/public/data/cmn-Hant"
-    base_en = f"https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2/{rev}/renderer/public/data/en"
+    base_en = (
+        f"https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2/{rev}/renderer/public/data/en"
+    )
     with closing(Poe2HttpClient()) as http:
         catalog = game_labels(http, "cn")
         tw_catalog = game_labels(http, "tw")
-        static_currencies = trade_static_labels(http)
+        static_currencies = trade_static_labels(http, "poe.game.qq.com")
+        tw_catalog["currency"] = trade_static_labels(http, "pathofexile.tw")
         trade_items = trade_item_labels(http)
-        templates = trade_modifier_templates(http)
+        templates, stat_labels = trade_modifier_templates(http)
         ee2_items_raw = http.get_text(f"{base}/items.ndjson")
         chinese = http.get_text(f"{base}/stats.ndjson")
         try:
@@ -345,6 +457,7 @@ def sync_all() -> None:
         for row in ee2_rows
         if row.get("namespace") == "ITEM" and row.get("refName") and row.get("name")
     }
+    base_items_zh.update(catalog["base_item"])
     base_items_zh.update(trade_items["base_item"])
     passives = {}
     for ref, en_pattern, zh_pattern, target in (
@@ -383,31 +496,7 @@ def sync_all() -> None:
             )
     skills.update({en: next(iter(zh)) for en, zh in official_grants.items() if len(zh) == 1})
     passives.update(catalog["passive"])
-    from poe2brain.knowledge.tree import discover_latest_tree_version
-
     src = get_pob2_paths().src_dir
-    tree_ver = discover_latest_tree_version(src / "TreeData")
-    tree = json.loads((src / "TreeData" / tree_ver / "tree.json").read_text())
-    classes = tree["classes"]
-    catalog["class"] = {
-        c["name"]: catalog["class"][c["name"]]
-        for c in classes
-        if c.get("name") in catalog["class"]
-    }
-    with closing(Poe2HttpClient()) as http:
-        for node in (tree.get("nodes") or {}).values():
-            if not isinstance(node, dict) or not node.get("ascendancyName"):
-                continue
-            if not (node.get("isNotable") or node.get("isMultipleChoiceOption")):
-                continue
-            en_node = str(node.get("name") or "").strip()
-            if not en_node or en_node in passives:
-                continue
-            slug = re.sub(r"[^A-Za-z0-9]+", "_", en_node).strip("_")
-            page_html = http.get_text(f"https://poe2db.tw/cn/{slug}")
-            title_m = re.search(r"<title>([^<]+?)\s*-\s*流亡2编年史", page_html)
-            if title_m and re.search(r"[\u4e00-\u9fff]", title_m.group(1)):
-                passives.setdefault(en_node, title_m.group(1).strip())
     base_names: dict[str, set[str]] = defaultdict(set)
     for gem in parse_pob_gems(src / "Data" / "Gems.lua").values():
         if gem["base_type_name"] and gem["name"] in skills:
@@ -424,7 +513,7 @@ def sync_all() -> None:
         "base_item": base_items_zh,
         "currency": static_currencies,
     }
-    entity_aliases: list[list[str]] = []
+    entity_aliases: list[list[str]] = stat_labels
     seen_aliases: set[tuple[str, str, str, str]] = set()
 
     def _add_alias(cat: str, en_nm: str, loc: str, zh_nm: str) -> None:
@@ -481,7 +570,10 @@ def sync_all() -> None:
 
     entity_aliases.sort()
     seed_path = BUNDLED_DATA_DIR / "zh_localization.json.gz"
-    with gzip.open(seed_path, "wt", encoding="utf-8") as gz:
+    with (
+        gzip.GzipFile(seed_path, "wb", mtime=0) as raw,
+        io.TextIOWrapper(raw, encoding="utf-8") as gz,
+    ):
         json.dump(
             {
                 "patch": POE2_PATCH,

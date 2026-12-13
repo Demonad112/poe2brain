@@ -48,12 +48,8 @@ def targeted_upgrade_queries(
         {"id": f"pseudo.pseudo_total_{element}_resistance", "value": {"min": amount}}
         for element, amount in (resistance_floors or {}).items()
     ]
-    levels = (
-        [s for s in stats[1:] if "to Level of all" in s.stat_label]
-        if ("to Level of all" in anchor.stat_label)
-        else []
-    )
-    companion = next((s for s in stats[1:] if s not in levels), None)
+    levels = [s for s in stats if "to Level of all" in s.stat_label]
+    companion = next((s for s in stats[1:] if anchor not in levels or s not in levels), None)
     queries = []
     strategies = []
     if (
@@ -80,23 +76,26 @@ def targeted_upgrade_queries(
         strategies.append((strategy, 0.5, companion))
 
     for strategy, fraction, secondary in strategies:
-        minimum = _minimum_roll(anchor, fraction)
-        alternatives = [{"id": anchor.stat_id, "value": {"min": minimum}}]
-        # A projectile spell can benefit from either skill-level affix on one item.
-        for level in levels:
-            required = math.ceil(minimum * (anchor.weight / level.weight))
-            if level.roll_max is not None and required <= level.roll_max:
-                alternatives.append({"id": level.stat_id, "value": {"min": required}})
         groups: list[dict[str, Any]] = []
         required_filters = []
-        if len(alternatives) > 1:
-            groups.append({"type": "count", "value": {"min": 1}, "filters": alternatives})
-        else:
-            required_filters.extend(alternatives)
-        if secondary:
-            required_filters.append(
-                {"id": secondary.stat_id, "value": {"min": _minimum_roll(secondary, 0.25)}}
-            )
+        for stat, roll_fraction in ((anchor, fraction), (secondary, 0.25)):
+            if stat is None:
+                continue
+            minimum = _minimum_roll(stat, roll_fraction)
+            alternatives = [{"id": stat.stat_id, "value": {"min": minimum}}]
+            # A projectile spell can use either level affix, even when a
+            # higher spell damage roll makes levels the secondary filter.
+            if stat in levels:
+                for level in levels:
+                    if level is stat:
+                        continue
+                    required = math.ceil(minimum * (stat.weight / level.weight))
+                    if level.roll_max is not None and required <= level.roll_max:
+                        alternatives.append({"id": level.stat_id, "value": {"min": required}})
+            if len(alternatives) > 1:
+                groups.append({"type": "count", "value": {"min": 1}, "filters": alternatives})
+            else:
+                required_filters.extend(alternatives)
         if strategy == "resistance_preserving":
             required_filters.extend(resistance_filters)
         if required_filters:

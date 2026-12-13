@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 
 from poe2brain import mcp_server
 from poe2brain.cli import app
-from poe2brain.config import CN_MARKET_URL, GameRealm
+from poe2brain.config import CN_MARKET_URL, GameRealm, normalize_league_name
 from poe2brain.http import GGGRateLimiter, Poe2HttpClient
 from poe2brain.trade.link_builder import (
     TRADE_LINK_PRESETS,
@@ -448,3 +448,22 @@ def test_intersect_repeated_property_and_stat_bounds() -> None:
 def test_strict_aps_bounds(spec: str, expected: dict[str, float]) -> None:
     link = build_trade_link(stats=[spec], live=False)
     assert link.trade2_query["query"]["filters"]["equipment_filters"]["filters"]["aps"] == expected
+
+
+def test_localized_cn_trade2_guide(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    mcp_server.poe2_init(GameRealm.CN)
+    res = build_trade_link(
+        unique_name="无根之源",
+        base_type="宝钻",
+        stats={"获得等同于#%伤害的额外火焰伤害": 5},
+        live=False,
+    )
+    assert (res.realm, res.trade_url) == ("cn", CN_MARKET_URL)
+    assert (res.unique_name, res.base_type) == ("From Nothing", "Diamond")
+    guide = "\n".join(res.cn_filter_guide)
+    assert "无根之源" in guide and "宝钻" in guide
+    assert "获得等同于#%伤害的额外火焰伤害 (>=5)" in guide
+    assert normalize_league_name("永久（专家）") == "Hardcore"
+    assert normalize_league_name("標準模式") == "Standard"
+    assert normalize_league_name("瓦尔克拉斯征服者（专家）") == "HC Conquerors of Wraeclast"

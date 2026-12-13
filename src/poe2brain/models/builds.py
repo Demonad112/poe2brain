@@ -71,6 +71,15 @@ class BuildStats(Poe2Model):
     energy_shield: float = Field(
         default=0.0, validation_alias=AliasChoices("energy_shield", "ES", "EnergyShield")
     )
+    nightguard: float | None = Field(
+        default=None, validation_alias=AliasChoices("nightguard", "Nightguard")
+    )
+    reserved_nightguard: float | None = Field(
+        default=None, validation_alias=AliasChoices("reserved_nightguard", "ReservedNightguard")
+    )
+    unreserved_nightguard: float | None = Field(
+        default=None, validation_alias=AliasChoices("unreserved_nightguard", "UnreservedNightguard")
+    )
     es_recharge: float = Field(
         default=0.0, validation_alias=AliasChoices("es_recharge", "EnergyShieldRecharge")
     )

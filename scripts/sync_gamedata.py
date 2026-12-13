@@ -702,11 +702,43 @@ def _is_direct_datc64_db(db_path: Path) -> bool:
         return False
 
 
+def _refresh_localizations(cur: sqlite3.Cursor, bundled_dir: Path) -> None:
+    """Merge the bilingual seed with native client names, retaining legacy import aliases."""
+    names, aliases, _, modifiers = load_zh_localization_rows(
+        _resolve_zh_localization_seed(bundled_dir)
+    )
+    cur.execute("DELETE FROM entity_names WHERE category = 'trade_stat'")
+    cur.executemany("INSERT OR IGNORE INTO entity_names VALUES (?, ?, ?, ?)", aliases)
+    cur.executemany("INSERT OR IGNORE INTO zh_build_names VALUES (?, ?, ?)", names)
+    # Keep existing client phrasings where Trade2 uses the same text for a
+    # different context (e.g. a quest's "+1 Charm Slot" vs a belt implicit).
+    cur.executemany("INSERT OR IGNORE INTO zh_item_modifiers VALUES (?, ?)", modifiers)
+    cur.executemany(
+        "INSERT OR REPLACE INTO zh_build_names VALUES (?, ?, ?)",
+        (row for row in names if row[0] in {"currency", "unique", "base_item", "skill"}),
+    )
+    # The client stores some secondary skill names only on their gem base.
+    cur.execute(
+        "INSERT OR IGNORE INTO entity_names "
+        "SELECT 'skill', b.en_name, b.locale, b.zh_name FROM entity_names b "
+        "JOIN gems g ON g.name = b.en_name AND g.is_live_poe2 "
+        "WHERE b.category = 'base_item'"
+    )
+    cur.execute(
+        "INSERT OR IGNORE INTO zh_build_names "
+        "SELECT 'skill', en_name, zh_name FROM entity_names "
+        "WHERE category = 'skill' AND locale = 'zh-CN' ORDER BY en_name, zh_name"
+    )
+    for table in ("zh_build_names", "entity_names", "zh_item_modifiers"):
+        count = cur.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+        cur.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (f"{table}_count", str(count)))
+
+
 def refresh_direct_datc64_bundled_tables(
     bundled_dir: Path,
     out_sqlite: Path,
 ) -> dict[str, str]:
-    """Refresh bundled `mechanics_facts` and `patch_1_0_deltas` on a `direct-datc64` SQLite DB."""
+    """Refresh localizations, mechanics and patch deltas on the direct client database."""
     mechanics_facts = json.loads((bundled_dir / "mechanics_facts.json").read_text(encoding="utf-8"))
     mf_rows, mf_fts = build_mechanics_fact_rows(mechanics_facts)
     delta_rows, delta_fts_rows, delta_cjk_by_id = build_patch_1_0_delta_rows(
@@ -723,10 +755,21 @@ def refresh_direct_datc64_bundled_tables(
     conn = sqlite3.connect(tmp_sqlite)
     try:
         cur = conn.cursor()
+        _refresh_localizations(cur, bundled_dir)
         zh_by_en_lower: dict[str, set[str]] = {}
         for en_nm, zh_nm in cur.execute("SELECT en_name, zh_name FROM entity_names"):
             if en_nm and zh_nm:
                 zh_by_en_lower.setdefault(str(en_nm).lower(), set()).add(str(zh_nm))
+
+        updated = []
+        for row_id, title, previous in cur.execute(
+            "SELECT rowid, title, zh_names FROM knowledge_cjk_fts"
+        ):
+            terms = zh_by_en_lower.get(title.lower(), set())
+            missing = sorted(term for term in terms if term not in previous)
+            if missing:
+                updated.append((" ".join([previous, *missing]).strip(), row_id))
+        cur.executemany("UPDATE knowledge_cjk_fts SET zh_names = ? WHERE rowid = ?", updated)
 
         cur.execute("DELETE FROM mechanics_facts")
         cur.executemany(

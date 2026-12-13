@@ -23,7 +23,7 @@ def test_spell_amulet_search_finds_a_high_roll_or_two_supporting_affixes(
     original = deepcopy(weights.trade2_weighted_filter)
     queries = dict(targeted_upgrade_queries(weights))
     spell_levels = "explicit.stat_124131830"
-    cast_speed = "explicit.stat_2891184298"
+    spell_damage = "explicit.stat_2974417149"
     assert queries["high_impact_affix"]["query"]["stats"] == [
         {"type": "and", "filters": [{"id": spell_levels, "value": {"min": 3}}]}
     ]
@@ -32,7 +32,7 @@ def test_spell_amulet_search_finds_a_high_roll_or_two_supporting_affixes(
             "type": "and",
             "filters": [
                 {"id": spell_levels, "value": {"min": 2}},
-                {"id": cast_speed, "value": {"min": 14}},
+                {"id": spell_damage, "value": {"min": 18}},
             ],
         }
     ]
@@ -49,6 +49,26 @@ def test_projectile_spell_can_use_either_equivalent_skill_level_stat(
 ) -> None:
     shared_pob_service.create_character("Sorceress", "Stormweaver", level=87, slot="uq_spark")
     shared_pob_service.set_gem_links(["Spark 20/20"], slot="uq_spark", include_in_full_dps=False)
+    weights = shared_pob_service.compute_slot_trade_weights("Amulet", build_slot="uq_spark")
+    # With 1.0's 9–45% spell damage roll, it wins the primary search.
+    queries = dict(targeted_upgrade_queries(weights))
+    assert queries["high_impact_affix"]["query"]["stats"] == [
+        {"type": "and", "filters": [{"id": "explicit.stat_2974417149", "value": {"min": 36}}]}
+    ]
+    levels, damage = queries["paired_affixes"]["query"]["stats"]
+    assert damage["filters"] == [{"id": "explicit.stat_2974417149", "value": {"min": 27}}]
+    assert levels["type"] == "count" and levels["value"] == {"min": 1}
+    assert {f["id"]: f["value"]["min"] for f in levels["filters"]} == {
+        "explicit.stat_1202301673": 2,
+        "explicit.stat_124131830": 2,
+    }
+
+    # With the damage affix already on the build, level rolls take priority.
+    shared_pob_service.equip_item(
+        "Rarity: RARE\nSpark Focus\nAttuned Wand\nImplicits: 0\n100% increased Spell Damage",
+        target_slot="Weapon 1",
+        slot="uq_spark",
+    )
     weights = shared_pob_service.compute_slot_trade_weights("Amulet", build_slot="uq_spark")
     queries = dict(targeted_upgrade_queries(weights))
     for strategy, level in [("high_impact_affix", 3), ("paired_affixes", 2)]:

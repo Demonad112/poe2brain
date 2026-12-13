@@ -612,7 +612,8 @@ def _resolve_gem_entry(
 
     norm_zh = re.sub(r"(?<=[\u3400-\u9fff])([IVX]+)$", r" \1", raw_label)
     en_name = (
-        catalog.gem_zh_to_en.get(norm_zh)
+        (catalog.support_zh_to_en.get(norm_zh) if is_sup else None)
+        or catalog.gem_zh_to_en.get(norm_zh)
         or catalog.gem_zh_to_en.get(raw_label)
         or catalog.gem_zh_to_en.get(norm_zh.removesuffix("辅助").strip())
         or ZH_TO_EN_ALIASES.get(norm_zh)
@@ -1088,6 +1089,8 @@ def wegame_bundle_to_pob2_xml(
                     else:
                         j_explicits.append(clean_ln)
 
+        if j_title == "Megalomaniac" and not j_explicits and not j_implicits and notes is not None:
+            notes.append("WeGame 未返回妄想症（Megalomaniac）的天赋词缀，请在 PoB2 中手动补全。")
         if not radius_header:
             radius_header = unique_jewel_radii.get(j_title) or base_jewel_radii.get(j_base)
 
@@ -1117,6 +1120,8 @@ def wegame_bundle_to_pob2_xml(
         if target_nid is not None:
             used_tree_sockets.add(target_nid)
             tree_socket_bindings.append((target_nid, jid))
+        elif notes is not None:
+            notes.append(f"珠宝 {j_title} 的插槽缺失或重复，已保存在物品栏，请手动镶嵌。")
 
     profile_skills = (
         ((bundle.get("roleProfile") or {}).get("skills") or [])

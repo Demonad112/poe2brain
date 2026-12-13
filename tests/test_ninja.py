@@ -957,8 +957,14 @@ def test_character_404_requires_matching_league_and_mode(tmp_path: Path, offline
     ) as svc:
         if not offline:
             svc.build_store.upsert_many(builds)
-        with pytest.raises(LookupError, match="404"):
+        with pytest.raises(LookupError, match="404") as public:
             svc.fetch_character("missing-0000", "Hero", league="HC Conquerors of Wraeclast")
+        assert "/poe2/profile/" not in str(public.value)
+        with pytest.raises(LookupError, match="404.*signed-in browser.*poe2 pob load"):
+            svc.fetch_character(
+                "https://poe.ninja/poe2/profile/missing-0000/"
+                "HC%20Conquerors%20of%20Wraeclast/character/Hero?view=skills"
+            )
         found = svc.fetch_character("missing-0000", "Hero", league="Conquerors of Wraeclast")
         assert found.source_kind == "poeninja_archived_corpus"
 

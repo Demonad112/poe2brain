@@ -1061,6 +1061,14 @@ def fetch_character(
             timemachine=resolved_tm,
             force_refresh=force_refresh,
         )
+        profile_hint = ""
+        if status_try == 404 and m_prof:
+            profile_hint = (
+                "Personal poe.ninja /poe2/profile/ pages may require your signed-in browser. "
+                "Copy the PoB2 import code from the profile page and run "
+                "`poe2 pob load <code>` to import the current build."
+            )
+            notes.append(profile_hint)
         if code_try is not None:
             pob_code = code_try
         elif status_try == 404 and resolved_tm:
@@ -1068,7 +1076,10 @@ def fetch_character(
                 raise LookupError(
                     f"Character {resolved_acct}/{resolved_char} has no snapshot at "
                     f"timemachine={resolved_tm!r} on overview {ov_slug!r} (HTTP 404). "
-                    "Use probe_character_timeline() or pass fallback_nearest_timemachine=True."
+                    + (
+                        profile_hint
+                        or "Use probe_character_timeline() or fallback_nearest_timemachine=True."
+                    )
                 )
             orig_tm = resolved_tm
             nearest_lbl, nearest_code = svc._discover_nearest_timemachine(
@@ -1108,7 +1119,7 @@ def fetch_character(
                     raise LookupError(
                         f"Character {resolved_acct}/{resolved_char} not found at "
                         f"timemachine={orig_tm!r} or nearby snapshots on {ov_slug!r} "
-                        "(HTTP 404)."
+                        "(HTTP 404)." + (f" {profile_hint}" if profile_hint else "")
                     )
         else:
             fallback = svc._find_corpus_fallback(
@@ -1122,6 +1133,8 @@ def fetch_character(
                     f"{resolved_acct}/{resolved_char} (private, renamed, or off-ladder); "
                     f"served archived {disp_league} corpus snapshot."
                 )
+            elif profile_hint:
+                raise LookupError(f"Public poe.ninja ladder returned HTTP 404. {profile_hint}")
             else:
                 raise LookupError(
                     f"Character {resolved_acct}/{resolved_char} not found on poe.ninja "

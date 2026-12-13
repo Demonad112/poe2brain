@@ -290,7 +290,9 @@ def test_normalize_item_text_for_pob2_zh_cn_and_en_passthrough() -> None:
     )
     out = normalize_item_text_for_pob2(zh_bow_clipboard)
     assert "Rarity: RARE" in out
-    assert "Zealot Bow" in out
+    assert "Fanatic Bow" in out
+    zealot = zh_bow_clipboard.replace("狂热之弓", "狂热弓")
+    assert "Zealot Bow" in normalize_item_text_for_pob2(zealot)
     assert "Quality: 20" in out
     assert "Item Level: 82" in out
     assert "145% increased Physical Damage" in out
