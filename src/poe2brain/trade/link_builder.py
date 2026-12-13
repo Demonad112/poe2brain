@@ -1098,7 +1098,10 @@ def _parse_stat_spec(item: Any, *, expect_weight: bool = False) -> _ParsedStatSp
             pcm = _PCT_PREFIX_RE.match(work)
             if pcm:
                 min_v = float(pcm.group("val"))
-                work = pcm.group("rest").strip()
+                # Keep the roll for exact template matching, including inverted Trade2 stats.
+                rest = pcm.group("rest").strip()
+                if not rest.lower().startswith(("increased ", "reduced ")):
+                    work = rest
 
     query_str = f"{domain}:{work}" if domain else work
     return _ParsedStatSpec(

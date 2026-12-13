@@ -33,6 +33,24 @@ def cli(*args):
     return json.loads(result.stdout)
 
 
+def test_relic_percentage_rolls_match_inverted_trade_templates():
+    result = build_trade_link(
+        category="relic",
+        base_type="Tapestry Relic",
+        stats=["Bosses take 28% increased Damage", "10% reduced Merchant Prices"],
+        live=False,
+    )
+    assert result.trade2_query["query"]["stats"] == [
+        {
+            "type": "and",
+            "filters": [
+                {"id": "sanctum.stat_3226329527", "value": {"min": 28}},
+                {"id": "sanctum.stat_3096446459", "value": {"min": 10}},
+            ],
+        }
+    ]
+
+
 def test_dedicated_filters_all_surfaces():
     by_group = {
         "equipment_filters": "dps pdps edps aps crit ar ev es block spirit rune_sockets",
