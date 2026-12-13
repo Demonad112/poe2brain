@@ -60,13 +60,13 @@ return function(ctx)
 		dps = {
 			outputs = { "FullDPS", "CombinedDPS", "TotalDPS", "TotalDot", "AverageDamage", "Speed", "HitChance" },
 			breakdowns = { "FullDPS", "CombinedDPS", "TotalDPS", "AverageDamage", "Speed" },
-			mods = { "Damage", "SpellDamage", "PhysicalDamage", "LightningDamage", "ColdDamage", "FireDamage", "ChaosDamage" },
+			mods = { "Damage", "SpellDamage" },
 			cfg = "skill",
 		},
 		fulldps = {
 			outputs = { "FullDPS", "CombinedDPS", "TotalDPS", "AverageDamage", "Speed" },
 			breakdowns = { "FullDPS", "CombinedDPS", "TotalDPS", "AverageDamage" },
-			mods = { "Damage", "SpellDamage", "PhysicalDamage", "LightningDamage", "ColdDamage", "FireDamage", "ChaosDamage" },
+			mods = { "Damage", "SpellDamage" },
 			cfg = "skill",
 		},
 		spirit = {
@@ -130,6 +130,30 @@ return function(ctx)
 			mods = { "Life", "EnergyShield", "Armour", "Evasion", "DamageTaken" },
 		},
 	}
+
+	-- Use final hit ranges after conversion. Attacks store these per hand.
+	local function damageModifiers(output, skill)
+		local function positive(key)
+			return (output[key] or 0) > 0
+				or (output.MainHand and (output.MainHand[key] or 0) > 0)
+				or (output.OffHand and (output.OffHand[key] or 0) > 0)
+		end
+		local mods, hasHit, dotCfg = {}, false, nil
+		for _, damageType in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+			local hit = positive(damageType .. "Min") or positive(damageType .. "Max")
+			local dot = positive(damageType .. "Dot")
+			if hit or dot then
+				mods[#mods + 1] = damageType .. "Damage"
+				if damageType == "Fire" or damageType == "Cold" or damageType == "Lightning" then
+					mods[#mods + 1] = "ElementalDamage"
+				end
+			end
+			if hit then hasHit = true end
+			if dot and skill then dotCfg = dotCfg or skill["dot" .. damageType .. "Cfg"] end
+		end
+		-- Pure DoTs use different modifier flags from the hit (e.g. Contagion).
+		return mods, not hasHit and dotCfg
+	end
 
 	local function resolveModSourceLabel(mod, targetBuild)
 		local rawSrc = tostring((mod and mod.source) or "")
@@ -254,10 +278,16 @@ return function(ctx)
 			end
 		end
 
+		local modCfg = mainSkill and mainSkill.skillCfg
 		if aliasSpec then
 			for _, k in ipairs(aliasSpec.outputs or {}) do pushUnique(targetOutputs, seenOut, k) end
 			for _, k in ipairs(aliasSpec.breakdowns or {}) do pushUnique(targetBreakdowns, seenBd, k) end
 			for _, k in ipairs(aliasSpec.mods or {}) do pushUnique(targetMods, seenMod, k) end
+			if normQuery == "dps" or normQuery == "fulldps" then
+				local mods, dotCfg = damageModifiers(output, mainSkill)
+				for _, k in ipairs(mods) do pushUnique(targetMods, seenMod, k) end
+				modCfg = dotCfg or modCfg
+			end
 		end
 
 		for k, v in pairs(output) do
@@ -379,8 +409,8 @@ return function(ctx)
 		end
 
 		local cfg = {}
-		if mainSkill and mainSkill.skillCfg then
-			for k, v in pairs(mainSkill.skillCfg) do cfg[k] = v end
+		if modCfg then
+			for k, v in pairs(modCfg) do cfg[k] = v end
 		end
 		cfg.ignoreSourceInCheckConditions = true
 

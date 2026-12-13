@@ -1887,3 +1887,61 @@ def test_import_respects_positive_selected_group_and_ignores_full_dps(
     assert utility.source_main_skill == "Wind Dancer"
     assert utility.main_skill is None
     assert utility.calculated_skill_group is None
+
+
+@pytest.mark.parametrize(
+    "skill, expected",
+    [
+        ("Fireball", {"FireDamage": 40, "ElementalDamage": 50}),
+        ("Ice Shot", {"ColdDamage": 30, "ElementalDamage": 50}),
+        ("Contagion", {"ChaosDamage": 80, "Damage": 60}),
+    ],
+)
+def test_dps_breakdown_uses_dealt_damage_types(
+    build_service: BuildService, skill: str, expected: dict[str, int]
+) -> None:
+    slot = "damage_types"
+    xml = f"""<PathOfBuilding2><Build level="80" targetVersion="0_1" mainSocketGroup="1"/>
+        <Skills><SkillSet id="1">
+            <Skill enabled="true">
+                <Gem nameSpec="Wind Dancer" level="10" quality="0" enabled="true"/>
+            </Skill>
+            <Skill enabled="true" includeInFullDPS="true">
+                <Gem nameSpec="{skill}" level="15" quality="0" enabled="true"/>
+            </Skill>
+        </SkillSet></Skills></PathOfBuilding2>"""
+    stats = build_service.load_build(xml, slot=slot)
+    if skill == "Ice Shot":
+        build_service.equip_item(
+            "Rarity: RARE\nHavoc Song\nShortbow\nImplicits: 0\n100% increased Physical Damage",
+            target_slot="Weapon 1",
+            slot=slot,
+        )
+        stats = build_service.load_build(
+            build_service.export_build(slot=slot, fmt="xml"), slot=slot
+        )
+    assert stats.main_skill == skill and stats.player_skill_dps > 0
+    build_service.equip_item(
+        """Rarity: RARE
+Glyph Wrap
+Hexer's Robe
+Implicits: 0
+30% increased Cold Damage
+40% increased Fire Damage
+50% increased Elemental Damage
+60% increased Damage over Time
+70% increased Area Damage
+80% increased Chaos Damage""",
+        target_slot="Body Armour",
+        slot=slot,
+    )
+    for query in ("FullDPS", "dps"):
+        report = build_service.explain_calc(query, slot=slot)
+        assert report.active_skill_name == skill
+        item = [m for m in report.modifiers if m.source_type == "Item" and m.mod_type == "INC"]
+        assert {m.stat_name: m.value for m in item} == expected
+        total = next(t for t in report.source_totals if t.source_type == "Item")
+        assert total.inc_total == sum(expected.values())
+    if skill == "Fireball":
+        direct = build_service.explain_calc("ColdDamage", slot=slot)
+        assert any(m.stat_name == "ColdDamage" and m.value == 30 for m in direct.modifiers)
