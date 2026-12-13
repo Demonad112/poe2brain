@@ -6,6 +6,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 from poe2brain.models.builds import SlotStatWeights
@@ -696,7 +697,8 @@ class NaturalStatCandidate:
     option_value: int | str | None = None
 
 
-def _tokenize_query(text: str) -> list[str]:
+@lru_cache(maxsize=8192)
+def _tokenize_query(text: str) -> frozenset[str]:
     cleaned = text.lower().replace("%", " ").replace("#", " ")
     cleaned = re.sub(r"\blevel of all\b", "level all", cleaned)
     stops = {
@@ -726,7 +728,7 @@ def _tokenize_query(text: str) -> list[str]:
             out.append("added")
         else:
             out.append(t)
-    return out
+    return frozenset(out)
 
 
 def _lookup_ref_trade_ids(
@@ -1008,10 +1010,9 @@ def resolve_natural_stat(
                 ),
             )
 
-    q_tokens = _tokenize_query(q_clean)
-    if not q_tokens:
+    q_set = _tokenize_query(q_clean)
+    if not q_set:
         return results[:limit]
-    q_set = set(q_tokens)
 
     scored: list[NaturalStatCandidate] = []
     want_pseudo = (
@@ -1060,7 +1061,7 @@ def resolve_natural_stat(
                 elif q_norm in m_low and len(q_norm) >= 4:
                     opt_score = 92.0 + 6.0 * (len(q_norm) / len(m_low))
                 else:
-                    m_tokens = set(_tokenize_query(m_str))
+                    m_tokens = _tokenize_query(m_str)
                     ov = len(q_set & m_tokens)
                     if ov >= len(q_set) and len(q_set) >= 2:
                         opt_score = 62.0 + 18.0 * (ov / max(1, len(m_tokens)))
@@ -1084,10 +1085,7 @@ def resolve_natural_stat(
                     )
             continue
 
-        cand_tokens = _tokenize_query(ref_text)
-        if not cand_tokens:
-            continue
-        cand_set = set(cand_tokens)
+        cand_set = _tokenize_query(ref_text)
         overlap = len(q_set & cand_set)
         if overlap == 0:
             continue
@@ -1138,10 +1136,7 @@ def resolve_natural_stat(
                 "enchant",
             ):
                 continue
-            cand_tokens = _tokenize_query(o_text)
-            if not cand_tokens:
-                continue
-            cand_set = set(cand_tokens)
+            cand_set = _tokenize_query(o_text)
             overlap = len(q_set & cand_set)
             if overlap == len(q_set):
                 precision = overlap / len(cand_set)

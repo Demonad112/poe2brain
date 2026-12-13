@@ -934,7 +934,7 @@ def execute_filter_simulate(
 
 @common._mcp_tool
 def poe2_filter_presets() -> dict[str, Any]:
-    """List PoE2 visual theme presets, strictnesses, soundpack styles, and filter folder."""
+    """Themes, sounds and strictness."""
     return common._safe_tool_call(execute_filter_presets)
 
 
@@ -967,7 +967,7 @@ def poe2_filter_generate(
     offline: bool = False,
     include_text: bool = False,
 ) -> dict[str, Any]:
-    """Generate a native filter from scratch on request. Usually recommend poe2_filter_restyle."""
+    """Create a filter. Prefer restyle for edits."""
     return common._safe_tool_call(
         lambda: execute_filter_generate(
             strictness=strictness,
@@ -1031,7 +1031,7 @@ def poe2_filter_restyle(
     overwrite: bool = False,
     include_text: bool = False,
 ) -> dict[str, Any]:
-    """Branch from a local .filter or NeverSink preset (base_only=True; add theme/look)."""
+    """Customize local or NeverSink filters."""
     return common._safe_tool_call(
         lambda: execute_filter_restyle(
             source=source,
@@ -1071,7 +1071,7 @@ def poe2_filter_validate(
     filter_file_or_text: str,
     sound_dir: str | None = None,
 ) -> dict[str, Any]:
-    """Validate a PoE2 .filter file or text against live BaseTypes, Classes, and grammar."""
+    """Check grammar and bases."""
     return common._safe_tool_call(
         lambda: execute_filter_validate(
             filter_file_or_text=filter_file_or_text,
@@ -1087,7 +1087,7 @@ def poe2_filter_heal(
     sound_dir: str | None = None,
     include_text: bool = False,
 ) -> dict[str, Any]:
-    """Doctor & auto-heal broken PoE1 / PoE2 0.1 .filter files or text to 0 PoE2 errors."""
+    """Repair obsolete filter syntax."""
     return common._safe_tool_call(
         lambda: execute_filter_heal(
             filter_file_or_text=filter_file_or_text,

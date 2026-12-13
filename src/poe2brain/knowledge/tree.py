@@ -836,7 +836,12 @@ def _reconstruct_bfs_path(target: int, parent: Mapping[int, int | None]) -> list
 def _bundled_groups() -> list[dict[str, Any]]:
     # SQLite preserves the 1_0 group IDs but omits their map coordinates.
     with gzip.open(BUNDLED_DATA_DIR / "tree_1_0.lua.gz", "rt", encoding="utf-8") as src:
-        return parse_lua_table(src.read())["groups"]
+        # The compact bundle stores groups before the much larger node table.
+        # Parse just that field, preserving the Lua parser's numeric keys.
+        text = src.read()
+        start = text.index(",groups={") + len(",groups=")
+        end = text.index(",nodes={[", start)
+        return parse_lua_table(text[start:end])
 
 
 def _class_regions(
@@ -2009,17 +2014,16 @@ def load_knowledge_passive_tree(
     if tree_path is not None:
         return load_passive_tree(tree_path)
 
-    pob_tree = try_load_passive_tree()
     sqlite_tree = try_load_passive_tree_from_sqlite(db_path)
-    if sqlite_tree is not None and pob_tree is not None:
-        if _version_sort_key(sqlite_tree.tree_version) >= _version_sort_key(pob_tree.tree_version):
-            return sqlite_tree
-        return pob_tree
-    if sqlite_tree is not None:
-        return sqlite_tree
-    if pob_tree is not None:
-        return pob_tree
-    return load_passive_tree()
+    if sqlite_tree is None:
+        return load_passive_tree()
+    try:
+        version = discover_latest_tree_version()
+        if _version_sort_key(version) > _version_sort_key(sqlite_tree.tree_version):
+            return load_passive_tree(version=version)
+    except (OSError, ValueError):
+        pass
+    return sqlite_tree
 
 
 __all__ = [

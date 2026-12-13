@@ -25,7 +25,6 @@ from poe2brain.models.builds import (
 from poe2brain.models.common import Poe2Model
 from poe2brain.models.trade import TradeListing
 from poe2brain.pob.bridge import Pob2BridgeError
-from poe2brain.pob.cn import normalize_item_text_for_pob2
 from poe2brain.pob.slots import EQUIPMENT_SLOTS, normalize_slot_name
 
 if TYPE_CHECKING:
@@ -1038,6 +1037,7 @@ def eval_item(
     label: str | None = None,
     price_exalted: float | None = None,
 ) -> ItemEvalReport:
+    from poe2brain.pob.cn import normalize_item_text_for_pob2
     from poe2brain.trade.item_parser import parse_clipboard_item, parsed_item_to_pob2_text
 
     pob_item_text = normalize_item_text_for_pob2(item_text)
@@ -1201,6 +1201,8 @@ def diff_items_batch(
     target_slot: str | None = None,
     slot: str = "main",
 ) -> list[ItemUpgradeDiff]:
+    from poe2brain.pob.cn import normalize_item_text_for_pob2
+
     normalized: list[dict[str, Any]] = []
     prices_by_idx: dict[int, float | None] = {}
     texts_by_idx: dict[int, str] = {}

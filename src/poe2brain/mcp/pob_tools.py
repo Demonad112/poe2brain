@@ -27,9 +27,7 @@ def poe2_pob_load(
     skill_group: int | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Load PoB code, converted 国服 page, XML, .build or URL (pobb.in or pastebin.com).
-    Pick the main skill_group from skill_groups.
-    """
+    """Load code, URL, XML or .build. Pick skill_group from skill_groups."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
@@ -52,8 +50,7 @@ def poe2_pob_stats(
     target: str | None = None,
     name: str | None = None,
 ) -> dict[str, Any]:
-    """Read DPS, EHP, life and resists, or list/select/copy a spec or itemset.
-    Target by ID or title. Copy to name from target or active."""
+    """Stats or spec/itemset actions by ID or title."""
 
     def _run() -> dict[str, Any]:
         from poe2brain.pob.slim import project_pob_stats
@@ -82,7 +79,7 @@ def poe2_pob_audit(
     overcap_target: int = 30,
     full: bool = False,
 ) -> dict[str, Any]:
-    """Dewatering audit: strip PoB-warrior config inflation vs sustainable Pinnacle stats."""
+    """Raw vs sustainable Pinnacle stats."""
 
     def _run() -> dict[str, Any]:
         from poe2brain.pob.slim import project_pob_audit
@@ -127,9 +124,7 @@ def poe2_pob_eval_item(
     orb: str | None = None,
     omen: list[str] | str | None = None,
 ) -> dict[str, Any]:
-    """Preview swaps, rank_uniques_slot, score equipped mods (gear_score) or value an
-    orb with optional omen on pasted item_text in equip_slot.
-    """
+    """Test swaps, score gear, rank uniques or value an orb."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
@@ -183,7 +178,7 @@ def poe2_pob_stat_weights(
     max_exalted: float | None = None,
     securable_only: bool = True,
 ) -> dict[str, Any]:
-    """Compute marginal PoB2 stat weights for an equipment slot and build a trade2 filter."""
+    """Marginal weights and Trade2 filter."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
@@ -217,7 +212,7 @@ def poe2_pob_suggest_nodes(
     league: str = DEFAULT_LEAGUE,
     lang: BuildLanguage | None = None,
 ) -> dict[str, Any]:
-    """Rank reachable notables, anoints, Megalomaniac combos, or search/path the passive tree."""
+    """Nearby notables, anoints or Megalomaniac combos."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
@@ -302,7 +297,7 @@ def poe2_pob_optimize_runes(
     offline_prices: bool = False,
     equip_slot: str | None = None,
 ) -> dict[str, Any]:
-    """Solve Resist Tetris & optimal Armour/Weapon Rune and Soul Core sockets in PoB2."""
+    """Optimize runes and Soul Cores."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_build_service()
@@ -456,8 +451,7 @@ def poe2_pob_compare(
     peer_filter: dict[str, Any] | None = None,
     guide_text: str | None = None,
 ) -> dict[str, Any]:
-    """Compare slots, check guide_text against slot_a or test common changes on
-    slot_b using peers (codes/URLs) or a local Ninja peer_filter."""
+    """Compare slots, a guide or Ninja peers."""
     return common._safe_tool_call(
         lambda: execute_pob_compare(
             slot_a=slot_a,
@@ -485,7 +479,7 @@ def poe2_pob_hc_audit(
     client_log: str | None = None,
     boss: str | None = None,
 ) -> dict[str, Any]:
-    """Audit HC max hits, named boss readiness, Client.txt deaths and Death Recap fixes."""
+    """Check boss survival and diagnose deaths."""
     return common._safe_tool_call(
         lambda: execute_pob_hc_audit(
             source=source,
@@ -717,7 +711,7 @@ def poe2_pob_calc_breakdown(
     max_mods: int = 40,
     lang: BuildLanguage | None = None,
 ) -> dict[str, Any]:
-    """Explain exact PoB2 calculation formulas & modifier provenance (BASE/INC/MORE/FLAG)."""
+    """Trace formulas and modifiers."""
     return common._safe_tool_call(
         lambda: execute_pob_calc_breakdown(
             query=query,
@@ -747,7 +741,7 @@ def poe2_pob_supports(
     sockets: int = 5,
     max_evals: int = 48,
 ) -> dict[str, Any]:
-    """Rank or diagnose supports. Use optimize=true for legal main skill link sets."""
+    """Rank, diagnose or optimize support links."""
     return common._safe_tool_call(
         lambda: execute_pob_supports(
             optimize=optimize,
@@ -777,7 +771,7 @@ def poe2_pob_radius_jewels(
     max_path_dist: int = 10,
     top_n: int = 10,
 ) -> dict[str, Any]:
-    """Rank Passive Tree Jewel Sockets & rings for Controlled Metamorphosis / Against Darkness."""
+    """Rank sockets for radius jewels."""
     return common._safe_tool_call(
         lambda: execute_pob_radius_jewels(
             jewel_name=jewel_name,
@@ -816,8 +810,7 @@ def poe2_pob_what_if(
     preset_apply: str | None = None,
     preset_list: bool = False,
 ) -> dict[str, Any]:
-    """Preview edits or preset_apply. Use apply=true to persist. Save or list presets
-    with preset_save or preset_list. Try solve_for with target or optimize_goal."""
+    """Preview edits. apply persists. Set solve_for with target or optimize_goal."""
     return common._safe_tool_call(
         lambda: execute_pob_what_if(
             optimize_goal=optimize_goal,
@@ -956,8 +949,7 @@ def poe2_pob_import_local(
     reload: Literal["source", "keep"] | None = None,
     sync_from: str | None = None,
 ) -> dict[str, Any]:
-    """Track local XML and auto-reload file changes. Resolve conflicts with reload=source or keep.
-    Use sync_from to import slots, checkpoints and guides."""
+    """Track XML changes or sync slots and guides."""
     if sync_from is not None:
         from poe2brain.pob.slot_sync import execute_slots_sync
 
@@ -986,7 +978,7 @@ def poe2_pob_import_character(
     oauth_callback: str | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Import a converted 国服 character page, PoB Code, or GGG account character."""
+    """Import CN page, PoB code or GGG character."""
     return common._safe_tool_call(
         lambda: execute_pob_import_character(
             character_name=character_name,
@@ -1038,7 +1030,7 @@ def poe2_pob_export(
     craft: dict[str, Any] | None = None,
     sync_to: str | None = None,
 ) -> dict[str, Any]:
-    """Export PoB2 or sync_to a folder. For guides, revision reads and diff compares."""
+    """Export, sync or diff guide revisions."""
 
     def _run() -> dict[str, Any]:
         if sync_to is not None:
@@ -1100,7 +1092,7 @@ def poe2_pob_fix_gaps(
     apply: bool = False,
     lang: BuildLanguage | None = None,
 ) -> dict[str, Any]:
-    """Solve resistance & attribute gaps via quest rewards, runes, catalysts, and nearby nodes."""
+    """Fix resistance and attribute deficits."""
     return common._safe_tool_call(
         lambda: execute_pob_fix_gaps(
             slot=slot,
@@ -1159,7 +1151,7 @@ def poe2_pob_spirit(
     apply: bool = False,
     lang: BuildLanguage | None = None,
 ) -> dict[str, Any]:
-    """Audit Weapon Set 1/2/3 Spirit pools and solve exact 0/1 knapsack Spirit reservations."""
+    """Check all weapon sets and optimize reservations."""
     return common._safe_tool_call(
         lambda: execute_pob_spirit(
             slot=slot,
@@ -1250,7 +1242,7 @@ def poe2_pob_tree(
     min_life: int | None = None,
     cap_resists: bool = False,
 ) -> dict[str, Any]:
-    """Search, rank, prune or route passives. Use respec with CombinedDPS or TotalEHP."""
+    """Rank or route passives. Respec by CombinedDPS or TotalEHP."""
     return common._safe_tool_call(
         lambda: execute_pob_tree(
             mode=mode,
@@ -1302,7 +1294,7 @@ def poe2_pob_ablate(
     pairs: int = 0,
     lang: BuildLanguage | None = None,
 ) -> dict[str, Any]:
-    """Ablate nodes, supports, items, config flags, or affixes (with optional --pairs synergy)."""
+    """Measure losses and pair synergies."""
     return common._safe_tool_call(
         lambda: execute_pob_ablate(
             slot=slot,
@@ -1344,8 +1336,7 @@ def poe2_pob_undo(
     name: str | None = None,
     other: str | None = None,
 ) -> dict[str, Any]:
-    """Undo a slot edit or save/list/diff/restore named checkpoints.
-    Diff compares name to other. Restore saves the current XML first."""
+    """Undo edits or manage named checkpoints."""
     if checkpoint is not None:
         return common._safe_tool_call(
             lambda: execute_pob_checkpoint(
@@ -1361,7 +1352,7 @@ def poe2_pob_redo(
     slot: str = "main",
     lang: BuildLanguage | None = None,
 ) -> dict[str, Any]:
-    """Redo a previously undone mutation on a PoB2 build slot (30-step stack)."""
+    """Redo a slot edit."""
     return common._safe_tool_call(lambda: execute_pob_redo(slot=slot), lang=lang)
 
 
@@ -1459,7 +1450,7 @@ def poe2_pob_verify(
     level: int | None = None,
     lang: BuildLanguage | None = None,
 ) -> dict[str, Any]:
-    """Run a non-destructive CoW PoB2 what-if and assert DPS/EHP direction (up, down, or flat)."""
+    """Test DPS/EHP direction without saving."""
     return common._safe_tool_call(
         lambda: execute_pob_verify(
             expect=expect,

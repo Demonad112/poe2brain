@@ -164,6 +164,7 @@ _AUDIT_RAW_STATS_HEADLINE_KEYS: tuple[str, ...] = (
 _AUDIT_DUPLICATED_BULK_KEYS: frozenset[str] = frozenset(
     {
         "baseline_stats",
+        "defense_layers",
         "full_baseline_stats",
         "raw_config",
         "config",
@@ -907,6 +908,24 @@ def _slim_audit_dict(payload: Mapping[str, Any]) -> tuple[dict[str, Any], bool]:
                 "hc_rip_risks",
             ):
                 compacted, sub_omitted = _compact_list_entries(val)
+                for row in compacted:
+                    if not isinstance(row, dict):
+                        continue
+                    if key == "hc_rip_risks":
+                        # Keep actionable mitigations and metrics. The warning already
+                        # includes the full explanation for several campaign risks.
+                        summary = row.get("summary")
+                        if summary and any(summary in w for w in payload.get("warnings", [])):
+                            del row["summary"]
+                            sub_omitted = True
+                    elif key == "stripped_flags":
+                        for metric in ("dps_inflation_pct", "ehp_inflation_pct"):
+                            if row.get(metric) == 0:
+                                del row[metric]
+                                sub_omitted = True
+                    elif key == "unselected_quest_rewards" and row.get("selected") is False:
+                        del row["selected"]
+                        sub_omitted = True
                 if sub_omitted:
                     omitted = True
                 out[key] = compacted

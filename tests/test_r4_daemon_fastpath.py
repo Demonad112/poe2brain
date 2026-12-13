@@ -346,6 +346,9 @@ def test_live_daemon_fastpath_parity_zero_leaks_apply_undo_and_zero_drift(
 
         # 2. Exact JSON parity + zero-heavy-import verification across hot commands
         parity_cases: list[tuple[list[str], int]] = [
+            (["pob", "audit", "--slot", "r4_t", "--json"], 0),
+            (["pob", "audit", "--slot", "r4_t", "--json", "--full"], 0),
+            (["pob", "supports", "--slot", "r4_t", "--json"], 0),
             (
                 [
                     "pob",
@@ -492,6 +495,9 @@ def test_live_daemon_fastpath_parity_zero_leaks_apply_undo_and_zero_drift(
         assert post_xml == pre_xml
 
         # 5. Mutating `--apply` + `undo` + `redo` properly invalidates SlotSummaryCache
+        audit_args = ["pob", "audit", "--slot", "r4_t", "--json"]
+        before = run_fast_probe(audit_args)
+        assert run_fast_probe(audit_args) == before
         applied = run_fast_probe(
             [
                 "pob",
@@ -508,12 +514,18 @@ def test_live_daemon_fastpath_parity_zero_leaks_apply_undo_and_zero_drift(
         after_apply_stats = run_fast_probe(["pob", "stats", "--slot", "r4_t", "--full", "--json"])
         assert after_apply_stats["effective_dps"] > pre_stats["effective_dps"] * 1.15
 
+        assert run_fast_probe(audit_args)["raw_stats"]["effective_dps"] == pytest.approx(
+            after_apply_stats["effective_dps"]
+        )
+
         undone = run_fast_probe(["pob", "undo", "--slot", "r4_t", "--json"])
         assert undone["action"] == "undo"
         after_undo_stats = run_fast_probe(["pob", "stats", "--slot", "r4_t", "--full", "--json"])
         assert after_undo_stats["effective_dps"] == pytest.approx(
             pre_stats["effective_dps"], rel=1e-9
         )
+
+        assert run_fast_probe(audit_args)["raw_stats"] == before["raw_stats"]
 
         redone = run_fast_probe(["pob", "redo", "--slot", "r4_t", "--json"])
         assert redone["action"] == "redo"
@@ -528,3 +540,72 @@ def test_live_daemon_fastpath_parity_zero_leaks_apply_undo_and_zero_drift(
             capture_output=True,
             text=True,
         )
+
+
+def test_lua_calculation_reuse_is_scoped_to_parameters_and_build() -> None:
+    """Count actual dispatches without a flaky timing assertion or a PoB engine boot."""
+    from poe2brain.pob.bridge import BRIDGE_LUA_PATH
+
+    paths = get_pob2_paths()
+    if not paths.luajit_bin.exists():
+        pytest.skip("requires bootstrapped LuaJIT")
+    script = """
+    local json = require("dkjson")
+    local calls = 0
+    local function calc(params)
+        calls = calls + 1
+        return { count = calls, restoredVerified = not params.apply }
+    end
+    local ctx = {
+        ffi = { os = "Windows" }, dkjson = json, stdout = io.stdout, stderr = io.stderr,
+        checkParentAlive = function() end,
+        writeFrame = function(frame) print(json.encode(frame)) end,
+        activeSlot = "main", slots = {main = {rev = 1}},
+        methods = {
+            audit_build = calc, list_valid_supports = calc, rank_passive_notables = calc,
+            set_patch_overlay = function(params) return {changed = params.changed} end,
+            edit = function() error("aborted") end,
+        }
+    }
+    dofile(os.getenv("RPC_MODULE"))(ctx)
+    ctx.runRpcLoop()
+    """
+    calls = [
+        ("audit_build", {}),
+        ("list_valid_supports", {}),
+        ("rank_passive_notables", {}),
+        ("set_patch_overlay", {"changed": False}),
+        ("audit_build", {}),
+        ("list_valid_supports", {}),
+        ("rank_passive_notables", {}),
+        ("list_valid_supports", {"groupIndex": 2}),
+        ("audit_build", {"apply": True}),
+        ("audit_build", {}),
+        ("set_patch_overlay", {"changed": True}),
+        ("audit_build", {}),
+        ("edit", {}),
+        ("audit_build", {}),
+        ("call_batch", {"calls": []}),
+        ("audit_build", {}),
+    ]
+    frames = [
+        json.dumps({"id": i, "method": method, "params": {"slot": "main", **params}})
+        for i, (method, params) in enumerate(calls)
+    ]
+    result = subprocess.run(
+        [str(paths.luajit_bin), "-e", script],
+        input="\n".join(frames) + "\n",
+        env={
+            **os.environ,
+            "LUA_PATH": str(paths.runtime_lua_dir / "?.lua"),
+            "RPC_MODULE": str(BRIDGE_LUA_PATH.parent / "modules" / "rpc.lua"),
+            "POB2_READY_BANNER": "0",
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    replies = [json.loads(line) for line in result.stdout.splitlines()]
+    assert "aborted" in replies[12]["error"]["message"]
+    counts = [r["result"]["count"] for r in replies if "count" in r.get("result", {})]
+    assert counts == [1, 2, 3, 1, 2, 3, 4, 5, 6, 7, 8, 9]

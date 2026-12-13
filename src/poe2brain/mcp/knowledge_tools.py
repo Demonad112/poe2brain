@@ -33,7 +33,7 @@ def poe2_init(
     realm: GameRealm,
     lang: LanguageCode | None = None,
 ) -> dict[str, Any]:
-    """Save the player's choice of 国服 (cn) or 国际服 (international) and optional language."""
+    """Save realm and language."""
     resolved_realm = GameRealm(realm)
     set_game_realm(resolved_realm)
     resolved_lang = set_preferred_language(lang) if lang is not None else get_preferred_language()
@@ -42,7 +42,7 @@ def poe2_init(
 
 @common._mcp_tool
 def poe2_status(rate_limits: bool = False, plan_for: str | None = None) -> dict[str, Any]:
-    """Check readiness and GGG rate_limits, or use plan_for to list calls and missing inputs."""
+    """Readiness, rate limits or call plan."""
 
     def _run() -> dict[str, Any]:
         if plan_for is not None:
@@ -118,8 +118,7 @@ def poe2_search_knowledge(
     client_log: str | None = None,
     class_name: str | None = None,
 ) -> dict[str, Any]:
-    """Search synced data (up to 12 queries), patch_feed or source='wiki'.
-    Set campaign=true for routes by act or status from pasted client_log."""
+    """Search synced data (up to 12 queries), wiki, patch feed or campaign."""
 
     def _search(term: str, count: int) -> dict[str, Any]:
         if patch_feed:
@@ -193,7 +192,7 @@ def poe2_explain_mechanic(
     verify: bool = False,
     topics: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Return PoE2 MechanicFact (poe1_trap, poe2_live_rule, formula), --verify, or batch topics."""
+    """Live rules, formulas and PoE1 traps."""
 
     def _run() -> dict[str, Any]:
         if topics is not None:
@@ -250,7 +249,7 @@ def execute_inspect_companion(
 
 @common._mcp_tool
 def poe2_inspect_gem(name: str) -> dict[str, Any]:
-    """Inspect PoE2 active, Spirit, Meta, Tiered Support (I/II/III), and Lineage Support gems."""
+    """Gem stats and variants."""
     return common._safe_tool_call(
         lambda: common.get_knowledge_service().inspect_gem(name).model_dump(mode="json")
     )
@@ -258,7 +257,7 @@ def poe2_inspect_gem(name: str) -> dict[str, Any]:
 
 @common._mcp_tool
 def poe2_inspect_base(name: str, ilvl: int = 82) -> dict[str, Any]:
-    """Inspect PoE2 base stats, implicits, T1 (display_tier=1) affixes, and PoE1/'Expert' traps."""
+    """Implicits and T1 affixes."""
     return common._safe_tool_call(
         lambda: (
             common.get_knowledge_service()
@@ -270,7 +269,7 @@ def poe2_inspect_base(name: str, ilvl: int = 82) -> dict[str, Any]:
 
 @common._mcp_tool
 def poe2_inspect_unique(name: str) -> dict[str, Any]:
-    """Inspect PoE2 unique item base type, implicits, explicits, and is_chanceable status."""
+    """Mods and chanceability."""
     return common._safe_tool_call(
         lambda: common.get_knowledge_service().inspect_unique(name).model_dump(mode="json")
     )
@@ -278,7 +277,7 @@ def poe2_inspect_unique(name: str) -> dict[str, Any]:
 
 @common._mcp_tool
 def poe2_inspect_augment(query: str, limit: int = 8) -> dict[str, Any]:
-    """Inspect PoE2 Runes, Soul Cores, Idols, Shaman Bonded bonuses, and Runeforge recipes."""
+    """Runes, cores, idols and recipes."""
 
     def _run() -> dict[str, Any]:
         svc = common.get_knowledge_service()
@@ -360,7 +359,7 @@ def poe2_inspect_ascendancy(
     blind: bool = False,
     diff_from: str | None = None,
 ) -> dict[str, Any]:
-    """List playable PoE2 Ascendancies or inspect notables, prereqs, choices, and patch diffs."""
+    """Classes, notables and choices."""
     return common._safe_tool_call(
         lambda: execute_inspect_ascendancy(
             name_or_class=name_or_class,
@@ -516,7 +515,7 @@ def poe2_meta_ladder(
     include_economy_signals: bool = True,
     force_refresh: bool = False,
 ) -> dict[str, Any]:
-    """Get live PoE2 SC/HC/SSF/HCSSF ladder shares, Ascendancy tier rankings, and chase demand."""
+    """Ladder shares and demand."""
     return common._safe_tool_call(
         lambda: execute_meta_ladder(
             league=league,
@@ -529,41 +528,16 @@ def poe2_meta_ladder(
 
 @common._mcp_tool
 def poe2_regex(
-    domain: Annotated[
-        RegexDomain,
-        Field(
-            description="auto|item|vendor|waystone|tablet|relic|expedition|jewel|flask|charm|gem|stash"
-        ),
-    ] = "auto",
-    preset: Annotated[
-        str | None,
-        Field(description="Preset name (list_presets=True to list all)."),
-    ] = None,
+    domain: RegexDomain = "auto",
+    preset: str | None = None,
     must_match: Annotated[
         list[str] | str | None,
-        Field(
-            description=(
-                "AND clauses: mod/EN/ZH names, bounds ('ms >= 30', '+4 spell skills'), "
-                "tiers ('t1 chaos resistance'), or 're:...'."
-            )
-        ),
+        Field(description="AND names, bounds (ms >= 30), tiers (t1 chaos resistance) or re:..."),
     ] = None,
-    any_match: Annotated[
-        list[str] | str | None,
-        Field(description="OR clauses (same syntax as must_match)."),
-    ] = None,
-    exclude: Annotated[
-        list[str] | str | None,
-        Field(description='NOT clauses (!"..." exclusion; same syntax).'),
-    ] = None,
-    item_class: Annotated[
-        list[str] | str | None,
-        Field(description="Item classes/slots (e.g. Boots, Rings, Wands)."),
-    ] = None,
-    base_name: Annotated[
-        list[str] | str | None,
-        Field(description="Base names (e.g. Breach Precursor Tablet, Urn Relic)."),
-    ] = None,
+    any_match: Annotated[list[str] | str | None, Field(description="OR clauses")] = None,
+    exclude: Annotated[list[str] | str | None, Field(description="NOT clauses")] = None,
+    item_class: Annotated[list[str] | str | None, Field(description="Classes or slots")] = None,
+    base_name: Annotated[list[str] | str | None, Field(description="Base names.")] = None,
     rarity: Annotated[
         list[str] | str | None,
         Field(description="normal|magic|rare|unique"),
@@ -597,10 +571,7 @@ def poe2_regex(
     max_uses: int | None = None,
     min_gem_level: int | None = None,
     max_gem_level: int | None = None,
-    avoid_hazards: Annotated[
-        bool,
-        Field(description="Opt-in Waystone hazard exclusions."),
-    ] = False,
+    avoid_hazards: bool = False,
     archetypes: Annotated[
         list[str] | str | None,
         Field(description="Hazard archetypes: es_ci|mana_heavy|leech|crit|evasion."),
@@ -611,13 +582,10 @@ def poe2_regex(
     include_dangerous: bool = False,
     max_chars: int = POE2_STASH_REGEX_MAX_CHARS,
     round_down_10: bool = False,
-    test_items: Annotated[
-        list[str] | str | None,
-        Field(description="Ctrl+C item tooltip(s) to test against regex."),
-    ] = None,
+    test_items: Annotated[list[str] | str | None, Field(description="Ctrl+C tooltips")] = None,
     list_presets: bool = False,
 ) -> dict[str, Any]:
-    """Compile stash regexes or use from_build for a 50-char PoB2 vendor search."""
+    """Stash regex or 50-char vendor regex from_build."""
     return common._safe_tool_call(
         lambda: execute_regex(
             domain=domain,
@@ -725,9 +693,7 @@ def poe2_tablet_plan(
     targets: list[str | int] | None = None,
     points: int | None = None,
 ) -> dict[str, Any]:
-    """Plan, inspect or regex Tablets. mode=atlas lists nodes, searches mechanics and biomes,
-    routes to targets or plans within points.
-    """
+    """Tablets or Atlas routes and biomes."""
     if mode == "atlas":
         from poe2brain.knowledge.atlas import execute_atlas, load_atlas_nodes
 
@@ -803,7 +769,7 @@ def poe2_relic_plan(
     relic: str | None = None,
     max_chars: int = 50,
 ) -> dict[str, Any]:
-    """Plan, pack, or inspect Trial of the Sekhemas Relics and compile a stash regex."""
+    """Pack, inspect or filter Sekhemas relics."""
     return common._safe_tool_call(
         lambda: execute_relic_plan(
             mode=mode,

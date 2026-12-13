@@ -204,7 +204,7 @@ def poe2_currency_price(
     history: bool = False,
     days: int = 7,
 ) -> dict[str, Any]:
-    """Get a live quote or hourly item/currency history by days (Exalted=1.0)."""
+    """Live or hourly prices in Ex."""
 
     def _run() -> dict[str, Any]:
         if history:
@@ -276,7 +276,7 @@ def poe2_market_scan(
     date: str | None = None,
     item: str | None = None,
 ) -> dict[str, Any]:
-    """Scan movers and spreads or replay daily Exalted prices by item or since/date (YYYY-MM-DD)."""
+    """Movers, spreads and daily price replay."""
 
     def _run() -> dict[str, Any]:
         if since is not None or date is not None or item is not None:
@@ -324,7 +324,7 @@ def poe2_boss_ev(
     encounter: str | None = None,
     force_refresh: bool = False,
 ) -> dict[str, Any]:
-    """Compare live PoE2 Pinnacle Boss & Trial entry costs vs chase unique drops."""
+    """Entry costs vs chase drops."""
 
     def _run() -> dict[str, Any]:
         econ = common.get_economy_service()
@@ -409,8 +409,7 @@ def poe2_farming_strategy(
     map_tier: int | None = None,
     atlas_points: int | None = None,
 ) -> dict[str, Any]:
-    """Rank farming loops with live prices, PoB2 fit and optional atlas_points for passives.
-    Set map_tier for an offline map check by rarity."""
+    """Rank farms or check a map by tier and rarity."""
     return common._safe_tool_call(
         lambda: execute_farming_strategy(
             stage=stage,
@@ -537,7 +536,7 @@ def poe2_scan_arbitrage(
     open_browser: bool = False,
     chain: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Scan arbitrage, quote a currency chain or build a Gold ladder with budget and gold."""
+    """Arbitrage, currency chains or Gold ladders."""
     return common._safe_tool_call(
         lambda: execute_scan_arbitrage(
             chain=chain,
@@ -562,7 +561,7 @@ def poe2_scan_arbitrage(
 
 @common._mcp_tool
 def poe2_parse_item(item_text: str) -> dict[str, Any]:
-    """Parse PoE2 Ctrl+C / Ctrl+Alt+C clipboard text into ParsedItem plus PoB2-ready item text."""
+    """Clipboard to PoB item text."""
 
     def _run() -> dict[str, Any]:
         from poe2brain.trade.item_parser import parse_clipboard_item, parsed_item_to_pob2_text
@@ -583,7 +582,7 @@ def poe2_price_check(
     roll_tolerance: float = 0.9,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Price-check a PoE2 item across live exchange and trade2 listings with fixer warnings."""
+    """Live value and price-fixing warnings."""
 
     def _run() -> dict[str, Any]:
         require_text_for_socket_query(item_text)
@@ -615,10 +614,7 @@ def poe2_find_upgrades(
     stat_filters: list[str] | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Rank by PoB2 gain or rolls under budget. best_value marks gain per Ex.
-
-    include_unfinished adds expected crafting costs.
-    """
+    """Rank gains, rolls or value per Ex."""
     return common._safe_tool_call(
         lambda: execute_find_upgrades(
             equip_slot=equip_slot,
@@ -651,8 +647,7 @@ def poe2_plan_upgrades(
     open_browser: bool = False,
     floors: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Plan gear within budget and stat floors. Omit price_exalted for owned items.
-    Use include_unfinished to compare live open-affix costs."""
+    """Budget gear with stat floors. Omit price_exalted for owned items."""
     return common._safe_tool_call(
         lambda: execute_plan_upgrades(
             budgets=budgets,
@@ -722,7 +717,7 @@ def poe2_triage_dump(
     track: bool = False,
     compare_to: str | None = None,
 ) -> dict[str, Any]:
-    """Classify items. Save locally with track=True. Compare to previous or a saved timestamp."""
+    """Classify items or diff saved dumps."""
     return common._safe_tool_call(
         lambda: execute_triage_dump(
             items=items,
@@ -1088,9 +1083,7 @@ def poe2_trade_link(
     gem_level: int | None = None,
     gem_sockets: int | None = None,
 ) -> dict[str, Any]:
-    """Trade2 links. Use stats as query:min[:max], weighted_stats as query:weight,
-    or from_build for PoB2 weights. Open prefilled_url for the weighted search.
-    """
+    """Trade2 URL. stats=query:min[:max], weighted_stats=query:weight. Open prefilled_url."""
     return common._safe_tool_call(
         lambda: execute_trade_link(
             preset=preset,

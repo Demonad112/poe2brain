@@ -55,6 +55,7 @@ from poe2brain.knowledge.inspectors import (
 from poe2brain.knowledge.inspectors import (
     UniqueInspection as UniqueInspection,
 )
+from poe2brain.knowledge.inspectors import _gem_index
 from poe2brain.knowledge.inspectors import (
     inspect_anoint as _inspect_anoint_fn,
 )
@@ -209,6 +210,11 @@ _PATCH_DELTA_CATEGORY_ALIASES: frozenset[str] = frozenset(
         "patch_notes",
     }
 )
+
+
+# GLOB can use the lower(name) expression indexes. Keep the original
+# LIKE wildcards and treat GLOB's own metacharacters as literal input.
+_PREFIX_GLOB = str.maketrans({"%": "*", "_": "?", "*": "[*]", "?": "[?]", "[": "[[]"})
 
 
 class KnowledgeService:
@@ -370,7 +376,7 @@ class KnowledgeService:
                         pts,
                     )
 
-            if or_expr and (len(scored) < limit or len(tokens) >= 2):
+            if or_expr and or_expr != and_expr and (len(scored) < limit or len(tokens) >= 2):
                 rows_or = self.db.query_all(
                     f"""
                     SELECT doc_type, doc_id, title, category,
@@ -427,15 +433,18 @@ class KnowledgeService:
                     en_name = str(pr["en_name"])
                     _record_hit("passive", en_name, en_name, "passive", 34.0)
 
+        name_prefix = q_norm.translate(_PREFIX_GLOB) + "*"
         if doc_type_filter in (None, "passive") and len(q_norm) >= 3:
+            # Category alone matches thousands of names. Prefer the name index
+            # and retain the covering index's original order before LIMIT.
             p_en_rows = self.db.query_all(
                 """
                 SELECT DISTINCT en_name
                 FROM entity_names
-                WHERE category = 'passive' AND (lower(en_name) = ? OR lower(en_name) LIKE ?)
-                LIMIT 12
+                WHERE likely(category = 'passive') AND lower(en_name) GLOB ?
+                ORDER BY en_name LIMIT 12
                 """,
-                (q_norm, f"{q_norm}%"),
+                (name_prefix,),
             )
             for pr in p_en_rows:
                 en_name = str(pr["en_name"])
@@ -444,6 +453,8 @@ class KnowledgeService:
 
         # Direct exact/prefix name boost across tables + runeforge_recipes & non-FTS legacy levers
         if len(q_norm) >= 2:
+            # SQLite LIKE already folds ASCII case and includes exact matches.
+            # Avoid two lower() calls per row on the unindexed name columns.
             like_prefix = f"{q_norm}%"
             like_sub = f"%{q_norm}%"
             exact_queries: list[tuple[str, str, tuple[Any, ...]]] = [
@@ -456,44 +467,44 @@ class KnowledgeService:
                 (
                     "keyword",
                     "SELECT id, term AS title, category FROM keywords "
-                    "WHERE lower(term) = ? OR lower(term) LIKE ? LIMIT 12",
-                    (q_norm, like_prefix),
+                    "WHERE term LIKE ? LIMIT 12",
+                    (like_prefix,),
                 ),
                 (
                     "gem",
                     "SELECT id, name AS title, gem_kind AS category FROM gems "
-                    "WHERE is_live_poe2 = 1 AND (lower(name) = ? OR lower(name) LIKE ?) LIMIT 12",
-                    (q_norm, like_prefix),
+                    "WHERE is_live_poe2 = 1 AND name LIKE ? LIMIT 12",
+                    (like_prefix,),
                 ),
                 (
                     "unique",
                     "SELECT id, name AS title, slot_category AS category FROM uniques "
-                    "WHERE lower(name) = ? OR lower(name) LIKE ? LIMIT 12",
-                    (q_norm, like_prefix),
+                    "WHERE name LIKE ? LIMIT 12",
+                    (like_prefix,),
                 ),
                 (
                     "base_item",
                     "SELECT id, name AS title, item_class AS category FROM base_items "
-                    "WHERE is_live_poe2 = 1 AND (lower(name) = ? OR lower(name) LIKE ?) LIMIT 12",
-                    (q_norm, like_prefix),
+                    "WHERE is_live_poe2 = 1 AND name LIKE ? LIMIT 12",
+                    (like_prefix,),
                 ),
                 (
                     "augment",
                     "SELECT id, name AS title, augment_type AS category FROM augments "
-                    "WHERE lower(name) = ? OR lower(name) LIKE ? LIMIT 12",
-                    (q_norm, like_prefix),
+                    "WHERE name LIKE ? LIMIT 12",
+                    (like_prefix,),
                 ),
                 (
                     "crafting_lever",
                     "SELECT lever_id AS id, name AS title, category FROM crafting_levers "
-                    "WHERE lower(name) = ? OR lower(name) LIKE ? LIMIT 12",
-                    (q_norm, like_sub),
+                    "WHERE name LIKE ? LIMIT 12",
+                    (like_sub,),
                 ),
                 (
                     "spectre",
                     "SELECT id, name AS title, monster_category AS category FROM spectres "
-                    "WHERE lower(name) = ? OR lower(name) LIKE ? LIMIT 12",
-                    (q_norm, like_sub),
+                    "WHERE name LIKE ? LIMIT 12",
+                    (like_sub,),
                 ),
                 (
                     "quest_reward",
@@ -511,8 +522,8 @@ class KnowledgeService:
                     "WHERE node_type NOT IN ('ascendancy_start', 'class_start') "
                     "AND (is_keystone = 1 OR is_notable = 1 OR is_ascendancy = 1 "
                     "OR node_type IN ('multiple_choice_option', 'ascendancy_override')) "
-                    "AND (lower(name) = ? OR lower(name) LIKE ?) LIMIT 12",
-                    (q_norm, like_prefix),
+                    "AND lower(name) GLOB ? ORDER BY rowid LIMIT 12",
+                    (name_prefix,),
                 ),
             ]
             for dtype, sql, params in exact_queries:
@@ -719,14 +730,14 @@ class KnowledgeService:
             rec = self._hydrate_record(dtype, did, round(pts, 3))
             if rec is None:
                 continue
-            self._attach_localized_names(rec)
-            self._attach_patch_1_0_delta(rec)
             t_low = rec.title.lower()
             if rec.kind == "passive" and t_low in seen_passive_node_titles:
                 continue
             dedup = (rec.kind, t_low)
             if rec.kind in ("gem", "base_item", "passive") and dedup in seen_titles_by_type:
                 continue
+            self._attach_localized_names(rec)
+            self._attach_patch_1_0_delta(rec)
             seen_titles_by_type.add(dedup)
             if rec.kind == "passive_node":
                 seen_passive_node_titles.add(t_low)
@@ -926,10 +937,11 @@ class KnowledgeService:
             row = self.db.query_one("SELECT * FROM gems WHERE id = ?", (doc_id,))
             if row is None:
                 return None
-            siblings = self.db.query_all(
-                "SELECT * FROM gems WHERE name = ? AND is_live_poe2 = 1",
-                (row["name"],),
-            )
+            # merge_gem_rows uses this same index for tags and recommendations.
+            path = self.db.db_path
+            by_name, *_ = _gem_index(path, path.stat().st_mtime_ns)
+            name = row["name"]
+            siblings = [r for r in by_name.get(name.casefold(), ()) if r["name"] == name]
             merged = self._merge_gem_rows(siblings or [row])
             copy_note = (
                 "max 1/char (Lineage)"

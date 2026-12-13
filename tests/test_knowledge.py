@@ -566,3 +566,26 @@ def test_explain_mechanic_resolves_skill_and_keystone_entities(service: Knowledg
     keystone = service.explain_mechanic("Chaos Inoculation", limit=3)
     assert keystone.entity is not None and keystone.entity.kind == "keystone"
     assert keystone.facts[0].slug == "keystone_chaos_inoculation"
+
+
+def test_indexed_passive_prefix_preserves_like_wildcards(service: KnowledgeService) -> None:
+    db = service.db
+    for text in ("Poison", "Fire", "cha_s", "spell%", "[a]", "a?b", "x*y"):
+        traced: list[str] = []
+        db.connection.set_trace_callback(traced.append)
+        try:
+            service.search(text)
+        finally:
+            db.connection.set_trace_callback(None)
+        names = next(sql for sql in traced if "lower(en_name) GLOB" in sql)
+        old = db.query_all(
+            "SELECT DISTINCT en_name FROM entity_names WHERE category = 'passive' "
+            "AND (lower(en_name) = ? OR lower(en_name) LIKE ?) LIMIT 12",
+            (text.lower(), text.lower() + "%"),
+        )
+        assert db.query_all(names) == old
+        if text == "Poison":
+            nodes = next(sql for sql in traced if "lower(name) GLOB" in sql)
+            for sql, index in ((names, "idx_entity_names_en"), (nodes, "idx_passive_nodes_name")):
+                plan = db.query_all("EXPLAIN QUERY PLAN " + sql)
+                assert any("SEARCH" in row[3] and index in row[3] for row in plan)

@@ -68,6 +68,8 @@ def _try_stdlib_fast_path(argv: list[str]) -> int | None:
         if sub == "load":
             return _fast_pob_load_guard(rest, **ctrl_kw)
         if sub in (
+            "audit",
+            "supports",
             "what-if",
             "verify",
             "spirit",

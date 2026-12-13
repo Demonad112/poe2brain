@@ -626,7 +626,11 @@ def _emit_fast_json_raw(
         )
         serialized = serialize_json_payload(payload, controls)
     else:
-        serialized = json.dumps(payload, ensure_ascii=False, indent=2)
+        # Clipboard item exports keep their byte-for-byte pretty JSON format.
+        if full or (isinstance(payload, dict) and "pob_item_text" in payload):
+            serialized = json.dumps(payload, ensure_ascii=False, indent=2)
+        else:
+            serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
     sys.stdout.write(serialized + "\n")
     sys.stdout.flush()

@@ -173,6 +173,7 @@ def get_patch_1_0_deltas_path() -> Path:
     return BUNDLED_DATA_DIR / "patch_1_0_deltas.json"
 
 
+@lru_cache(maxsize=4096)
 def _norm_key(raw: str) -> str:
     return re.sub(r"\s+", " ", raw.replace("\u2019", "'").strip()).lower()
 
