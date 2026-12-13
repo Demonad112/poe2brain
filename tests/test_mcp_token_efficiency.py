@@ -75,6 +75,19 @@ def test_compact_mcp_tool_schema_helper() -> None:
     }
 
 
+def test_trade_exchange_string_or_list_schema_preserves_item_types():
+    from jsonschema import Draft202012Validator
+
+    tools = asyncio.run(get_mcp_server("full").list_tools())
+    trade = next(tool for tool in tools if tool.name == "poe2_trade_link")
+    schema = trade.inputSchema["properties"]["exchange_want"]
+    validator = Draft202012Validator(schema)
+    assert validator.is_valid("Divine Orb")
+    assert validator.is_valid(["Divine Orb", "Exalted Orb"])
+    assert not validator.is_valid(["Exalted Orb", 123])
+    assert not validator.is_valid({"id": "exalted"})
+
+
 def test_mcp_list_tools_schema_compacted_and_within_token_budget() -> None:
     async def _collect() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         full = await get_mcp_server("full").list_tools()

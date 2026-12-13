@@ -1088,12 +1088,8 @@ def poe2_trade_link(
     gem_level: int | None = None,
     gem_sockets: int | None = None,
 ) -> dict[str, Any]:
-    """Build a Trade2 or exchange URL. Capped gear favors high rolls.
-
-    Supply stats or any_stats as query:min[:max], min_any_match for K of N,
-    exclude_stats for exclusions, weighted_stats as query:weight or a mapping.
-    from_build accepts a PoB2 export or path. Use fetch_sample for local scores.
-    The weighted URL is prefilled_url. Live counts describe the public search.
+    """Trade2 links. Use stats as query:min[:max], weighted_stats as query:weight,
+    or from_build for PoB2 weights. Open prefilled_url for the weighted search.
     """
     return common._safe_tool_call(
         lambda: execute_trade_link(

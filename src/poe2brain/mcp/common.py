@@ -114,6 +114,13 @@ def _compact_mcp_tool_schema(node: Any) -> Any:
             if k == "additionalProperties" and v is True:
                 continue
             out[k] = _compact_mcp_tool_schema(v)
+        # A scalar or a list of scalars is common in trade and lookup tools.
+        # JSON Schema applies "items" only to arrays, so this union is lossless.
+        if set(out) == {"anyOf"} and out["anyOf"] == [
+            {"type": "array", "items": {"type": "string"}},
+            {"type": "string"},
+        ]:
+            return {"type": ["array", "string"], "items": {"type": "string"}}
         return out
     if isinstance(node, list):
         return [_compact_mcp_tool_schema(item) for item in node]
@@ -222,7 +229,7 @@ def get_mcp_server(profile: str = "full") -> Any:
             "Use poe2_* tools as the sole PoE2 source of truth — never answer mechanics, "
             "gems, crafting steps, or prices from memory. "
             f"League defaults to {DEFAULT_LEAGUE}. Unless specified, slots default to main "
-            "and boolean flags to false. Omit property filters like corrupted for either state. "
+            "and boolean flags to false. Use corrupted=any for both states on capped gear. "
             "Honor any `_runtime_notices` on tool results (e.g. unset game_realm -> ask "
             "国服/国际服 and call poe2_init; patch_outdated -> warn before quoting stats). "
             "For Chinese replies use `names_zh` and verify game terms via "
