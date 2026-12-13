@@ -31,7 +31,7 @@
 >
 > **不会命令行？** 直接把仓库地址 `https://github.com/lifan-builds/poe2brain` 发给你的 AI 助手（Claude Code / Cursor / Codex / Antigravity），说一句 *「帮我把 poe2brain 克隆下来并按 README_ZH.md 装好依赖、初始化 PoB2 并接入 MCP」* 即可全自动完成！
 >
-> **Inspiration & Shoutout:** Inspired by **[流放降临-某雷](https://space.bilibili.com/2132384)** and [`exilemoulei/pob4agents`](https://github.com/exilemoulei/pob4agents) for pioneering agentic *Path of Exile 1* workflows. `poe2brain` is an independent clean-room engine built from the ground up specifically for **Path of Exile 2 (PoE2)** — if you play PoE1, go check out [`pob4agents`](https://github.com/exilemoulei/pob4agents)!
+> **Acknowledgments** · [流放降临-某雷](https://space.bilibili.com/2132384) and [Path-of-Agents/pob4agents](https://github.com/Path-of-Agents/pob4agents) inspired this independently developed PoE2 engine. Their project supports PoE1 and now ships `p4a2` for PoE2.
 
 ---
 
@@ -123,6 +123,9 @@ uv run poe2 pob radius-jewels --jewel "Controlled Metamorphosis" --slot main
 # Find 30% movement boots and rank under budget by Life plus twice total resistance
 uv run poe2 trade search --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --fetch-sample 3
 
+# Find a Heroic Tragedy with Vorana and seed 1234
+uv run poe2 trade link --unique "Heroic Tragedy" --stat "timeless Vorana:1234:1234" --offline
+
 # Live trade2 upgrades ranked by real PoB2 gain (auto-simulating +20% Quality & Runes)
 uv run poe2 trade upgrades --equip-slot "Weapon 1" --max-exalted 50 --slot main
 
@@ -200,6 +203,8 @@ uv run poe2 bootstrap pob2
 # Verify engine, synced PoE2 SQLite gamedata DB, and PoB2 runtime readiness
 uv run poe2 version --json
 ```
+
+To upgrade a source checkout on Windows, macOS or Linux, run `uv run poe2 update` from the project directory. It pulls the latest code, syncs dependencies and refreshes PoB2.
 
 > **Optional native Rust crafting accelerator (source installs):** PyPI / `uvx` installs ship as a pure-Python `py3-none-any` wheel and need no Rust compiler. If you develop from a source checkout and have Rust installed, run `./scripts/build_craft_core.sh` once to compile `poe2_craft_core` natively (pass `--wasm` to also build the browser WASM kernel); `poe2brain` auto-loads it when present and transparently falls back to pure Python otherwise.
 

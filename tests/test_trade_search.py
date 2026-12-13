@@ -19,6 +19,7 @@ from poe2brain.trade import build_search
 from poe2brain.trade.ee2_bundle import get_default_bundle
 from poe2brain.trade.link_builder import build_trade_link
 from poe2brain.trade.ranking import public_budget_body
+from poe2brain.trade.stat_matcher import STAT_ID_RE
 
 
 @pytest.fixture(autouse=True)
@@ -338,3 +339,64 @@ def test_exact_gem_fields_and_conflicting_range():
 def test_local_defensive_mod_resolution(category, expected):
     link = build_trade_link(category=category, stats=["es:25"], live=False)
     assert link.resolved_filters[0].trade_ids == [expected]
+
+
+@pytest.mark.parametrize("alias", ["body", "body_armour", "body-armour", "chest"])
+def test_body_trade_category(alias):
+    query = cli("link", "--category", alias)["trade2_query"]["query"]
+    assert query["filters"]["type_filters"]["filters"]["category"]["option"] == "armour.chest"
+
+
+@pytest.mark.parametrize(
+    "conqueror,option,jewel",
+    [
+        ("Vorana", 21, "英雄的悲歌"),
+        ("Medved", 22, "英雄悲劇"),
+        ("Olroth", 23, "Heroic Tragedy"),
+        ("Amanamu", 24, "不朽之恨"),
+        ("Kulemak", 25, "不朽恨意"),
+        ("Kurgal", 26, "Undying Hate"),
+        ("Tecrod", 27, "Undying Hate"),
+        ("Ulaman", 28, "Undying Hate"),
+    ],
+)
+def test_timeless_conqueror_trade_options(conqueror, option, jewel):
+    query = cli("link", "--unique", jewel, "--stat", f"timeless {conqueror}:1234:1234")[
+        "trade2_query"
+    ]["query"]
+    assert query["name"] == ("Heroic Tragedy" if option <= 23 else "Undying Hate")
+    assert query["status"] == {"option": "securable"}
+    assert query["stats"][0]["filters"] == [
+        {"id": "explicit.stat_3418580811", "value": {"option": option, "min": 1234, "max": 1234}}
+    ]
+    by_id = build_trade_link(
+        stats=[f"explicit.stat_3418580811|{option}"], live=False
+    ).trade2_query["query"]
+    assert by_id["stats"][0]["filters"][0]["value"] == {"option": option}
+
+
+def test_trade_stat_schema_covers_official_metadata():
+    bundle = get_default_bundle()
+    assert len(bundle.official_stats_flat) == bundle.manifest["official_trade2_stat_count"]
+    ids = {tid for _, tid, _ in bundle.official_stats_flat}
+    assert all(STAT_ID_RE.fullmatch(tid) for tid in ids)
+    assert {f"explicit.stat_3418580811|{option}" for option in range(21, 29)} <= ids
+    for tid in ("explicit.forgemarked|1", "skill.reap", "sanctum.sanctum_effect_62326"):
+        assert tid in ids
+        query = build_trade_link(stats=[tid], live=False).trade2_query["query"]
+        assert query["stats"][0]["filters"][0]["id"] == tid.partition("|")[0]
+    for bad in (
+        "explicit.stat_",
+        "crafted.stat_x",
+        "explicit.forgemarked|",
+        "explicit.stat_3418580811|24|1",
+        "skill.stat_no",
+        "skill.fake_spell",
+        "skill." + "a" * 65,
+        "sanctum.sanctum_effect_1x",
+    ):
+        assert not STAT_ID_RE.match(bad)
+    with pytest.raises(ValueError, match="Unknown Trade2"):
+        build_trade_link(stats=["explicit.stat_3418580811|99"], live=False)
+    with pytest.raises(ValueError, match="Unrecognized"):
+        build_trade_link(stats=["timeless unknown"], live=False)

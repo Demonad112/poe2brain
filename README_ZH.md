@@ -27,7 +27,7 @@
 
 </div>
 
-> **灵感致谢：** 特别感谢 UP 主 **[流放降临-某雷](https://space.bilibili.com/2132384)** 与他的流放 1 开源项目 [`exilemoulei/pob4agents`](https://github.com/exilemoulei/pob4agents) 把「PoE 接 AI 助手」这条路趟了出来！`poe2brain` 是受其启发、专为 **《流放之路 2》（PoE2）** 从零独立编写的姊妹引擎；玩一代的兄弟强烈推荐去支持雷哥的 [`pob4agents`](https://github.com/exilemoulei/pob4agents)！
+> **灵感致谢** · 感谢 [流放降临-某雷](https://space.bilibili.com/2132384) 和 [Path-of-Agents/pob4agents](https://github.com/Path-of-Agents/pob4agents) 带来的启发。该项目支持流放 1，也已推出面向流放 2 的 `p4a2`。`poe2brain` 是独立开发的流放 2 引擎。
 
 ---
 
@@ -162,6 +162,8 @@ flowchart TB
 
 ### 第 2 步：下载并初始化 `poe2brain`
 
+已有源码安装的用户可在项目目录运行 `uv run poe2 update`，国内镜像用户运行 `uv run poe2 update --cn`。
+
 ```bash
 git clone https://github.com/lifan-builds/poe2brain.git
 cd poe2brain
@@ -246,6 +248,9 @@ uv run poe2 pob radius-jewels --jewel "Controlled Metamorphosis" --slot main
 
 # 找 30% 移速鞋，按生命加两倍总抗性排序
 uv run poe2 trade search --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --fetch-sample 3
+
+# 搜索沃拉娜（Vorana）且种子为 1234 的英雄的悲歌
+uv run poe2 trade link --unique "Heroic Tragedy" --stat "timeless Vorana:1234:1234" --offline
 
 # 4. 市集 50E 内按 PoB2 权重搜提升（自动模拟补满 20% 品质 + 高级符文再算真伤）
 uv run poe2 trade upgrades --equip-slot "Weapon 1" --max-exalted 50 --slot main

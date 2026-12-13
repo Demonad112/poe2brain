@@ -1184,8 +1184,8 @@ def _resolve_spec_to_candidate(
         raise ValueError(f"Ambiguous stat {spec.raw!r}. Use a specific stat ID from {suggestions}")
     if best.score < 75:
         raise ValueError(f"Unrecognized PoE2 trade stat {spec.raw!r}. Try --search-stats.")
-    if STAT_ID_RE.match(normalized_query):
-        tid = best.trade_ids[0].partition("|")[0]
+    if STAT_ID_RE.fullmatch(best.ref):
+        tid = best.trade_ids[0]
         label = next((text for _, key, text in bundle.official_stats_flat if key == tid), None)
         if label is None:
             raise ValueError(f"Unknown Trade2 stat ID {tid!r}. Try --search-stats.")

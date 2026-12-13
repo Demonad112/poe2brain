@@ -46,7 +46,14 @@ PLACEHOLDER_MAP: tuple[tuple[tuple[int, ...], ...], ...] = (
 NUMBER_TOKEN_RE = re.compile(r"(?<!\d|\))(?P<val>[+-]?\d+(?:\.\d+)?)")
 WORD_TOKEN_RE = re.compile(r"[a-z0-9+]+")
 STAT_ID_RE = re.compile(
-    r"^(?:explicit|implicit|fractured|desecrated|rune|enchant|crafted|sanctum|skill|pseudo)\."
+    r"\A(?:"
+    r"(?:explicit|implicit|fractured|desecrated|rune|enchant|crafted|sanctum|skill)"
+    r"\.stat_[0-9]{1,10}(?:\|[0-9]{1,10})?"
+    r"|explicit\.forgemarked\|[0-9]{1,10}"
+    r"|sanctum\.sanctum_effect_[0-9]{1,10}"
+    r"|pseudo\.pseudo_[a-z][a-z0-9_]{0,63}"
+    r"|skill\.(?!stat_|synthetic|placeholder|fake|dummy)[a-z][a-z0-9_]{3,63}"
+    r")\Z"
 )
 DISCRETE_EXACT_MIN_RE = re.compile(
     r"(?:\bLevel of all\b|\badditional Arrows?\b|\badditional Projectiles?\b"
@@ -779,6 +786,21 @@ def resolve_natural_stat(
         q_clean = dom_match.group("rest").strip()
         explicit_domain_req = True
 
+    # The EE2 alternate-tree seed references end with the conqueror name.
+    # Use the associated Trade2 option, leaving numeric bounds for the seed.
+    timeless = re.fullmatch(r"(?:timeless(?: conqueror)?|conqueror)\s+(\S+)", q_clean, re.I)
+    if timeless:
+        name = timeless[1].casefold()
+        for stat in bundle.stats:
+            if (
+                stat.get("id") == "local_unique_jewel_alternate_tree_seed"
+                and stat["ref"].rsplit(" ", 1)[-1].casefold() == name
+            ):
+                q_clean = stat["trade"]["ids"]["explicit"][0]
+                break
+        else:
+            return []
+
     if not q_clean.isascii():
         from poe2brain.i18n.catalog import get_locale_catalog
         from poe2brain.i18n.modifiers import canonical_item_modifier
@@ -799,7 +821,7 @@ def resolve_natural_stat(
         else:
             q_clean = canonical_item_modifier(q_clean)
 
-    if STAT_ID_RE.match(q_clean):
+    if STAT_ID_RE.fullmatch(q_clean):
         base_id, _, opt_part = q_clean.partition("|")
         dom = base_id.split(".", 1)[0]
         opt_val: int | str | None = None
@@ -815,6 +837,9 @@ def resolve_natural_stat(
                 option_value=opt_val,
             )
         ]
+
+    if re.match(r"^[a-z]+\.", q_clean):
+        raise ValueError(f"Unknown Trade2 stat ID {q_clean!r}.")
 
     q_norm = re.sub(r"\s+", " ", q_clean.lower()).lstrip("+")
     q_norm_noval = re.sub(r"^\d+(?:\.\d+)?%?\+?\s+", "", q_norm)

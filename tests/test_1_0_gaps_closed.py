@@ -384,6 +384,16 @@ def test_11_dec_and_hotfixes_1_6_mechanics_deltas_and_fts_search() -> None:
         for term in ("Hotfix 4", "Hotfix 5", "Compound Fracture", "40–145%", "Stout Crossbow"):
             assert term in hf.poe2_live_rule
 
+        recovery = (
+            "Every 4 seconds, Recover 1 Life for every 0.2 "
+            "Life Recovery per second from Regeneration"
+        )
+        assert recovery in hf.poe2_live_rule
+        igniferis = db.query_one("SELECT explicits_json FROM uniques WHERE name = 'Igniferis'")
+        assert recovery in igniferis["explicits_json"]
+        restriction = "CANNOT kill enemies with Hits and CANNOT inflict Damaging Ailments"
+        assert restriction in hf.poe2_live_rule
+
         ver = verify_mechanics(db)
         assert ver.conflict_count == 0
 
@@ -406,9 +416,11 @@ def test_11_dec_and_hotfixes_1_6_mechanics_deltas_and_fts_search() -> None:
 
     ign = lookup_1_0_delta("Igniferis", "unique")
     assert ign is not None and "Hotfix 5" in ign.summary
+    assert "1 Life per 0.2 Life Regen/s" in ign.summary
 
     shroud = lookup_1_0_delta("Shroud", "skill_gem")
     assert shroud is not None and "Hotfix 4" in shroud.summary
+    assert "killing with Hits or inflicting Damaging Ailments" in shroud.summary
 
     titan = lookup_1_0_delta("Titan", "ascendancy")
     assert titan is not None and "Hulking Form" in titan.summary
