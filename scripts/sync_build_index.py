@@ -388,7 +388,7 @@ def _hydrate_pob_record(
             "class_name": insp.class_name,
             "ascendancy_name": insp.ascendancy_name or rec.get("ascendancy_name"),
             "level": insp.level,
-            "main_skill": insp.main_skill or rec.get("main_skill"),
+            "main_skill": insp.main_skill,
             "active_skills": insp.active_skills,
             "support_gems": insp.support_gems,
             "unique_items": insp.unique_items,
@@ -481,8 +481,7 @@ def _enrich_records_with_pob2(
                         "item_rarity_pct": round(float(sus.item_rarity_pct), 1),
                         "audit_patch": POE2_PATCH,
                     }
-                    if sus.main_skill and float(sus.effective_dps) > 0:
-                        cached["main_skill"] = sus.main_skill
+                    cached["main_skill"] = sus.main_skill
                     audited += 1
                 except Exception as exc:
                     print(

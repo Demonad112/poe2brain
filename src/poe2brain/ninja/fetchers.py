@@ -486,7 +486,7 @@ def refresh_live_top_records(
                     "class_name": insp.class_name,
                     "ascendancy_name": insp.ascendancy_name,
                     "level": insp.level,
-                    "main_skill": insp.main_skill or cand.get("main_skill"),
+                    "main_skill": insp.main_skill,
                     "active_skills": insp.active_skills,
                     "support_gems": insp.support_gems,
                     "unique_items": insp.unique_items,

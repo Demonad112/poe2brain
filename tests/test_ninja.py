@@ -409,7 +409,8 @@ def test_multi_facet_search_and_guardrails(tmp_path: Path) -> None:
 
         rep_all = svc.search_builds("Forbidden Rites", limit=20)
         assert rep_all.corpus_total_builds == len(sample_builds)
-        assert rep_all.matched_builds == rep_all.corpus_total_builds
+        # Two utility-only exports (War Banner and Convalescence) have no damage group.
+        assert rep_all.matched_builds == rep_all.corpus_total_builds - 2
         assert len(rep_all.builds) == 20
         assert rep_all.top_ascendancies
         assert rep_all.top_skills
@@ -1041,10 +1042,14 @@ def test_live_refresh_clears_previous_audit_in_results_and_store(tmp_path: Path)
                 "character": "Hero",
                 "league": "Forbidden Rites",
                 "pob_code": '<PathOfBuilding2><Build level="90"/></PathOfBuilding2>',
+                "main_skill": "Ice Shot",
                 "dewatered_dps": 900,
             }
         )
-        entry = svc.search_builds("Forbidden Rites", refresh_live_top=1).builds[0]
+        result = svc.search_builds("Forbidden Rites", refresh_live_top=1)
+        assert not result.builds
+        entry = svc.search_builds("Forbidden Rites", sort_by="level").builds[0]
+        assert entry.main_skill is None
         assert entry.level == 91 and entry.dewatered_dps is None
         assert svc.build_store.find_character("Player", "Hero")["dewatered_dps"] is None
 
@@ -1247,3 +1252,33 @@ def test_character_export_without_damage_skills_is_flagged(tmp_path: Path) -> No
         assert svc.build_store.find_character("acct-1234", "UtilityOnly") is None
     assert imp.notes and imp.notes[0].startswith("export_missing_main_skill:")
     assert "Herald of Ice" in imp.notes[0]
+
+
+@pytest.mark.parametrize("skill", ["Shield Wall", "Flameblast", "Ice Shot"])
+def test_utility_selection_uses_exported_damage_group(skill: str) -> None:
+    inspected = inspect_pob2_xml_or_code(f"""<PathOfBuilding2><Build mainSocketGroup="1"/>
+        <Skills>
+            <Skill><Gem nameSpec="War Banner"/></Skill>
+            <Skill><Gem nameSpec="Wind Dancer"/></Skill>
+            <Skill><Gem nameSpec="{skill}"/></Skill>
+        </Skills></PathOfBuilding2>""")
+    assert inspected.main_skill == skill
+
+
+def test_dps_ranking_excludes_utility_and_zero_damage_exports() -> None:
+    from poe2brain.models.ninja import NinjaSnapshotInfo
+    from poe2brain.ninja.scoring import filter_and_rank_builds, parse_search_query
+
+    records = [
+        {"main_skill": "War Banner", "active_skills": ["Wind Dancer"], "effective_dps": 999},
+        {"main_skill": None, "active_skills": ["Ice Shot"], "effective_dps": 800},
+        {"main_skill": "Wind Dancer", "active_skills": ["Ice Shot"], "effective_dps": 50},
+    ]
+    snap = NinjaSnapshotInfo(league_name="Standard", league_url="standard")
+    ranked = filter_and_rank_builds(records, parse_search_query(sort_by="dps"), primary_snap=snap)
+    assert [r["main_skill"] for r in ranked.top_records] == ["Ice Shot"]
+    by_level = filter_and_rank_builds(
+        records, parse_search_query(sort_by="level"), primary_snap=snap
+    )
+    assert len(by_level.top_records) == 3
+    assert by_level.dps_distribution.max == 50

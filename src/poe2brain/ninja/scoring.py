@@ -996,6 +996,23 @@ def filter_and_rank_builds(
         ):
             continue
 
+        ms_main = raw_rec.get("main_skill")
+        if ms_main and all(is_non_primary_skill(name) for name in _expand_skill_terms(ms_main)):
+            ms_main = next(
+                (
+                    sk for sk in sk_cands
+                    if any(not is_non_primary_skill(name) for name in _expand_skill_terms(sk))
+                ),
+                None,
+            )
+        # A utility-only or zero-damage export can still carry a stale aggregate FullDPS.
+        if (
+            not ms_main
+            and (sk_cands or raw_rec.get("effective_dps") or raw_rec.get("pob_code"))
+            and (query.eff_sort == "dps" or query.eff_min_dps is not None)
+        ):
+            continue
+
         dew_dps = raw_rec.get("dewatered_dps")
         real_dps = (
             float(dew_dps)
@@ -1041,13 +1058,6 @@ def filter_and_rank_builds(
         ):
             continue
 
-        raw_main = raw_rec.get("main_skill")
-        if raw_main and is_non_primary_skill(str(raw_main)):
-            for alt_sk in raw_rec.get("active_skills") or ():
-                if not is_non_primary_skill(str(alt_sk)):
-                    raw_main = str(alt_sk)
-                    break
-        ms_main = raw_main
         if ms_main:
             ms_norms = _expand_skill_norm_tokens(_norm_token(str(ms_main)))
             c_skill_cnt = max(1, sum(corpus_skill_counts.get(n, 0) for n in ms_norms))
@@ -1062,8 +1072,7 @@ def filter_and_rank_builds(
         )
 
         enriched = dict(raw_rec)
-        if ms_main:
-            enriched["main_skill"] = ms_main
+        enriched["main_skill"] = ms_main
         enriched["ascendancy_share_pct"] = asc_share
         enriched["corpus_skill_count"] = c_skill_cnt
         enriched["mobility_tags"] = mob_tags
@@ -1109,7 +1118,7 @@ def filter_and_rank_builds(
     for r in matched:
         asc_label = str(r.get("ascendancy_name") or r.get("class_name") or "Unknown")
         asc_counts[asc_label] += 1
-        ms = r.get("main_skill") or (r["active_skills"][0] if r.get("active_skills") else None)
+        ms = r.get("main_skill")
         if ms:
             skill_counts[str(ms)] += 1
 
@@ -1229,7 +1238,11 @@ def filter_and_rank_builds(
         top_passive_nodes=_top_facets(passive_node_counts, denom, limit=20),
         top_weapons=_top_facets(weap_counts, denom),
         supports_scope=supports_scope,
-        dps_distribution=_stat_summary(float(r.get("effective_dps") or 0.0) for r in matched),
+        dps_distribution=_stat_summary(
+            float(r["effective_dps"])
+            for r in matched
+            if r.get("main_skill") and r.get("effective_dps") is not None
+        ),
         ehp_distribution=_stat_summary(float(r.get("total_ehp") or 0.0) for r in matched),
         life_distribution=_stat_summary(float(r.get("life") or 0.0) for r in matched),
         es_distribution=_stat_summary(float(r.get("energy_shield") or 0.0) for r in matched),

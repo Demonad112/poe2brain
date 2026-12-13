@@ -687,8 +687,6 @@ class NinjaBuildsService:
             primary_snap=primary_snap,
             limit=limit,
         )
-        notes.extend(ranked.ssf_notes)
-
         refresh_notes = _refresh_live_top_records(
             self,
             ranked.top_records,
@@ -696,6 +694,15 @@ class NinjaBuildsService:
             refresh_live_top=refresh_live_top,
             force_refresh=force_refresh,
         )
+        if refresh_live_top > 0 and ranked.top_records:
+            # A fresh export can invalidate a cached damage group or change its DPS.
+            ranked = _filter_and_rank_builds(
+                [*ranked.top_records, *ranked.matched[len(ranked.top_records):]],
+                query,
+                primary_snap=primary_snap,
+                limit=limit,
+            )
+        notes.extend(ranked.ssf_notes)
         notes.extend(refresh_notes)
 
         entries = [

@@ -341,7 +341,8 @@ ON CONFLICT(league_slug, mode, account_norm, character_norm) DO UPDATE SET
     class_name = excluded.class_name,
     ascendancy_name = COALESCE(excluded.ascendancy_name, builds.ascendancy_name),
     level = excluded.level,
-    main_skill = COALESCE(excluded.main_skill, builds.main_skill),
+    main_skill = CASE WHEN excluded.pob_code IS NOT NULL THEN excluded.main_skill
+                      ELSE COALESCE(excluded.main_skill, builds.main_skill) END,
     active_skills_json = excluded.active_skills_json,
     support_gems_json = excluded.support_gems_json,
     unique_items_json = excluded.unique_items_json,
