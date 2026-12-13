@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 from itertools import combinations, islice, zip_longest
 from typing import TYPE_CHECKING, Any, Literal
 
-from poe2brain.pob.audit import _POB2_1_0_REMOVED_SUPPORTS
+from poe2brain.pob.audit_patch_rules import _POB2_1_0_REMOVED_SUPPORTS
 from poe2brain.pob.fix_gaps.parsers import _parse_stat_gains, _score_coverage
 from poe2brain.pob.optimizer import _plan_rune_sockets
 from poe2brain.pob.tree_ops import _build_passives

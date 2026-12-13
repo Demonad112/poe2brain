@@ -1077,7 +1077,7 @@ def rank_support_gems(
     if callable(sync_overlay):
         sync_overlay()
 
-    from poe2brain.pob.audit import _POB2_1_0_REMOVED_SUPPORTS
+    from poe2brain.pob.audit_patch_rules import _POB2_1_0_REMOVED_SUPPORTS
 
     params["excludeGems"] = sorted(_POB2_1_0_REMOVED_SUPPORTS)
 

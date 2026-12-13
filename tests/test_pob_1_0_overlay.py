@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import re
+import shutil
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ from poe2brain.pob.audit import (
     is_pob2_1_0_calc_drift_active,
 )
 from poe2brain.pob.bridge import (
+    BRIDGE_LUA_PATH,
     Pob2Bridge,
     has_native_pob2_1_0_data,
     resolve_default_patch_overlay,
@@ -234,6 +236,19 @@ def test_patch_overlay_defaults_follow_data_independently_of_tree(
     # Explicit env override still permits A/B diff mode
     monkeypatch.setenv("POE2BRAIN_POB_PATCH_OVERLAY", "off")
     assert resolve_default_patch_overlay(has_native_1_0_data=False) == "off"
+
+
+def test_native_1_0_boot_and_import_without_legacy_parser(tmp_path: Path) -> None:
+    lua = shutil.copytree(
+        BRIDGE_LUA_PATH.parent, tmp_path / "lua", ignore=shutil.ignore_patterns("legacy_mods.lua")
+    )
+    with Pob2Bridge(bridge_lua_path=lua / BRIDGE_LUA_PATH.name, use_daemon=False) as bridge:
+        assert bridge.ping()["hasNative10Data"] is True
+        xml = _minimal_pob_xml(tree_version="1_0", skills=[("Fireball", [])])
+        bridge.call("load_build_xml", {"slot": "native", "xml": xml})
+        result = bridge.set_patch_overlay("1.0", slot="native", force_refresh=True)
+        assert result["autoDisabledByNativeData"] is True
+        assert result["stats"]["IgniteDuration"] == 5
 
 
 def test_native_1_0_disables_formula_overlay(live_bridge: Pob2Bridge) -> None:

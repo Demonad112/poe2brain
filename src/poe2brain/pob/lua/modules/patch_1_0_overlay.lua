@@ -15,7 +15,11 @@ return function(ctx)
 	-- Capture the baseline and detect native data before installing any formula hooks.
 	local catalog = loadOverlayModule("catalog")
 	local core = loadOverlayModule("core", catalog)
-	local syncAllLoadedTrees10 = loadOverlayModule("mod_parser", core)
+	local parseLegacyMod
+	if not core.hasNative10Data then
+		parseLegacyMod = loadOverlayModule("legacy_mods", core)
+	end
+	local syncAllLoadedTrees10 = loadOverlayModule("mod_parser", core, parseLegacyMod)
 	local items = loadOverlayModule("items", catalog, core)
 	local getOverlayNodesInRadius = loadOverlayModule("calcs", catalog, core, items)
 	local registerCharmExports = loadOverlayModule("imports", core)
@@ -39,7 +43,7 @@ return function(ctx)
 		if core.useSixCharmSlots() and build and build.itemsTab then
 			core.ensureOverlayCharmSlots(build.itemsTab)
 		end
-		if changed or (opts and opts.forceRefresh) then
+		if (changed and not core.hasNative10Data) or (opts and opts.forceRefresh) then
 			if GlobalCache and GlobalCache.cachedData then
 				wipeGlobalCache()
 			end

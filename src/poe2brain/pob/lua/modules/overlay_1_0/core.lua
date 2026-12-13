@@ -443,7 +443,7 @@ return function(ctx, catalog)
 	-- so overlay never double-halves Wand bonuses or double-applies Withered Chaos Hit damage taken.
 	local upstreamHandlesArcaneArcheryWand = false
 	local upstreamHandlesWitheringDisintegration = false
-	if origParseMod then
+	if not hasNative10Data and origParseMod then
 		local lAA, exAA = origParseMod("50% less bonuses gained from Equipped Wand")
 		if type(lAA) == "table" and #lAA > 0 and not exAA then
 			upstreamHandlesArcaneArcheryWand = true

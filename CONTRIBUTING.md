@@ -20,6 +20,24 @@ Pull requests back to this repository are welcome.
 Bug fixes, documentation, and focused pull requests are welcome. Fork the repository, make your
 change on a branch, and open a pull request against `main`.
 
+## Testing PoB2 imports
+
+Run `./scripts/bootstrap_pob2.sh` and `./scripts/build_craft_core.sh` before the suite.
+The passive tree version and formula data can differ. Check `hasNative10Data` in
+the bridge ping before attributing a result to the 1.0 overlay. The native runtime
+should boot without the legacy modifier parser. The isolated legacy fixture in
+`tests/test_pob_1_0_overlay.py` exercises switching the overlay on and off.
+
+WeGame and GGG character imports preserve the supplied quest state. Other exports
+at level 65 or higher can trigger a one-time repair when every fixed reward is
+unchecked. Test a successful import, a failed replacement and a reload after
+clearing rewards. The original slot and subsequent edits should survive.
+
+```sh
+uv run pytest tests/test_pob_1_0_overlay.py tests/test_cn_equipment_source.py \
+  tests/test_pob_oauth.py tests/test_pob.py
+```
+
 ## License
 
 poe2brain is open source under [GPL-3.0-only](LICENSE) with the Section 7 attribution terms in

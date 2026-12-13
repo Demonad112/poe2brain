@@ -86,10 +86,10 @@ def _evaluate_hc_rip_risks(
     lang: str | None = None,
 ) -> tuple[list[HcRipRisk], bool, list[str]]:
     """Evaluate PoE2 1.0.0 Pinnacle Boss & Hardcore one-shot / sustain hazards."""
-    from poe2brain.pob.audit import (
+    from poe2brain.pob.audit_drift import is_pob2_1_0_calc_drift_active
+    from poe2brain.pob.audit_patch_rules import (
         _OFFICIAL_1_0_SOURCE_NOTE_EN,
         _OFFICIAL_1_0_SOURCE_NOTE_ZH,
-        is_pob2_1_0_calc_drift_active,
     )
 
     is_pre_1_0_tree = is_pob2_1_0_calc_drift_active(loaded_tree_version=loaded_tree_version)

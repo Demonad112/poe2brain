@@ -26,7 +26,7 @@ return function(ctx, core)
 	-- 1. Renamed gem alias bridge across ctx.findGemDataByIdentifier, SkillsTab:FindSkillGem, SkillsTab:LoadSkill.
 	do
 		local origFindGem = ctx.findGemDataByIdentifier
-		if type(origFindGem) == "function" then
+		if not core.hasNative10Data and type(origFindGem) == "function" then
 			ctx.findGemDataByIdentifier = function(ident, isSupportHint)
 				local found = origFindGem(ident)
 				if found then
@@ -49,7 +49,7 @@ return function(ctx, core)
 		local skillsTabCls = common.classes.SkillsTab
 		if type(skillsTabCls) == "table" then
 			local origFindSkillGem = skillsTabCls.FindSkillGem
-			if type(origFindSkillGem) == "function" then
+			if not core.hasNative10Data and type(origFindSkillGem) == "function" then
 				function skillsTabCls:FindSkillGem(nameSpec)
 					local err, found = origFindSkillGem(self, nameSpec)
 					if found then
