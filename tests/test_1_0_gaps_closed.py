@@ -393,6 +393,8 @@ def test_11_dec_and_hotfixes_1_6_mechanics_deltas_and_fts_search() -> None:
         assert recovery in igniferis["explicits_json"]
         restriction = "CANNOT kill enemies with Hits and CANNOT inflict Damaging Ailments"
         assert restriction in hf.poe2_live_rule
+        assert "Gemling Mage's Lightning Slam skill now deals 75% less Damage" in hf.poe2_live_rule
+        assert "post/4505" in hf.source_ref
 
         ver = verify_mechanics(db)
         assert ver.conflict_count == 0

@@ -325,7 +325,12 @@ def test_patch_1_0_keystones_ascendancies_uniques_augments_and_bases_grounded() 
     redblade = lookup_1_0_delta("Redblade Banner", "unique")
     assert redblade is not None and "Redblade Ferocity" in redblade.summary
     acidic = lookup_1_0_delta("Acidic Concoction", "skill_gem")
-    assert acidic is not None and "Necrotic Poison" in acidic.summary
+    pathfinder = lookup_1_0_delta("Pathfinder", "ascendancy")
+    for entry in (acidic, pathfinder):
+        assert entry is not None
+        assert "refreshes only those newly converted stacks" in entry.summary
+        assert "Existing Necrotic Poisons expire on their original timers" in entry.summary
+        assert any("transforms all poison on it" in line for line in entry.details)
     lifesprig_rune = lookup_1_0_delta("Legacy of Lifesprig", "augment")
     assert lifesprig_rune is not None and "Overgrown" in lifesprig_rune.summary
     stormweaver = lookup_1_0_delta("Stormweaver", "ascendancy")
@@ -650,5 +655,3 @@ def test_patch_1_0_crafting_deltas_forgemarks_fluxes_traps_and_hotfix7() -> None
     assassin = lookup_1_0_delta("The Assassin", "ascendancy")
     assert assassin is not None and "Hotfix 7" in assassin.summary
     assert any("Prospero's Coins" in d for d in assassin.details)
-
-

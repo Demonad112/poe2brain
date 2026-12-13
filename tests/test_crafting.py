@@ -994,4 +994,3 @@ def test_resistance_flux_rules_and_breach_ring_warning(engine: ModPoolEngine) ->
     breach_warns = collect_1_0_crafting_pool_warnings(breach_ring, [max_q])
     assert any("50%" in w and "Breach Ring" in w for w in breach_warns)
     assert collect_1_0_crafting_pool_warnings(ring, [max_q]) == []
-

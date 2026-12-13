@@ -222,12 +222,16 @@ def build_ggg_milestone_pack(
                 nid for nid, nd in tree.nodes.items() if nd.is_class_start
             ]
 
-        asc_starts: list[int] = []
-        for nid, nd in tree.nodes.items():
-            if nd.is_ascendancy_start and (
-                not base_asc or (nd.ascendancy_name or "").lower() == base_asc.lower()
-            ):
-                asc_starts.append(nid)
+        # The planner stores an internal ID (Ranger3), the tree uses a name (Pathfinder).
+        asc_starts = [
+            asc.start_node_id
+            for asc in tree.ascendancies.values()
+            if asc.start_node_id is not None
+            and (
+                not base_asc
+                or base_asc.casefold() in {asc.name.casefold(), (asc.internal_id or "").casefold()}
+            )
+        ]
 
         for nid in _bfs_order_within_allocated(main_nids, class_starts, tree):
             if nid in entry_by_nid:
@@ -264,11 +268,6 @@ def build_ggg_milestone_pack(
         else:
             kept_asc = copy.deepcopy(asc_ordered_entries[: spec.max_ascendancy_passives])
 
-        milestone_asc = (
-            ""
-            if (spec.max_ascendancy_passives is not None and spec.max_ascendancy_passives <= 0)
-            else base_asc
-        )
         milestone_skills = [
             _cap_skill_for_milestone(
                 sk,
@@ -292,7 +291,7 @@ def build_ggg_milestone_pack(
                 + (f", {len(kept_asc)} ascendancy" if kept_asc else "")
                 + ")."
             ),
-            "ascendancy": milestone_asc,
+            **({"ascendancy": base_asc} if base_asc else {}),
             "passives": kept_main + kept_asc,
             "skills": milestone_skills,
             "inventory_slots": milestone_inv,
@@ -314,7 +313,7 @@ def build_ggg_milestone_pack(
         "schema_version": 1,
         "base_name": base_name,
         "class_name": class_name,
-        "ascendancy": base_asc,
+        **({"ascendancy": base_asc} if base_asc else {}),
         "total_passives": len(main_ordered_entries) + len(asc_ordered_entries),
         "milestones": milestone_rows,
     }

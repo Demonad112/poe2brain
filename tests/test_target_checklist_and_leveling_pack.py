@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 
+from poe2brain.knowledge.tree import load_passive_tree_from_sqlite
 from poe2brain.pob.bridge import Pob2Bridge
 from poe2brain.pob.leveling_pack import build_ggg_milestone_pack
 from poe2brain.pob.service import BuildService
@@ -43,13 +44,23 @@ def _build_xml(
 
 def test_build_ggg_milestone_pack_monotonic_unit() -> None:
     base_doc = {
-        "name": "Lich Arc",
+        "name": "Pathfinder Arc",
         "author": "tester",
-        "ascendancy": "Lich",
-        "passives": [
-            {"id": f"node_{i}", "weapon_set": 0} for i in range(95)
-        ]
-        + [{"id": f"AscendancyWitch3Node{i}", "weapon_set": 0} for i in range(8)],
+        "ascendancy": "Ranger3",
+        "passives": [{"id": f"node_{i}", "weapon_set": 0} for i in range(95)]
+        + [
+            {"id": f"AscendancyRanger3{suffix}", "weapon_set": 0}
+            for suffix in (
+                "Notable5",
+                "Small5",
+                "Small1",
+                "Notable4",
+                "Small3",
+                "Notable2",
+                "Small4",
+                "Notable1_",
+            )
+        ],
         "skills": [
             {
                 "id": "Metadata/Items/Gems/SkillGemArc",
@@ -57,9 +68,12 @@ def test_build_ggg_milestone_pack_monotonic_unit() -> None:
                 "support_skills": ["Sup1", "Sup2", "Sup3", "Sup4", "Sup5"],
             }
         ],
-        "inventory_slots": [{"inventory_id": "Weapon", "additional_text": "Wand"}],
+        "inventory_slots": [
+            {"inventory_id": "Weapon1", "additional_text": "Wand"},
+            {"inventory_id": "Flask1", "slot_x": 2, "slot_y": 0},
+        ],
     }
-    pack = build_ggg_milestone_pack(base_doc, class_name="Witch", tree=None)
+    pack = build_ggg_milestone_pack(base_doc, class_name="Ranger")
     assert pack["format"] == "ggg_build_pack"
     assert [m["id"] for m in pack["milestones"]] == [
         "act1",
@@ -70,17 +84,39 @@ def test_build_ggg_milestone_pack_monotonic_unit() -> None:
     ]
     counts = [m["passive_count"] for m in pack["milestones"]]
     assert counts == [16, 42, 68, 88, 95]
-    # Act 1 omits ascendancy, caps supports to 2 and gem level to 5
+    for m, count in zip(pack["milestones"], (0, 2, 4, 6, 8), strict=True):
+        assert m["build"]["ascendancy"] == "Ranger3"
+        assert m["ascendancy_passive_count"] == count
+        inventory = base_doc["inventory_slots"] if m["target_level"] >= 75 else []
+        assert m["build"]["inventory_slots"] == inventory
+    # Act 1 retains the target even before the first ascendancy point.
     act1 = pack["milestones"][0]["build"]
-    assert act1["ascendancy"] == ""
     assert len(act1["skills"][0]["support_skills"]) == 2
     assert act1["skills"][0]["additional_text"] == "Level 5"
     # Endgame preserves full links, level 20, and inventory
     endgame = pack["milestones"][-1]["build"]
-    assert endgame["ascendancy"] == "Lich"
     assert len(endgame["skills"][0]["support_skills"]) == 5
     assert endgame["skills"][0]["additional_text"] == "Level 20"
-    assert len(endgame["inventory_slots"]) == 1
+
+
+def test_milestone_pack_matches_internal_id_to_tree_start() -> None:
+    tree = load_passive_tree_from_sqlite()
+    # The notable has a smaller node ID than the intervening small passive.
+    doc = {
+        "ascendancy": "Ranger3",
+        "passives": ["AscendancyRanger3Notable5", "AscendancyRanger3Small5"],
+    }
+    pack = build_ggg_milestone_pack(doc, class_name="Ranger", tree=tree)
+    assert pack["milestones"][0]["build"]["passives"] == []
+    for m in pack["milestones"][1:]:
+        assert m["build"]["passives"][0]["id"] == "AscendancyRanger3Small5"
+
+
+def test_milestone_pack_omits_unknown_ascendancy() -> None:
+    for doc in ({}, {"ascendancy": ""}, {"ascendancy": "  "}):
+        pack = build_ggg_milestone_pack(doc)
+        assert "ascendancy" not in pack
+        assert all("ascendancy" not in m["build"] for m in pack["milestones"])
 
 
 def test_live_target_checklist_and_ggg_build_pack() -> None:
@@ -90,13 +126,9 @@ def test_live_target_checklist_and_ggg_build_pack() -> None:
 
         # Current character (slot_a): weak wand, weak chest, missing resists, no shock config
         cur_wand = (
-            "Rarity: RARE\nStarter Wand\nAttuned Wand\nImplicits: 0\n"
-            "20% increased Spell Damage"
+            "Rarity: RARE\nStarter Wand\nAttuned Wand\nImplicits: 0\n20% increased Spell Damage"
         )
-        cur_chest = (
-            "Rarity: RARE\nStarter Robe\nSilk Robe\nImplicits: 0\n"
-            "+30 to maximum Life"
-        )
+        cur_chest = "Rarity: RARE\nStarter Robe\nSilk Robe\nImplicits: 0\n+30 to maximum Life"
         # Target guide (slot_b): +4 wand + spell dmg + crit, high-life/res chest, shock config
         tgt_wand = (
             "Rarity: RARE\nEndgame Wand\nAttuned Wand\nImplicits: 0\n"
@@ -170,6 +202,7 @@ def test_live_target_checklist_and_ggg_build_pack() -> None:
         # Every milestone produces valid GGG .build keys
         for m in pack["milestones"]:
             bdoc = m["build"]
+            assert bdoc["ascendancy"] == "Witch3"
             expected_keys = {
                 "name",
                 "author",

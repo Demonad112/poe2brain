@@ -241,7 +241,7 @@
       ],
       "change_type": "buffed",
       "renamed_from": null,
-      "summary": "Running Assault 40% less MS penalty (was 30%), Sustainable Practices 60% Evasion to Ele DR (was 50%), major buffs to Shattering/Fulminating/Explosive/Bleeding Concoctions, and reworked Acidic Concoction (transforms all Poison on target to Necrotic Poison, refreshes duration, and spawns a scaling Gas Cloud).",
+      "summary": "Running Assault 40% less MS penalty (was 30%), Sustainable Practices 60% Evasion to Ele DR (was 50%), and major buffs to Shattering/Fulminating/Explosive/Bleeding Concoctions. Acidic Concoction converts regular Poisons and refreshes only those newly converted stacks. Existing Necrotic Poisons expire on their original timers. Hitting a poisoned enemy creates a scaling Gas Cloud.",
       "details": [
         "The Running Assault Ascendancy Passive Skill now grants 40% less Movement Speed Penalty from using Skills while moving (previously 30%).",
         "The Sustainable Practices Ascendancy Passive Skill now grants 60% of Evasion Rating also grants Elemental Damage reduction (previously 50%).",
@@ -371,7 +371,7 @@
       "summary": "New Shadow (Dex/Int) Ascendancy in 1.0.0: Lethal Venom (30% faster Poison, max 1 non-Necrotic Poison, 50% chance on expiry -> unscalable 16s Necrotic Poison), Prospero's Blade (2 boss-dropped Coins), First Blood (Bloodstalker: recover 15% Life when Prey is slain), Into the Shadows (mutually exclusive Veil of Night OR Elusive Shade), Dark Fortune, Marked for Death. 1.0.0 Hotfix 7 fixed a bug where some higher-tier modifiers failed to generate on Prospero's Coins.",
       "details": [
         "New Shadow Ascendancy: The Assassin (introduced alongside 20+ Daggers, 20+ Traps, and 29 Shadow skills).",
-        "1.0.0 Hotfix 7: Fixed a bug where some higher-tier modifiers were failing to generate on Prospero's Coins."
+        "1.0.0 Hotfix 7 (https://pathofexile2.com/community/post/4505): Fixed a bug where some higher tier modifiers on Prospero's Coins were unable to generate."
       ],
       "pob2_0_5_status": "missing_in_0_5",
       "source_section": "New Class: The Shadow"
@@ -2238,7 +2238,7 @@
       ],
       "change_type": "reworked",
       "renamed_from": null,
-      "summary": "No longer consumes poison for an acidic burst; hitting a poisoned enemy transforms all poisons into Necrotic Poison, refreshes duration, and spawns a Gas Cloud (+20% more damage and +30% more AoE per poison removed).",
+      "summary": "Acidic Concoction converts regular Poisons and refreshes only those newly converted stacks. Existing Necrotic Poisons expire on their original timers. Hitting a poisoned enemy creates a Gas Cloud (+20% more damage and +30% more AoE per poison removed).",
       "details": [
         "Acidic Concoction: No longer Consumes poison to create an acidic burst. Instead, hitting a poisoned enemy transforms all poison on it into necrotic poison and refreshes its duration.",
         "Acidic Concoction: Now creates a Gas Cloud if at least one poisoned enemy is hit. The gas cloud deals 20% more damage and has 30% more area of effect per poison removed from the target with the most poisons."
