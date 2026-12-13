@@ -75,6 +75,8 @@ def main() -> int:
             )
         if server.get("name") != "io.github.lifan-builds/poe2brain":
             errors.append(f"Unexpected server.json name: {server.get('name')!r}")
+        if len(server["description"]) > 100:
+            errors.append("The MCP Registry limits server.json descriptions to 100 characters.")
         marker = f"mcp-name: {server['name']}"
         if marker not in (REPO_ROOT / "README.md").read_text(encoding="utf-8"):
             errors.append(f"README.md missing {marker!r}")
