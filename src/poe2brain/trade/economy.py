@@ -26,7 +26,7 @@ from poe2brain.config import (
     normalize_league_name,
 )
 from poe2brain.http import Poe2HttpClient, get_cached_json
-from poe2brain.models.trade import CurrencyQuote
+from poe2brain.models.trade import CurrencyQuote, PriceDistribution
 from poe2brain.trade.economy_bosses import (
     ENDGAME_BOSS_SPECS,
     calculate_boss_ev,
@@ -111,6 +111,13 @@ __all__ = [
 ]
 
 
+class TradeMarketQuote(CurrencyQuote):
+    distribution: PriceDistribution
+    total_matches: int | None
+    trade_url: str
+    warnings: list[str]
+
+
 class EconomyService:
     """PoE2 Tier-1 Economy & Exchange service (`poe2scout` + `poe.ninja` + `market-data`).
 
@@ -127,8 +134,8 @@ class EconomyService:
         ttl_seconds: float = DEFAULT_ECONOMY_TTL_SECONDS,
         poe2scout_base_url: str = POE2SCOUT_API_BASE_URL,
         poeninja_base_url: str = POENINJA_POE2_BASE_URL,
-        ninja_exchange_types: Sequence[str] = POENINJA_EXCHANGE_TYPES,
-        ninja_item_types: Sequence[str] = (),
+        ninja_exchange_types: Sequence[str] | None = None,
+        ninja_item_types: Sequence[str] | None = None,
         remote_snapshot_manifest_url: str | None = None,
         now_fn: Callable[[], float] = time.time,
     ) -> None:
@@ -139,8 +146,14 @@ class EconomyService:
         self.ttl_seconds = ttl_seconds
         self.poe2scout_base_url = poe2scout_base_url.rstrip("/")
         self.poeninja_base_url = poeninja_base_url.rstrip("/")
+        # With no scope, load the exchange and stash feeds together.
+        if ninja_exchange_types is None:
+            ninja_exchange_types = POENINJA_EXCHANGE_TYPES
+            if ninja_item_types is None:
+                ninja_item_types = POENINJA_STASH_ITEM_TYPES
         self.ninja_exchange_types = tuple(ninja_exchange_types)
-        self.ninja_item_types = tuple(ninja_item_types)
+        self.ninja_item_types = tuple(ninja_item_types or ())
+        self._auto_market = remote_snapshot_manifest_url is None
         if remote_snapshot_manifest_url is not None:
             self.remote_snapshot_manifest_url = remote_snapshot_manifest_url.strip() or None
         else:
@@ -309,6 +322,13 @@ class EconomyService:
                     matched_unpriced_non_unique = True
                     continue
 
+        if cat_filter in ("base", "bases", "unique", "uniques"):
+            from poe2brain.trade.ee2_bundle import get_default_bundle
+
+            base = cat_filter in ("base", "bases")
+            if base or get_default_bundle().find_item(query_clean, "UNIQUE"):
+                return self._listing_quote(query_clean, base=base, league=league, rates=snap.rates)
+
         if matched_unpriced_non_unique:
             return None
 
@@ -322,7 +342,50 @@ class EconomyService:
             force_refresh=False,
             min_score=min_score,
         )
-        return matches[0] if matches else None
+        if not matches:
+            return None
+        best = matches[0]
+        # A fuzzy match for a clean unique must not borrow a foil or corrupted quote.
+        if best.category in POE2SCOUT_UNIQUE_CATEGORIES and " (" in best.name:
+            return None
+        return best
+
+    def _listing_quote(
+        self, name: str, *, base: bool, league: str, rates: ReferenceRates
+    ) -> TradeMarketQuote | None:
+        """Use the same sampled Trade2 search as the detailed gear query."""
+        from poe2brain.trade.link_builder import build_trade_link
+        from poe2brain.trade.trade2_client import Trade2Client
+
+        with Trade2Client(http_client=self.http_client, economy=self) as trade:
+            result = build_trade_link(
+                base_type=name if base else None,
+                unique_name=None if base else name,
+                rarity="normal" if base else "unique",
+                min_ilvl=80 if base else None,
+                corrupted=False,
+                league=league,
+                fetch_sample=10,
+                trade2_client=trade,
+            )
+        dist = result.distribution
+        if not dist or dist.securable_median_exalted is None:
+            return None
+        ex = dist.securable_median_exalted
+        return TradeMarketQuote(
+            id=normalize_market_slug(name),
+            name=f"{name} (normal, ilvl 80+)" if base else name,
+            category="base" if base else "unique",
+            league=rates.league,
+            exalted=ex,
+            divine=ex / rates.divine_exalted if rates.divine_exalted else None,
+            chaos=ex / rates.chaos_exalted if rates.chaos_exalted else None,
+            source="trade2_securable_median",
+            distribution=dist,
+            total_matches=result.total_matches,
+            trade_url=result.trade_url,
+            warnings=result.warnings,
+        )
 
     def search_prices(
         self,
@@ -1139,24 +1202,40 @@ class EconomyService:
         ):
             return cached
 
+        remote_snap = None
         if not force_refresh and self.remote_snapshot_manifest_url:
             remote_snap = self._try_load_remote_snapshot(league)
-            if remote_snap is not None:
+            if remote_snap is not None and (
+                not self._auto_market
+                or (
+                    remote_snap.updated_at
+                    and now - datetime.fromisoformat(remote_snap.updated_at).timestamp()
+                    <= self.ttl_seconds
+                )
+            ):
                 self._snapshots[league] = remote_snap
                 return remote_snap
 
-        scout_refs, scout_items, ninja_payloads, ninja_item_payloads = fetch_live_source_payloads(
-            league=league,
-            http_client=self.http_client,
-            cached_get_fn=self._cached_get,
-            scout_url_fn=self._scout_url,
-            get_exchange_overview_fn=self.get_exchange_overview,
-            get_item_overview_fn=self.get_item_overview,
-            ninja_exchange_types=self.ninja_exchange_types,
-            ninja_item_types=self.ninja_item_types,
-            force_refresh=force_refresh,
-        )
+        try:
+            scout_refs, scout_items, ninja_payloads, ninja_item_payloads = (
+                fetch_live_source_payloads(
+                    league=league,
+                    http_client=self.http_client,
+                    cached_get_fn=self._cached_get,
+                    scout_url_fn=self._scout_url,
+                    get_exchange_overview_fn=self.get_exchange_overview,
+                    get_item_overview_fn=self.get_item_overview,
+                    ninja_exchange_types=self.ninja_exchange_types,
+                    ninja_item_types=self.ninja_item_types,
+                    force_refresh=force_refresh,
+                )
+            )
 
+        except (httpx.HTTPError, OSError):
+            if remote_snap is None:
+                raise
+            self._snapshots[league] = remote_snap
+            return remote_snap
         snap = _build_league_snapshot(
             league=league,
             fetched_at=self._now_fn(),

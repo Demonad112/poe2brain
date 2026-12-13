@@ -327,7 +327,10 @@ def filter_restyle_cmd(
     ] = None,
     pob: Annotated[
         str | None,
-        typer.Option("--pob", help="Optional PoB2 code/URL/file for build override injection."),
+        typer.Option(
+            "--pob",
+            help="PoB2 code, URL, file or archetype:poison_pathfinder.",
+        ),
     ] = None,
     slot: Annotated[
         str | None,

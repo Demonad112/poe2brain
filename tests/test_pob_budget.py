@@ -55,6 +55,8 @@ def test_pair_offsets_resists_and_outperforms_costlier_single_on_actual_gear(
         buyer, slot="buyer", offers=[one, two, single], budgets=[0.31, 0.1, 0.3]
     )
     winner, no_buy, exact = report.plans
+    assert [s["listing_id"] for s in winner.slot_ranking] == [single.listing_id]
+    assert no_buy.slot_ranking == []
     assert [p.listing_id for p in winner.picks] == [one.listing_id, two.listing_id]
     assert winner.picks == exact.picks and winner.spent_exalted == exact.spent_exalted == 0.3
     assert not no_buy.picks and no_buy.spent_exalted == 0 and no_buy.dps_delta == 0
@@ -442,8 +444,14 @@ def test_budget_discovery_preserves_only_needed_resistances_on_one_query(
     }
     assert shared_pob_service.inspect_build(slot, include_item_raw=True) == before
 
-    for slots in (["Amulet"], ["Amulet", "Ring 1"]):
+    for slots in (["Amulet"], ["Amulet", "Ring 1"], None):
         market.search.reset_mock()
+        if slots is None:
+            # Three matches avoid the existing sparse-market retry.
+            market.search.return_value = TradeSearchResponse(
+                id="test", trade_url="https://example.com", total=3, result=["a", "b", "c"]
+            )
+            market.fetch.return_value = []
         _, source = discover_budget_offers(
             shared_pob_service,
             market,
@@ -453,6 +461,11 @@ def test_budget_discovery_preserves_only_needed_resistances_on_one_query(
             objective="dps",
             league="Forbidden Rites",
         )
+        assert all("/trade2/search/poe2/" in row["weighted_url"] for row in source["searches"])
+        if slots is None:
+            assert {row["slot"] for row in source["searches"]} == {"Ring 1", "Amulet"}
+            assert market.search.call_count == 2
+            continue
         targeted = []
         for call in market.search.call_args_list:
             groups = call.args[0]["query"]["stats"]

@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from poe2brain.config import BUNDLED_DATA_DIR, DEFAULT_LEAGUE, POE2_PATCH
 from poe2brain.filters.coop import (
+    _query_top_bases_for_context,
     build_day0_leveling_blocks,
     get_archetype_filter_context,
 )
@@ -34,6 +35,15 @@ from poe2brain.filters.grammar import (
     get_filter_gamedata_index,
     parse_filter_text,
     split_code_and_comment,
+)
+from poe2brain.filters.sections import (
+    STRICTNESS_POLICIES,
+    _quote_list,
+    _render_show_block,
+    bucket_fungible_economy_items,
+    emit_currency_sections,
+    emit_unique_sections,
+    exalted_scale,
 )
 from poe2brain.filters.themes import BUILTIN_THEME_PRESETS, compose_theme, get_visual_theme
 from poe2brain.filters.validator import (
@@ -64,6 +74,7 @@ STRICTNESS_TO_NEVERSINK_FILE: dict[StrictnessTier, str] = {
     StrictnessTier.SEMI_STRICT: "NeverSink's filter 2 - 2-SEMI-STRICT.filter",
     StrictnessTier.STRICT: "NeverSink's filter 2 - 3-STRICT.filter",
     StrictnessTier.VERY_STRICT: "NeverSink's filter 2 - 4-VERY-STRICT.filter",
+    StrictnessTier.UBER_PLUS_STRICT: "NeverSink's filter 2 - 6-UBER-PLUS-STRICT.filter",
     StrictnessTier.UBER_STRICT: "NeverSink's filter 2 - 5-UBER-STRICT.filter",
 }
 
@@ -974,6 +985,29 @@ class NeverSinkAdapter:
             if own_client:
                 client.close()
 
+    def _sample_bases(self, context: BuildFilterContext, league: str) -> dict[str, dict]:
+        """Limit the export to three public Trade2 searches, sharing one rate limiter."""
+        from poe2brain.trade.link_builder import build_trade_link
+        from poe2brain.trade.trade2_client import Trade2Client
+
+        weapons, armours = _query_top_bases_for_context(context, self.index)
+        samples = {}
+        with Trade2Client(economy=self.generator.economy_service) as client:
+            for base in dict.fromkeys(weapons[:2] + armours[:1]):
+                quote = build_trade_link(
+                    base_type=base,
+                    min_ilvl=80,
+                    rarity="normal",
+                    corrupted=False,
+                    league=league,
+                    fetch_sample=10,
+                    trade2_client=client,
+                )
+                samples[base] = quote.model_dump(
+                    include={"distribution", "total_matches", "trade_url", "warnings"}
+                )
+        return samples
+
     def heal_parsed_filter(self, parsed: ParsedFilter) -> list[str]:
         """Prunes removed/dormant BaseTypes & Classes and fixes PoE2 syntax traps in-place."""
         _fixes, healed, _pruned = _heal_parsed_filter_detailed(parsed, self.index)
@@ -1033,7 +1067,7 @@ class NeverSinkAdapter:
                 style_prompt, base_preset=base_p, overrides=theme_overrides
             )
         elif theme == "default":
-            resolved_theme = None if base_only else get_visual_theme("forbidden_abyss")
+            resolved_theme = None
         elif isinstance(theme, str):
             resolved_theme = get_visual_theme(theme)
         else:
@@ -1081,7 +1115,9 @@ class NeverSinkAdapter:
         should_inject_std = inject_055_overrides and (
             not base_only or resolved_build_ctx is not None
         )
-        injected_count = 0
+        injected_count = economy_count = 0
+        price_source = None
+        base_samples = {}
         if should_inject_std or has_custom_rules:
             active_theme = resolved_theme or get_visual_theme("forbidden_abyss")
             ov_text_blocks: list[str] = []
@@ -1097,10 +1133,67 @@ class NeverSinkAdapter:
             if should_inject_std:
                 prices_ex = None
                 if not base_only:
-                    prices_ex, _, _ = self.generator.collect_market_prices(
+                    prices_ex, uniques, price_source = self.generator.collect_market_prices(
                         league=league,
                         use_live_economy=use_live_economy,
                     )
+                    policy = STRICTNESS_POLICIES[strict_tier]
+                    buckets, _ = bucket_fungible_economy_items(
+                        self.index, prices_ex, policy, league=league
+                    )
+                    for tier, names in buckets.items():
+                        buckets[tier] = [
+                            n for n in names if n in prices_ex and tier in ("s_plus", "s", "a")
+                        ]
+                        economy_count += len(buckets[tier])
+                    ov_text_blocks.extend(
+                        emit_currency_sections(
+                            buckets,
+                            active_theme,
+                            sound_pack=sound_pack,
+                            require_custom_sounds=require_custom_sounds,
+                        )
+                    )
+                    if uniques:
+                        ov_text_blocks.extend(
+                            emit_unique_sections(
+                                uniques,
+                                policy,
+                                active_theme,
+                                exalted_scale=exalted_scale(prices_ex),
+                                chase_only=True,
+                                sound_pack=sound_pack,
+                                require_custom_sounds=require_custom_sounds,
+                            )
+                        )
+                    if use_live_economy and resolved_build_ctx and "ssf" not in league.lower():
+                        base_samples = self._sample_bases(resolved_build_ctx, league)
+                        floor = 12 * exalted_scale(prices_ex)
+                        valuable = [
+                            name
+                            for name, sample in base_samples.items()
+                            if (d := sample["distribution"])
+                            and d["count_securable"] >= 3
+                            and d["securable_median_exalted"] is not None
+                            and d["securable_median_exalted"] >= floor
+                        ]
+                        if valuable:
+                            economy_count += len(valuable)
+                            ov_text_blocks.append(
+                                _render_show_block(
+                                    "craft_base",
+                                    "a",
+                                    [
+                                        "Rarity Normal",
+                                        "Corrupted False",
+                                        "ItemLevel >= 80",
+                                        f"BaseType == {_quote_list(valuable)}",
+                                    ],
+                                    active_theme.tiers["a"],
+                                    sound_pack=sound_pack,
+                                    require_custom_sounds=require_custom_sounds,
+                                )
+                            )
                 if resolved_build_ctx is not None and (
                     stage == "leveling" or resolved_build_ctx.level < 68
                 ):
@@ -1126,6 +1219,28 @@ class NeverSinkAdapter:
                 )
             if ov_text_blocks:
                 ov_parsed = parse_filter_text("\n\n".join(ov_text_blocks))
+                if resolved_theme is None and sound_pack is None:
+                    styles = {
+                        b.meta_tier: [s for s in b.statements if s.keyword in POE2_VALID_ACTIONS]
+                        for b in parsed.blocks
+                        if b.meta_type == "currency" and b.visibility == "Show"
+                    }
+                    for block in ov_parsed.blocks:
+                        if block.meta_type in (
+                            "currency",
+                            "uniques",
+                            "craft_base",
+                            "build_upgrade",
+                        ):
+                            tier = {"s_plus": "s", "s": "a", "a": "b"}.get(
+                                block.meta_tier or "", "a"
+                            )
+                            if actions := styles.get(tier):
+                                block.statements = [
+                                    s
+                                    for s in block.statements
+                                    if s.keyword not in POE2_VALID_ACTIONS
+                                ] + actions
                 injected_count = len(ov_parsed.blocks)
                 for idx_o, ov_blk in enumerate(ov_parsed.blocks):
                     ov_blk.line = idx_o - injected_count
@@ -1195,5 +1310,8 @@ class NeverSinkAdapter:
             build_context=resolved_build_ctx,
             healed_basetypes=healed_items,
             injected_override_blocks=injected_count,
+            economy_tiered_items=economy_count,
+            base_samples=base_samples,
+            price_source=price_source,
             custom_rules=custom_rules if has_custom_rules else None,
         )

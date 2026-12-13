@@ -110,6 +110,11 @@ def _compact_mcp_tool_schema(node: Any) -> Any:
             if k == "additionalProperties" and v is True:
                 continue
             out[k] = _compact_mcp_tool_schema(v)
+        if set(out) == {"anyOf"} and all(
+            set(branch) == {"type"} and isinstance(branch["type"], str)
+            for branch in out["anyOf"]
+        ):
+            return {"type": [branch["type"] for branch in out["anyOf"]]}
         # A scalar or a list of scalars is common in trade and lookup tools.
         # JSON Schema applies "items" only to arrays, so this union is lossless.
         if set(out) == {"anyOf"} and out["anyOf"] == [

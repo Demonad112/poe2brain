@@ -1,6 +1,8 @@
 # PoE2 Trade, Economy, Tablets & Relics
 
 - **Currency:** Exalted=`1.0` (never Chaos); fetch via `poe2_currency_price` (never hardcode or default missing quotes to `0`) and surface snapshot freshness (`fetched_at` & `data_age_seconds`). Anchor quotes/`buy_price_ex` to `recommended_market_value_exalted`/`securable_median_exalted` (never `min_exalted` when `fixer_warnings` fire) and show Gold `fee`. Use `poe2_parse_item`/`price_check`/`triage_dump` (`poe2 trade/econ/wiki --help`).
+- `poe2_currency_price("Gemini Bow", category="base")` samples uncorrupted normal ilvl 80+ listings. Use `poe2_trade_link` with explicit constraints for special bases. Report distinct sellers and the median of the cheapest sampled listings. Paste roll-sensitive uniques into `poe2_price_check` with `slot="main"` to include the PoB2 delta and verdict.
+- `poe2 trade plan --slot main --budget 1d --json` scans equipped slots. Read `slot_ranking` for viable single swaps and `picks` for the best combination. For buy versus craft, pass `--buy-exalted live` to `poe2 craft plan` with the base, item level and target tiers.
 - Use `poe2 trade parse --file item.txt` to resolve ru/ko/ja item and base names to English in EN/ZH clipboard text.
 - Read hourly Exalted prices with `poe2_currency_price("Divine Orb", history=True, days=7)` or `poe2 econ history "Divine Orb" --days 7 --json`. Include source, league and timestamps.
 - Check remaining requests and next available UTC time per GGG host and policy with `poe2_status(rate_limits=True)` or `poe2 econ rate-limits --json`.

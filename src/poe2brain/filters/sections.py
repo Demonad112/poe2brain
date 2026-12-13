@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from poe2brain.config import POE2_PATCH
 from poe2brain.filters.coop import (
@@ -127,6 +127,10 @@ STRICTNESS_POLICIES: dict[StrictnessTier, StrictnessPolicy] = {
     ),
 }
 
+STRICTNESS_POLICIES[StrictnessTier.UBER_PLUS_STRICT] = replace(
+    STRICTNESS_POLICIES[StrictnessTier.UBER_STRICT], min_currency_ex=20.0
+)
+
 # Exalted thresholds below were tuned when 1 Divine Orb = 420 Exalted. They are rescaled by the
 # current Divine rate so tiers follow item value as the Exalted Orb inflates or deflates.
 CALIBRATION_DIVINE_EX = 420.0
@@ -177,6 +181,7 @@ HIGHLIGHT_055_CANDIDATES: tuple[str, ...] = (
     "Zarokh's Reliquary Key: Temporalis",
     "Zarokh's Reliquary Key: Against the Darkness",
     "Azmeri Reliquary Key",
+    "Prospero's Coin",
     "Origin Core",
     "Origin Cradle",
     "Primary Calamity Fragment",
@@ -570,6 +575,35 @@ def emit_override_blocks(
             if c in index.valid_filter_classes
         ]
 
+        equipped = [
+            bt
+            for bt in build_context.equipped_bases
+            if index.basetype_to_classes.get(bt, frozenset()) & {"Rings", "Amulets", "Belts"}
+            and bt in index.live_poe2_basetypes
+        ]
+        candidates = list(dict.fromkeys([*top_weapons, *top_armours, *equipped]))
+        for tier, condition, bases in (
+            ("exceptional", "Quality > 20", candidates),
+            ("sockets", "Sockets >= 2", top_weapons + top_armours),
+            ("jewellery", "ItemLevel >= 80", equipped),
+        ):
+            if bases:
+                blocks.append(
+                    _render_show_block(
+                        "build_upgrade",
+                        tier,
+                        [
+                            "Rarity <= Rare",
+                            "Corrupted False",
+                            f"BaseType == {_quote_list(bases)}",
+                            condition,
+                        ],
+                        b_style,
+                        sound_pack=sound_pack,
+                        require_custom_sounds=require_custom_sounds,
+                    )
+                )
+
         if top_weapons:
             blocks.append(
                 _render_show_block(
@@ -787,6 +821,7 @@ def emit_unique_sections(
     exalted_scale: float = 1.0,
     sound_pack: SoundPackManifest | None = None,
     require_custom_sounds: bool = False,
+    chase_only: bool = False,
 ) -> list[str]:
     sections: list[str] = []
     chase_ex, cheap_ex = 200.0 * exalted_scale, 50.0 * exalted_scale
@@ -831,6 +866,8 @@ def emit_unique_sections(
                 section_comment="Multi-Base Boss/Chase Unique Check (never hide shared base!)",
             )
         )
+    if chase_only:
+        return sections
     sections.append(
         _render_show_block(
             "uniques",
@@ -941,7 +978,11 @@ def emit_gem_sections(
                 require_custom_sounds=require_custom_sounds,
             )
         )
-    if strict_tier in (StrictnessTier.VERY_STRICT, StrictnessTier.UBER_STRICT):
+    if strict_tier in (
+        StrictnessTier.VERY_STRICT,
+        StrictnessTier.UBER_STRICT,
+        StrictnessTier.UBER_PLUS_STRICT,
+    ):
         sections.append(
             _render_show_block(
                 "gems",
@@ -1009,7 +1050,10 @@ def emit_jewels_and_crafting_sections(
     ]
 
     live_chancing = [b for b in CHANCING_BASES_055 if b in index.live_poe2_basetypes]
-    if live_chancing and strict_tier != StrictnessTier.UBER_STRICT:
+    if live_chancing and strict_tier not in (
+        StrictnessTier.UBER_STRICT,
+        StrictnessTier.UBER_PLUS_STRICT,
+    ):
         sections.append(
             _render_show_block(
                 "chancing",
@@ -1083,7 +1127,11 @@ def emit_jewels_and_crafting_sections(
 
     live_jewellery = [b for b in ENDGAME_JEWELLERY_BASES_055 if b in index.live_poe2_basetypes]
     if live_jewellery:
-        jewel_ilvl = 82 if strict_tier == StrictnessTier.UBER_STRICT else 81
+        jewel_ilvl = (
+            82
+            if strict_tier in (StrictnessTier.UBER_STRICT, StrictnessTier.UBER_PLUS_STRICT)
+            else 81
+        )
         sections.append(
             _render_show_block(
                 "crafting_bases",
@@ -1103,7 +1151,10 @@ def emit_jewels_and_crafting_sections(
         )
 
     live_meta_weapons = [b for b in META_CRAFTING_BASES_055 if b in index.live_poe2_basetypes]
-    if live_meta_weapons and strict_tier != StrictnessTier.UBER_STRICT:
+    if live_meta_weapons and strict_tier not in (
+        StrictnessTier.UBER_STRICT,
+        StrictnessTier.UBER_PLUS_STRICT,
+    ):
         sections.append(
             _render_show_block(
                 "crafting_bases",

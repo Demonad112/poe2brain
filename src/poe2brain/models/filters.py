@@ -18,6 +18,7 @@ class StrictnessTier(StrEnum):
     STRICT = "strict"
     VERY_STRICT = "very_strict"
     UBER_STRICT = "uber_strict"
+    UBER_PLUS_STRICT = "uber_plus_strict"
 
 
 class SemanticDropTier(StrEnum):
@@ -296,6 +297,8 @@ class FilterCompileResult(Poe2Model):
     validation: FilterValidationReport
     build_context: BuildFilterContext | None = None
     economy_tiered_items: int = 0
+    price_source: str | None = None
+    base_samples: dict[str, dict] = Field(default_factory=dict)
     healed_basetypes: list[str] = Field(default_factory=list)
     injected_override_blocks: int = 0
     custom_rules: FilterCustomRules | None = None

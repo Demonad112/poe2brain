@@ -53,6 +53,81 @@ _TIER_ORDER_CHAINS: tuple[tuple[str, ...], ...] = (
 )
 
 
+def quote_craft_market(
+    engine: ModPoolEngine,
+    trade: Trade2Client,
+    base: str,
+    ilvl: int,
+    targets: list[str],
+    league: str,
+    prices: Mapping[str, float],
+) -> dict[str, Any]:
+    """Price the starting base and the same base with the resolved target roll floors."""
+    import re
+
+    from poe2brain.crafting.mechanics import OperatorKind
+    from poe2brain.trade.link_builder import build_trade_link
+    from poe2brain.trade.stat_matcher import match_mod_line
+
+    item = engine.resolve_base(base)
+    stats = []
+    for target in targets:
+        spec = engine.resolve_target(item.poe2db_slug, target, ilvl)
+        tier = max(spec.matching_entries, key=lambda entry: entry.display_tier)
+        text = re.sub(r"\(([0-9.]+)-[0-9.]+\)", r"\1", tier.stat_text)
+        match = match_mod_line(text)
+        if not match or match.value is None or match.better < 0 or match.is_negated:
+            raise ValueError(f"No unambiguous Trade2 roll floor for {tier.stat_text!r}.")
+        stats.append({"stat": match.ref, "min": match.value})
+
+    quotes = {}
+    for key, rarity in (("base", "normal"), ("finished", "rare")):
+        result = build_trade_link(
+            base_type=item.name,
+            rarity=rarity,
+            min_ilvl=ilvl,
+            corrupted=False,
+            mirrored=False,
+            stats=stats if key == "finished" else None,
+            league=league,
+            fetch_sample=10,
+            trade2_client=trade,
+        )
+        dist = result.distribution
+        quotes[key] = {
+            "median_exalted": dist.securable_median_exalted if dist else None,
+            "sample_size": dist.count_securable if dist else 0,
+            "matches": result.total_matches,
+            "trade_url": result.trade_url,
+            "warnings": result.warnings,
+            "query": result.trade2_query,
+        }
+    # These operations require existing modifiers. Their outcome probabilities
+    # are unknown, so keep the unit quotes separate from the clean-base policy.
+    optional = {}
+    for lever in engine.list_levers():
+        op = engine.kernel.operator_for(lever)
+        if (
+            op
+            and op.kind
+            in {
+                OperatorKind.FORGEMARK,
+                OperatorKind.UPGRADING_FORGEMARK,
+                OperatorKind.BLOODMARK,
+                OperatorKind.RESIST_FLUX,
+            }
+            and engine.lever_matches_base_class(item, lever)
+        ):
+            if op.max_item_level is None or ilvl <= op.max_item_level:
+                optional[lever.name] = prices.get(lever.name)
+    quotes["optional_currency_exalted"] = optional
+    quotes["scope"] = (
+        "Mark and flux unit prices are separate from expected cost. "
+        "They require eligible modifiers and have no modeled outcome probabilities."
+    )
+    return quotes
+
+
 def classify_budget_tier(cost_divine: float) -> BudgetTier:
     if cost_divine < 5.0:
         return "low"

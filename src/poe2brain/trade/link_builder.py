@@ -25,7 +25,7 @@ from poe2brain.config import (
     normalize_league_name,
 )
 from poe2brain.models.common import Poe2Model
-from poe2brain.models.trade import ListingRanking
+from poe2brain.models.trade import ListingRanking, PriceDistribution
 from poe2brain.trade.ee2_bundle import EE2Bundle, get_default_bundle
 from poe2brain.trade.item_parser import resolve_slot_or_category
 from poe2brain.trade.ranking import (
@@ -47,6 +47,7 @@ from poe2brain.trade.trade2_client import (
     VALID_STATUS_OPTIONS,
     Trade2Client,
     build_trade_url,
+    summarize_price_check,
 )
 
 GGG_TRADE2_EXCHANGE_WEB_BASE_URL: str = "https://www.pathofexile.com/trade2/exchange/poe2"
@@ -301,6 +302,7 @@ class TradeLinkResult(Poe2Model):
     build_context: dict[str, Any] | None = Field(default=None, exclude_if=lambda v: v is None)
     summary: str = ""
     warnings: list[str] = Field(default_factory=list)
+    distribution: PriceDistribution | None = None
     sample_listings: list[TradeLinkSampleListing] = Field(default_factory=list)
     cn_market_url: str | None = None
     cn_filter_guide: list[str] = Field(default_factory=list)
@@ -2236,6 +2238,7 @@ def build_trade_link(
     total_matches = None
     inexact = False
     trade_url = CN_MARKET_URL if is_cn else prefilled_url
+    distribution = None
     sample_listings: list[TradeLinkSampleListing] = []
 
     if live and not is_cn:
@@ -2286,6 +2289,9 @@ def build_trade_link(
                         "No sampled offers passed local eligibility and score bounds. "
                         "Open prefilled_url to search the full market with your weights."
                     )
+                sample = summarize_price_check(parsed_rows[:cap], league=resolved_league)
+                distribution = sample.distribution
+                warnings.extend(sample.fixer_warnings)
                 for lst in parsed_rows[:cap]:
                     lbl = f"{lst.item_name or ''} {lst.base_type}".strip()
                     sample_listings.append(
@@ -2391,6 +2397,7 @@ def build_trade_link(
         trade2_query=payload,
         summary=summary,
         warnings=warnings,
+        distribution=distribution,
         sample_listings=sample_listings,
         cn_market_url=CN_MARKET_URL if is_cn else None,
         cn_filter_guide=cn_guide,

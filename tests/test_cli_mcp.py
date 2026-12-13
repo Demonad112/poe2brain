@@ -1183,7 +1183,7 @@ def test_cli_ninja_and_filter_commands_and_structured_errors(
     assert presets_res.exit_code == 0, presets_res.stdout
     presets_data = json.loads(presets_res.stdout)
     assert presets_data["theme_count"] == 8
-    assert presets_data["strictness_count"] == 6
+    assert presets_data["strictness_count"] == 7
     assert presets_data["sound_style_count"] == 6
     assert runner.invoke(app, ["filter", "presets"]).exit_code == 0
 
@@ -1621,7 +1621,7 @@ async def test_mcp_server_stdio_roundtrip(isolated_cli_env: dict[str, str], tmp_
             fp_res = await session.call_tool("poe2_filter_presets", {})
             fp_json = json.loads(fp_res.content[0].text)  # type: ignore[union-attr]
             assert fp_json["theme_count"] == 8
-            assert fp_json["strictness_count"] == 6
+            assert fp_json["strictness_count"] == 7
             assert fp_json["sound_style_count"] == 6
 
             mcp_filter_path = tmp_path / "mcp_studio" / "synth.filter"

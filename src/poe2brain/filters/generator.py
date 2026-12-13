@@ -107,21 +107,6 @@ if TYPE_CHECKING:
     from poe2brain.trade.economy import EconomyService
 
 
-_STACKABLE_PRICE_CATEGORIES: tuple[str, ...] = (
-    "currency",
-    "fragments",
-    "runes",
-    "essences",
-    "ritual",
-    "ultimatum",
-    "delirium",
-    "breach",
-    "expedition",
-    "verisium",
-    "abyss",
-    "uncutgems",
-    "vaultkeys",
-)
 _UNIQUE_PRICE_CATEGORIES: tuple[str, ...] = (
     "accessory",
     "armour",
@@ -183,29 +168,25 @@ class FilterGenerator:
     ) -> tuple[dict[str, float], dict[str, tuple[float, float]], str]:
         """Returns `(stackable_prices_ex, unique_base_min_max_ex, price_source_label)`.
 
-        Live poe2scout quotes first, else the pinned or last downloaded market snapshot;
+        Merged prices first, else the pinned or last downloaded market snapshot;
         with neither, prices stay empty and the filter uses class-default tiers.
         """
         prices: dict[str, float] = {}
         unique_base_prices: dict[str, list[float]] = {}
         source = "no market data (class-default tiers)"
-        if use_live_economy and self.economy_service is not None:
+        if use_live_economy:
+            from poe2brain.trade.economy import EconomyService, export_snapshot_dict
+
+            economy = self.economy_service or EconomyService()
             try:
-                for cat in _STACKABLE_PRICE_CATEGORIES:
-                    for q in self.economy_service.get_currencies_by_category(cat, league=league):
-                        if q.name and q.exalted is not None and q.exalted > 0:
-                            prices[q.name] = float(q.exalted)
-                for ucat in _UNIQUE_PRICE_CATEGORIES:
-                    for uq in self.economy_service.get_uniques_by_category(ucat, league=league):
-                        if uq.base_type and uq.exalted is not None and uq.exalted > 0:
-                            unique_base_prices.setdefault(uq.base_type, []).append(
-                                float(uq.exalted)
-                            )
-                if prices:
-                    source = f"live {league}"
+                snap = economy._ensure_snapshot(league)
+                prices, unique_base_prices = _prices_from_market_slice(export_snapshot_dict(snap))
+                source = f"{league} market as of {snap.updated_at}"
             except (httpx.HTTPError, OSError):
-                prices.clear()
-                unique_base_prices.clear()
+                pass
+            finally:
+                if self.economy_service is None:
+                    economy.close()
 
         if not prices:
             loaded = load_offline_market_payload(league, get_cache_dir())
@@ -453,6 +434,7 @@ class FilterGenerator:
             validation=report,
             build_context=resolved_build_ctx,
             economy_tiered_items=economy_count,
+            price_source=price_source,
             injected_override_blocks=len(custom_blocks) + len(override_blocks),
             custom_rules=custom_rules if (custom_rules and not custom_rules.is_empty) else None,
         )

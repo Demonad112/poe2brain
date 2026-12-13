@@ -129,6 +129,18 @@ uv run poe2 trade link --unique "Heroic Tragedy" --stat "timeless Vorana:1234:12
 # Live trade2 upgrades ranked by real PoB2 gain (auto-simulating +20% Quality & Runes)
 uv run poe2 trade upgrades --equip-slot "Weapon 1" --max-exalted 50 --slot main
 
+# Price a currency, unique, or clean crafting base
+uv run poe2 econ price 'Crimson Iron'
+uv run poe2 econ price 'Blood Price' --category unique
+uv run poe2 trade link --base 'Masterwork Trap' --min-ilvl 81 --rarity normal --uncorrupted --fetch-sample 10 --json
+
+# Rank upgrades across equipped slots, then check a copied item against your build
+uv run poe2 trade plan --slot main --budget 50ex --budget 1d --json
+uv run poe2 trade check --file item.txt --slot main --json
+
+# Compare the cost of crafting with live offers for a finished amulet
+uv run poe2 craft plan --base 'Stellar Amulet' --ilvl 80 --target 'T2 life' --target 'T2 fire resistance' --buy-exalted live --json
+
 # Compare a 25 Ex budget with 100 Ex across the same gloves and boots
 uv run poe2 trade plan --slot main --equip-slot Gloves --equip-slot Boots --budget 25 --budget 100 --json
 # Replay saved offers from either realm
@@ -144,6 +156,9 @@ uv run poe2 wiki regex --slot main --domain waystone
 
 # Start with NeverSink's semi-strict PoE2 filter. Use a local .filter path to branch from your own.
 uv run poe2 filter restyle semi_strict --base-only --out my_build.filter
+
+# Highlight your build's bases and valuable drops using live prices
+uv run poe2 filter restyle strict --pob build.xml --no-base-only --out upgrades.filter
 
 # Add a look to the working copy
 uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --out my_gold.filter

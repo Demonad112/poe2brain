@@ -28,6 +28,7 @@ MIN_TRUSTED_EXCHANGE_VOLUME_DIV: float = 0.08
 
 POENINJA_EXCHANGE_TYPES: tuple[str, ...] = (
     "Currency",
+    "Forgemarks",
     "Fragments",
     "Runes",
     "Idols",
@@ -80,6 +81,8 @@ POE2SCOUT_UNIQUE_CATEGORIES: tuple[str, ...] = (
 CRAFTING_CATEGORIES: frozenset[str] = frozenset(
     {
         "currency",
+        "forgemarks",
+        "expedition",
         "essences",
         "ritual",
         "abyss",
@@ -506,6 +509,10 @@ def _normalize_category_filter(category: str | None) -> str | None:
     norm = category.strip().lower()
     if not norm:
         return None
+    if norm in ("forgemark", "bloodmark", "bloodmarks", "bloodvial", "bloodvials"):
+        return "forgemarks"
+    if norm in ("flux", "fluxes"):
+        return "expedition"
     if norm in ("omen", "omens"):
         return "ritual"
     if norm in ("essence",):
@@ -1543,19 +1550,22 @@ def _build_league_snapshot(
                 chg_7d = float(spark["totalChange"])
 
             base_slug = normalize_market_slug(display_name)
-            if itype == "PrecursorTablets" and variant:
-                target_id = normalize_market_slug(f"{display_name}-{variant}")
-            else:
-                target_id = alias_to_id.get(base_slug) or base_slug
-            if not target_id:
-                continue
-
+            identity = normalize_market_slug(f"{display_name} {base_type or ''}")
+            target_id = alias_to_id.get(identity) or alias_to_id.get(base_slug) or base_slug
+            current = entries_by_id.get(target_id)
+            if current and current.base_type and base_type and current.base_type != base_type:
+                target_id = identity
+            # A previous variant may own the short alias. Derive IDs from the actual
+            # name and base, never that alias (e.g. tablet-magic-rare).
+            suffix = " ".join(filter(None, (variant, "Corrupted" if is_corrupted else None)))
+            if suffix:
+                if is_corrupted and not variant and current and current.change_7d_pct is None:
+                    current.change_7d_pct = chg_7d
+                target_id = normalize_market_slug(
+                    f"{base_slug if itype == 'PrecursorTablets' else identity} {suffix}"
+                )
+            disp_full = f"{display_name} ({suffix})" if suffix else display_name
             existing = entries_by_id.get(target_id)
-            disp_full = (
-                f"{display_name} ({variant})"
-                if (itype == "PrecursorTablets" and variant)
-                else display_name
-            )
             if existing is None:
                 entries_by_id[target_id] = _MergedMarketEntry(
                     id=target_id,
@@ -1583,11 +1593,14 @@ def _build_league_snapshot(
                     existing.ninja_exalted = ninja_ex
 
             _register_alias(target_id, target_id)
-            if not is_corrupted:
+            _register_alias(disp_full, target_id)
+            if not is_corrupted and (not variant or itype == "PrecursorTablets"):
                 _register_alias(display_name, target_id)
                 if base_type:
                     _register_alias(f"{display_name} {base_type}", target_id)
-            if details_id and details_id not in entries_by_id:
+            if details_id and details_id not in entries_by_id and (
+                not suffix or details_id not in (base_slug, identity)
+            ):
                 _register_alias(details_id, target_id)
 
     if "divine" in entries_by_id:

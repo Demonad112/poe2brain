@@ -8,10 +8,9 @@ from typing import Annotated, Any, Literal
 import typer
 
 from poe2brain.cli.common import JsonOpt, _read_item_input, _run_cli, console
-from poe2brain.config import DEFAULT_LEAGUE, GameRealm, get_game_realm
+from poe2brain.config import DEFAULT_LEAGUE
 from poe2brain.crafting import odds
 from poe2brain.output_guard import get_output_controls
-from poe2brain.trade.price_snapshot import resolve_crafting_prices
 
 craft_app = typer.Typer(
     help="Pillar 4: Exact PoE2 mod-pool odds and expected-cost crafting planner.",
@@ -72,125 +71,6 @@ def _exec_craft_mods(
         min_tier=min_tier,
         source_pool=source_pool,
     )
-
-
-def _exec_craft_plan(
-    *,
-    base: str | None = None,
-    ilvl: int = 82,
-    target: list[str] | str | None = None,
-    flex: list[str] | str | None = None,
-    jackpot: list[str] | str | None = None,
-    block: list[str] | str | None = None,
-    v2: bool = False,
-    buy_exalted: float | None = None,
-    sims: int = 3000,
-    base_cost_exalted: float = 0.0,
-    item_text: str | None = None,
-    trade_url: str | None = None,
-    league: str = DEFAULT_LEAGUE,
-    offline_prices: bool = False,
-    auto_target_slot: str | None = None,
-    pob_slot: str = "main",
-    max_targets: int = 2,
-) -> dict[str, Any]:
-    flex_list = _coerce_str_list(flex)
-    jackpot_list = _coerce_str_list(jackpot)
-    block_list = _coerce_str_list(block)
-    use_v2 = bool(v2 or flex_list or jackpot_list)
-
-    if auto_target_slot and not use_v2:
-        from poe2brain.mcp_server import execute_craft_plan
-
-        return execute_craft_plan(
-            base=base,
-            ilvl=ilvl,
-            target=target,
-            flex=flex,
-            jackpot=jackpot,
-            block=block,
-            v2=v2,
-            buy_exalted=buy_exalted,
-            sims=sims,
-            base_cost_exalted=base_cost_exalted,
-            item_text=item_text,
-            trade_url=trade_url,
-            league=league,
-            offline_prices=offline_prices,
-            auto_target_slot=auto_target_slot,
-            pob_slot=pob_slot,
-            max_targets=max_targets,
-        )
-
-    if not base:
-        raise ValueError("Provide --base / base (or pass --auto-target-slot / auto_target_slot).")
-    targets = _coerce_str_list(target)
-    if not targets and not flex_list:
-        raise ValueError(
-            "Provide at least one target modifier via --target/--want or --flex "
-            "(or pass --auto-target-slot / auto_target_slot)."
-        )
-
-    engine = _get_engine()
-    prices, pricing = resolve_crafting_prices(league, offline_only=offline_prices)
-    for t in targets:
-        t_low = t.lower()
-        if "homogenis" in t_low or "homogeniz" in t_low or "recombinat" in t_low:
-            engine.resolve_lever(t)
-
-    starting_state = None
-    if item_text:
-        from poe2brain.trade.item_parser import parse_clipboard_item
-
-        starting_state = parse_clipboard_item(item_text)
-
-    if use_v2:
-        from poe2brain.crafting.hypergraph import plan_craft_v2
-
-        plan_v2 = plan_craft_v2(
-            engine,
-            base=base,
-            ilvl=ilvl,
-            want_mods=targets,
-            flex_exprs=flex_list,
-            jackpot_exprs=jackpot_list,
-            blocked_mods=block_list,
-            currency_prices_ex=prices,
-            pricing=pricing,
-            starting_state=starting_state,
-            base_cost_ex=base_cost_exalted,
-            buy_price_ex=buy_exalted,
-            trade_url=trade_url,
-            league=league,
-            n_sims=sims,
-            use_fallback_prices=True,
-        )
-        out = plan_v2.model_dump(mode="json")
-        out.update(pricing)
-        if get_game_realm() == GameRealm.CN:
-            out["league"] = None
-        return out
-
-    planner = _get_planner()
-    plan = planner.plan_craft(
-        base=base,
-        ilvl=ilvl,
-        target_mods=targets,
-        currency_prices_ex=prices,
-        blocked_mods=block_list or None,
-        starting_state=starting_state,
-        base_cost_ex=base_cost_exalted,
-        buy_price_ex=buy_exalted,
-        trade_url=trade_url,
-        league=league,
-        n_sims=sims,
-        use_fallback_prices=True,
-    )
-    out = plan.model_dump(mode="json")
-    out.update(pricing)
-    if get_game_realm() == GameRealm.CN:
-        out["league"] = None
-    return out
 
 
 def _exec_craft_next(
@@ -657,9 +537,10 @@ def craft_plan_cmd(
     ] = 2,
     ilvl: Annotated[int, typer.Option("--ilvl", help="Item level.")] = 82,
     buy_exalted: Annotated[
-        float | None,
+        str | None,
         typer.Option(
-            "--buy-exalted", help="Market buy price in Exalted for buy-vs-craft comparison."
+            "--buy-exalted",
+            help="Enter a price in Ex or 'live' for Trade2 base and finished prices.",
         ),
     ] = None,
     base_cost_exalted: Annotated[
@@ -694,7 +575,9 @@ def craft_plan_cmd(
 
     def _compute() -> dict[str, Any]:
         raw_item = _read_item_input(file_path=file_path, text=item_text, allow_empty=True)
-        return _exec_craft_plan(
+        from poe2brain.mcp.crafting_tools import execute_craft_plan
+
+        return execute_craft_plan(
             base=base,
             ilvl=ilvl,
             target=target,
@@ -702,7 +585,9 @@ def craft_plan_cmd(
             jackpot=jackpot,
             block=block,
             v2=v2,
-            buy_exalted=buy_exalted,
+            buy_exalted=float(buy_exalted)
+            if buy_exalted and buy_exalted != "live"
+            else buy_exalted,
             sims=sims,
             base_cost_exalted=base_cost_exalted,
             item_text=raw_item,
@@ -796,7 +681,9 @@ def craft_plan_v2_cmd(
 
     def _compute() -> dict[str, Any]:
         raw_item = _read_item_input(file_path=file_path, text=item_text, allow_empty=True)
-        return _exec_craft_plan(
+        from poe2brain.mcp.crafting_tools import execute_craft_plan
+
+        return execute_craft_plan(
             base=base,
             ilvl=ilvl,
             target=target,

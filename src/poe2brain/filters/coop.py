@@ -371,9 +371,25 @@ def get_archetype_filter_context(
     *,
     stage: Literal["leveling", "endgame"] | None = None,
 ) -> BuildFilterContext:
-    """Resolve a PoB2-independent 1.0 launch-weekend Duelist/Shadow `BuildFilterContext`."""
+    """Resolve a 1.0 archetype without loading PoB2."""
     raw = archetype.strip()
     key = raw.lower().replace("-", "_").replace(" ", "_")
+    rangers = {
+        "poison_pathfinder": ("Pathfinder", "Poisonburst Arrow"),
+        "ice_shot_deadeye": ("Deadeye", "Ice Shot"),
+    }
+    if key in rangers:
+        asc, skill = rangers[key]
+        return BuildFilterContext(
+            class_name="Ranger",
+            ascendancy_name=asc,
+            main_skill=skill,
+            level=35 if stage == "leveling" else 85,
+            weapon_filter_classes=["Bows"],
+            offhand_filter_classes=["Quivers"],
+            preferred_armour_tags=["dex_armour", "dex_int_armour"],
+        )
+
     canon = (
         key
         if key in DAY0_FILTER_ARCHETYPES
@@ -384,7 +400,7 @@ def get_archetype_filter_context(
         )
     )
     if canon is None:
-        valid = ", ".join(sorted(DAY0_FILTER_ARCHETYPES))
+        valid = ", ".join(sorted([*DAY0_FILTER_ARCHETYPES, *rangers]))
         raise ValueError(f"Unknown 1.0 filter archetype {archetype!r}. Valid: {valid}.")
     if stage is not None:
         prefix = "duelist" if canon.startswith("duelist") else "shadow"
@@ -500,6 +516,7 @@ def _build_filter_context_from_parts(
         bname = str(raw_bname or "").strip()
         if not bname:
             continue
+        bname = bname.removeprefix("Runeforged ").removeprefix("Runemastered ")
         if bname not in equipped_bases:
             equipped_bases.append(bname)
         fc = to_filter_class(base_to_ic.get(bname, ""), idx)
@@ -647,7 +664,9 @@ def extract_build_filter_context(
                 return extract_build_filter_context_from_xml(xml_text, index=idx)
 
         if build_service is None:
-            raise ValueError("build_service is required to evaluate non-XML or remote PoB2 inputs.")
+            from poe2brain.pob.service import get_default_build_service
+
+            build_service = get_default_build_service()
         build_service.load_build(pob_code, slot=slot)
     elif bridge_idle:
         snap_path = get_pob_slot_snapshot_path(slot)
@@ -803,7 +822,7 @@ def resolve_combined_build_context(
     if build_contexts:
         collected.extend(c for c in build_contexts if c is not None)
 
-    if build_service is not None:
+    if build_service is not None or pob_code or pob_codes:
         if pob_code is not None and not collected:
             collected.append(
                 extract_build_filter_context(

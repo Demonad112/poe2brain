@@ -153,8 +153,6 @@ def execute_plan_upgrades(
         _resolve_plan_budgets_exalted(budgets, league=league) if budgets is not None else []
     )
     if offers is None:
-        if not equip_slots:
-            raise ValueError("Supply an offers array or equipment slots for a live search.")
         require_international("Live budget upgrade listings", CN_PLAN_HINT)
     elif include_unfinished:
         raise ValueError("Unfinished comparisons require live equipment slots.")
@@ -167,7 +165,7 @@ def execute_plan_upgrades(
             svc,
             common.get_trade2_client(),
             slot=slot,
-            equip_slots=equip_slots or [],
+            equip_slots=equip_slots,
             include_unfinished=include_unfinished,
             budgets=ex_budgets,
             objective=objective,
@@ -204,7 +202,7 @@ def poe2_currency_price(
     history: bool = False,
     days: int = 7,
 ) -> dict[str, Any]:
-    """Live or hourly prices in Ex."""
+    """Prices in Ex. category=base samples normal ilvl 80+."""
 
     def _run() -> dict[str, Any]:
         if history:
@@ -574,6 +572,51 @@ def poe2_parse_item(item_text: str) -> dict[str, Any]:
     return common._safe_tool_call(_run)
 
 
+def execute_price_check(
+    item_text: str, *, league: str, roll_tolerance: float, securable_only: bool, slot: str | None
+) -> dict[str, Any]:
+    require_text_for_socket_query(item_text)
+    res = common.get_trade_advisor().price_check_item(
+        item_text,
+        league=league,
+        roll_tolerance=roll_tolerance,
+        securable_only=securable_only,
+    )
+    out = res.model_dump(mode="json")
+    if slot:
+        from poe2brain.trade.item_parser import parse_clipboard_item
+        from poe2brain.trade.link_builder import build_trade_link
+
+        svc = common.get_build_service()
+        common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+        swap = svc.diff_item(
+            item_text, slot=slot, price_exalted=res.recommended_market_value_exalted
+        )
+        out["swap"] = swap.model_dump(mode="json")
+        item = parse_clipboard_item(item_text)
+        fit = swap.item_fit or {}
+        if item.rarity in {"normal", "magic", "rare"}:
+            base = build_trade_link(
+                base_type=item.base_type,
+                min_ilvl=item.item_level,
+                min_sockets=item.rune_sockets or None,
+                min_quality=item.quality or None,
+                rarity="normal",
+                corrupted=False,
+                league=league,
+                fetch_sample=10,
+                trade2_client=common.get_trade2_client(),
+            )
+            out["clean_base"] = base.model_dump(mode="json", exclude={"sample_listings"})
+        if fit.get("verdict") == "upgrade":
+            out["verdict"] = "equip"
+        elif not swap.is_brick and res.craft_verdict == "slam_or_craft":
+            out["verdict"] = "craft"
+        else:
+            out["verdict"] = "sell" if res.recommended_market_value_exalted else "unpriced"
+    return out
+
+
 @common._mcp_tool
 def poe2_price_check(
     item_text: str,
@@ -581,20 +624,19 @@ def poe2_price_check(
     league: str = DEFAULT_LEAGUE,
     roll_tolerance: float = 0.9,
     open_browser: bool = False,
+    slot: str | None = None,
 ) -> dict[str, Any]:
-    """Live value and price-fixing warnings."""
-
-    def _run() -> dict[str, Any]:
-        require_text_for_socket_query(item_text)
-        res = common.get_trade_advisor().price_check_item(
+    """Price a paste. Set slot for PoB2 delta and verdict."""
+    return common._safe_tool_call(
+        lambda: execute_price_check(
             item_text,
             league=league,
             roll_tolerance=roll_tolerance,
             securable_only=securable_only,
-        )
-        return res.model_dump(mode="json")
-
-    return common._safe_tool_call(_run, open_browser=open_browser or None)
+            slot=slot,
+        ),
+        open_browser=open_browser or None,
+    )
 
 
 @common._mcp_tool
@@ -647,7 +689,7 @@ def poe2_plan_upgrades(
     open_browser: bool = False,
     floors: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Gear floors. Omit price_exalted if owned."""
+    """Rank slots by PoB2 gain. Ex/Div budgets."""
     return common._safe_tool_call(
         lambda: execute_plan_upgrades(
             budgets=budgets,

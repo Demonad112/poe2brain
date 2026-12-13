@@ -80,28 +80,16 @@ class DumpTriageReport(Poe2Model):
 def _quote_to_price_check(quote_obj: CurrencyQuote, league: str) -> PriceCheckResult:
     ex = round(quote_obj.exalted, 4)
     div = round(quote_obj.divine, 4) if quote_obj.divine is not None else None
-    dist = PriceDistribution(
-        count_total=1,
-        count_deduplicated=1,
-        count_securable=1,
-        count_whisper=0,
-        min_exalted=ex,
-        p25_exalted=ex,
-        median_exalted=ex,
-        p75_exalted=ex,
-        securable_min_exalted=ex,
-        securable_median_exalted=ex,
-    )
     return PriceCheckResult(
         league=league,
         query_id=f"economy:{quote_obj.source}:{quote_obj.id}",
         trade_url=None,
-        total_matches=1,
+        total_matches=0,
         estimated_exalted=ex,
         estimated_divine=div,
         recommended_market_value_exalted=ex,
         price_basis=f"economy:{quote_obj.source}",
-        distribution=dist,
+        distribution=PriceDistribution(),
         listings=[],
         fixer_warnings=[],
     )
@@ -125,6 +113,10 @@ def _should_route_to_economy(item: ParsedItem, roll_tolerance: float) -> bool:
         and not item.rune_sockets
         and item.name
     ):
+        if "Foil Unique" in item.raw_text or item.base_type.startswith(
+            ("Runemastered ", "Runeforged ")
+        ):
+            return False
         if not item.identified or roll_tolerance <= 0.0:
             return True
         has_variable_rolls = any(
@@ -225,7 +217,10 @@ class TradeAdvisor:
             econ = self._get_economy()
             lookup_name = item.name or item.base_type
             quote_obj = econ.get_price(lookup_name, league=league)
-            if quote_obj is not None:
+            if quote_obj is not None and (
+                item.rarity != ItemRarity.UNIQUE
+                or quote_obj.name.casefold() == lookup_name.casefold()
+            ):
                 res = _quote_to_price_check(quote_obj, league=league)
                 res.query_strategy = "economy"
                 res.matched_filters = [lookup_name]

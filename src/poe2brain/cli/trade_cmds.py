@@ -95,7 +95,8 @@ def econ_price_cmd(
     ],
     league: Annotated[str, typer.Option("--league", help="PoE2 league name.")] = DEFAULT_LEAGUE,
     category: Annotated[
-        str | None, typer.Option("--category", help="Optional category filter.")
+        str | None,
+        typer.Option("--category", help="Use base for clean ilvl 80+, unique for named gear."),
     ] = None,
     json_output: JsonOpt = False,
 ) -> None:
@@ -109,6 +110,7 @@ def econ_price_cmd(
         if quote is None:
             raise KeyError(f"No market quote found for {query!r} in {league!r}.")
         out = quote.model_dump(mode="json")
+        out.update(econ.get_snapshot_freshness(league))
         out["reference_rates"] = {
             "exalted": 1.0,
             "chaos_exalted": rates.chaos_exalted,
@@ -117,6 +119,10 @@ def econ_price_cmd(
         return out
 
     def _render(data: dict[str, Any]) -> None:
+        if dist := data.get("distribution"):
+            console.print(
+                f"{dist['count_securable']} sellers | floor {dist['securable_min_exalted']} Ex"
+            )
         div_str = f"{data['divine']:.4f} Div" if data.get("divine") is not None else "-"
         chg_str = f"{data['change_7d_pct']:+.1f}%" if data.get("change_7d_pct") is not None else "-"
         console.print(
@@ -695,23 +701,32 @@ def trade_check_cmd(
         float, typer.Option("--roll-tolerance", help="Minimum affix roll fraction (0.0..1.0).")
     ] = 0.9,
     league: Annotated[str, typer.Option("--league", help="PoE2 league name.")] = DEFAULT_LEAGUE,
+    slot: Annotated[
+        str | None, typer.Option("--slot", help="PoB2 slot to evaluate the swap.")
+    ] = None,
     json_output: JsonOpt = False,
 ) -> None:
-    """Price-check a PoE2 item across live exchange and trade2 listings."""
+    """Price an item and optionally compare it to a loaded build."""
 
     def _compute() -> dict[str, Any]:
         raw_txt = _read_item_input(file_path=file_path, text=text, positional=positional)
         assert raw_txt is not None
-        require_text_for_socket_query(raw_txt)
-        res = get_trade_advisor().price_check_item(
+        from poe2brain.mcp.trade_tools import execute_price_check
+
+        return execute_price_check(
             raw_txt,
             league=league,
             roll_tolerance=roll_tolerance,
             securable_only=securable_only,
+            slot=slot,
         )
-        return res.model_dump(mode="json")
 
     def _render(data: dict[str, Any]) -> None:
+        if swap := data.get("swap"):
+            console.print(
+                f"{data['verdict']} | {swap['equipment_slot']} | "
+                f"DPS {swap['full_dps_pct']:+.1f}% | EHP {swap['total_ehp_pct']:+.1f}%"
+            )
         dist = data["distribution"]
         console.print(
             f"[bold cyan]Price Check ({data['league']})[/bold cyan] — "
@@ -721,7 +736,10 @@ def trade_check_cmd(
         min_ex = dist.get("securable_min_exalted") or dist.get("min_exalted")
         med_ex = dist.get("securable_median_exalted") or dist.get("median_exalted")
         n_list = dist["count_securable"] or dist["count_total"]
-        console.print(f"  Market range: min={min_ex} Ex | median={med_ex} Ex ({n_list} listings)")
+        if n_list:
+            console.print(
+                f"  Market range: min={min_ex} Ex | median={med_ex} Ex ({n_list} listings)"
+            )
         if data.get("query_strategy"):
             relax = int(data.get("relaxation_steps") or 0)
             relax_note = f" (relaxed {relax}x)" if relax > 0 else ""
@@ -920,7 +938,7 @@ def trade_plan_cmd(
     ] = None,
     equip_slot: Annotated[
         list[str] | None,
-        typer.Option("--equip-slot", help="Live trade slot. Repeat for up to ten."),
+        typer.Option("--equip-slot", help="Focus a slot. Omit to scan equipped gear."),
     ] = None,
     slot: Annotated[str, typer.Option("--slot", help="Saved PoB2 build slot.")] = "main",
     include_unfinished: Annotated[
@@ -969,6 +987,8 @@ def trade_plan_cmd(
                     f"  {search['slot']}  {search['offers_sampled']} sampled from {count} matches",
                     markup=False,
                 )
+                if search.get("weighted_url"):
+                    console.print(f"    [link={search['weighted_url']}]Weighted Trade2[/link]")
                 if search.get("unfinished"):
                     _render_unfinished(search["unfinished"])
         else:
@@ -985,6 +1005,11 @@ def trade_plan_cmd(
                 f"DPS {plan['effective_dps']:,.1f} ({plan['dps_delta']:+,.1f})  "
                 f"EHP {plan['total_ehp']:,.1f} ({plan['ehp_delta']:+,.1f})"
             )
+            for rank in plan.get("slot_ranking", []):
+                console.print(
+                    f"  {rank['slot']}  DPS {rank['dps_delta']:+,.1f}  "
+                    f"EHP {rank['ehp_delta']:+,.1f}  {rank['price_exalted']:g} Ex"
+                )
             if not plan["picks"]:
                 console.print("  Keep the current equipment.")
             for pick in plan["picks"]:
@@ -1686,6 +1711,11 @@ def trade_link_cmd(
             b_str = f" ({', '.join(bounds)})" if bounds else ""
             console.print(
                 f"  [{rf['group_type']}/{rf['domain']}] {rf['label']}{b_str}", markup=False
+            )
+        if dist := data.get("distribution"):
+            console.print(
+                f"Sample ({dist['count_deduplicated']} sellers) | "
+                f"floor {dist['min_exalted']} Ex | median {dist['median_exalted']} Ex"
             )
         for lst in data.get("sample_listings", []):
             fee_s = f", {lst['gold_fee']:,} Gold" if lst.get("gold_fee") is not None else ""

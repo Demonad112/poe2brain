@@ -73,7 +73,7 @@ def execute_craft_plan(
     jackpot: list[str] | str | None = None,
     block: list[str] | str | None = None,
     v2: bool = False,
-    buy_exalted: float | None = None,
+    buy_exalted: float | Literal["live"] | None = None,
     sims: int = 3000,
     base_cost_exalted: float = 0.0,
     item_text: str | None = None,
@@ -90,6 +90,11 @@ def execute_craft_plan(
     jackpot_list = common._coerce_str_list(jackpot)
     block_list = common._coerce_str_list(block)
     use_v2 = bool(v2 or flex_list or jackpot_list)
+
+    if buy_exalted == "live" and (
+        offline_prices or auto_target_slot or use_v2 or item_text or base_cost_exalted or block_list
+    ):
+        raise ValueError("Live comparison needs a clean base and explicit target mods only.")
 
     if auto_target_slot and not use_v2:
         from poe2brain.crafting.auto_target import derive_auto_craft_targets
@@ -174,6 +179,25 @@ def execute_craft_plan(
             out["league"] = None
         return out
 
+    market = None
+    if buy_exalted == "live":
+        from poe2brain.crafting.profit_pricing import quote_craft_market
+
+        if (
+            not prices
+            or not pricing["price_source"].startswith("live_economy:")
+            or common.get_economy_service().get_snapshot_freshness(league)["stale"]
+        ):
+            raise ValueError("No live crafting prices available for this league.")
+        market = quote_craft_market(
+            planner.engine, common.get_trade2_client(), base, ilvl, targets, league, prices
+        )
+        base_cost_exalted = market["base"]["median_exalted"]
+        buy_exalted = market["finished"]["median_exalted"]
+        trade_url = market["finished"]["trade_url"]
+        if base_cost_exalted is None:
+            raise ValueError("No comparable clean base listings. Supply a base cost and buy price.")
+
     plan = planner.plan_craft(
         base=base,
         ilvl=ilvl,
@@ -186,9 +210,11 @@ def execute_craft_plan(
         trade_url=trade_url,
         league=league,
         n_sims=sims,
-        use_fallback_prices=True,
+        use_fallback_prices=market is None,
     )
     out = plan.model_dump(mode="json")
+    if market is not None:
+        out["market"] = market
     out.update(pricing)
     if get_game_realm() == GameRealm.CN:
         out["league"] = None
@@ -238,7 +264,7 @@ def poe2_craft_plan(
     block: list[str] | str | None = None,
     v2: bool = False,
     ilvl: int = 82,
-    buy_exalted: float | None = None,
+    buy_exalted: float | Literal["live"] | None = None,
     sims: int = 3000,
     base_cost_exalted: float = 0.0,
     item_text: str | None = None,
@@ -248,7 +274,7 @@ def poe2_craft_plan(
     pob_slot: str = "main",
     max_targets: int = 2,
 ) -> dict[str, Any]:
-    """Optimize crafts with MDP or flex/jackpot SSP."""
+    """Set buy_exalted=live to compare Trade2."""
     return common._safe_tool_call(
         lambda: execute_craft_plan(
             base=base,

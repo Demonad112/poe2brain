@@ -62,6 +62,7 @@ class BudgetPlan(Poe2Model):
     spent_exalted: float
     total_gold_fee: int = 0
     picks: list[BudgetPick]
+    slot_ranking: list[dict[str, Any]] = Field(default_factory=list)
     effective_dps: float
     total_ehp: float
     dps_delta: float
@@ -661,6 +662,18 @@ def plan_budget_upgrades(
             floor_checks.append(check)
             if not affordable:
                 continue
+        best_per_slot = {}
+        for cost, single, stats in affordable:
+            if len(single) == 1 and single[0].slot not in best_per_slot:
+                pick = single[0]
+                best_per_slot[pick.slot] = {
+                    "slot": pick.slot,
+                    "listing_id": pick.listing_id,
+                    "price_exalted": float(cost),
+                    "dps_delta": stats.effective_dps - baseline.effective_dps,
+                    "ehp_delta": stats.total_ehp - baseline.total_ehp,
+                    "trade_url": pick.trade_url,
+                }
         spent, picks, after = affordable[0]
         plans.append(
             BudgetPlan(
@@ -668,6 +681,7 @@ def plan_budget_upgrades(
                 spent_exalted=float(spent),
                 total_gold_fee=sum(pick.gold_fee or 0 for pick in picks),
                 picks=picks,
+                slot_ranking=list(best_per_slot.values()),
                 effective_dps=after.effective_dps,
                 total_ehp=after.total_ehp,
                 dps_delta=after.effective_dps - baseline.effective_dps,

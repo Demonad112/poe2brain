@@ -1247,12 +1247,15 @@ def _build_item_query_skeleton(
             _set_filter("type_filters", "category", {"option": trade_category})
         if (
             not trade_category
+            or item.rarity == ItemRarity.NORMAL
             or not item.identified
             or trade_category in ("map.tablet", "map.barya", "map.ultimatum", "map.bosskey")
         ) and item.base_type:
             query["type"] = _normalize_trade2_base_type(item.base_type, trade_category)
 
-        if not item.identified:
+        if item.rarity == ItemRarity.NORMAL or not item.identified:
+            if item.rarity == ItemRarity.NORMAL and item.quality:
+                _set_filter("type_filters", "quality", {"min": item.quality})
             if item.rarity in (
                 ItemRarity.NORMAL,
                 ItemRarity.MAGIC,

@@ -44,8 +44,8 @@ _NEVERSINK_STRICTNESS_ALIASES: dict[str, StrictnessTier] = {
     "uber_strict": StrictnessTier.UBER_STRICT,
     "uberstrict": StrictnessTier.UBER_STRICT,
     "5_uber_strict": StrictnessTier.UBER_STRICT,
-    "uber_plus_strict": StrictnessTier.UBER_STRICT,
-    "6_uber_plus_strict": StrictnessTier.UBER_STRICT,
+    "uber_plus_strict": StrictnessTier.UBER_PLUS_STRICT,
+    "6_uber_plus_strict": StrictnessTier.UBER_PLUS_STRICT,
 }
 
 _SOUND_STYLE_DESCRIPTIONS: dict[SoundPackStyle, str] = {
@@ -209,8 +209,13 @@ def _resolve_build_filter_context(
 
     if pob is not None and pob.strip():
         target_slot = slot.strip() if (slot and slot.strip() and "," not in slot) else "main"
-        fast_xml = _try_decode_pob_source_to_xml_fast(pob.strip())
-        if fast_xml is not None and "<PlayerStat" in fast_xml:
+        profile = pob.strip().startswith("archetype:")
+        fast_xml = None if profile else _try_decode_pob_source_to_xml_fast(pob.strip())
+        if profile:
+            from poe2brain.filters.coop import get_archetype_filter_context
+
+            contexts.append(get_archetype_filter_context(pob.strip().removeprefix("archetype:")))
+        elif fast_xml is not None and "<PlayerStat" in fast_xml:
             from poe2brain.pob.slot_state import write_atomic
 
             snapshot = common.get_pob_slot_snapshot_path(target_slot)
@@ -631,12 +636,8 @@ def execute_filter_restyle(
     eff_cvd = _normalize_cvd_flag(cvd_safe if cvd_safe is not None else look_intent["cvd_safe"])
     eff_warm_night = bool(warm_night_mode or look_intent["warm_night_mode"])
     eff_sound_style = sound_style if sound_style is not None else look_intent["sound_style"]
-    resolved_theme = _resolve_visual_theme(
-        theme, look, cvd_safe=eff_cvd, default_preset=None if base_only else "forbidden_abyss"
-    )
-    if base_only and not (
-        eff_sound_style or custom_callouts or eff_warm_night or lowpass_hz is not None
-    ):
+    resolved_theme = _resolve_visual_theme(theme, look, cvd_safe=eff_cvd, default_preset=None)
+    if not (eff_sound_style or custom_callouts or eff_warm_night or lowpass_hz is not None):
         eff_sound_style = "none"
     build_ctx = _resolve_build_filter_context(pob=pob, slot=slot, slots=slots)
     custom_rules = parse_custom_rules(
@@ -1031,7 +1032,7 @@ def poe2_filter_restyle(
     overwrite: bool = False,
     include_text: bool = False,
 ) -> dict[str, Any]:
-    """Customize local or NeverSink filters."""
+    """NeverSink tier/file. base_only=false adds prices."""
     return common._safe_tool_call(
         lambda: execute_filter_restyle(
             source=source,
