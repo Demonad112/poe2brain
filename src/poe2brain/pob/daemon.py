@@ -669,8 +669,8 @@ class Pob2SocketDaemon:
                         if not line:
                             continue
                         resp = self._dispatch_line(line)
-                        payload = (json.dumps(resp, ensure_ascii=False) + "\n").encode("utf-8")
-                        conn.sendall(payload)
+                        payload = json.dumps(resp, ensure_ascii=False, separators=(",", ":"))
+                        conn.sendall((payload + "\n").encode("utf-8"))
                 finally:
                     try:
                         rfile.close()
@@ -1236,6 +1236,19 @@ class Pob2SocketDaemon:
                     top_n=int(args.get("top", 10)),
                 ).model_dump(mode="json")
             )
+
+        if command == "audit":
+            from poe2brain.pob.slim import project_pob_audit
+
+            slot = str(args.get("slot") or "main")
+            self._ensure_slot_loaded(slot, slots_dir, require_existing=True)
+            data = svc.audit_build(slot=slot).model_dump(mode="json")
+            return project_pob_audit(data, full=bool(args.get("full")))
+
+        if command == "supports":
+            slot = str(args.get("slot") or "main")
+            self._ensure_slot_loaded(slot, slots_dir, require_existing=True)
+            return svc.rank_support_gems(slot=slot).model_dump(mode="json")
 
         if command == "tree":
             from poe2brain.pob.tree_ops import run_tree_tool

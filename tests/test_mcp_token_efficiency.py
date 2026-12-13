@@ -116,10 +116,13 @@ def test_mcp_list_tools_schema_compacted_and_within_token_budget() -> None:
                     f"{tool_dict['name']} kept redundant null branch in anyOf: {node}"
                 )
 
+    # Keep the historical json.dumps budget and check actual compact UTF-8 as well.
+    wire_bytes = len(json.dumps(full_wire, ensure_ascii=False, separators=(",", ":")).encode())
+    assert wire_bytes < 38_000
     full_bytes = len(json.dumps(full_wire))
     core_bytes = len(json.dumps(core_wire))
-    assert full_bytes < 45_000, f"Full tools/list wire JSON regressed to {full_bytes}B"
-    assert core_bytes < 23_000, f"Core tools/list wire JSON regressed to {core_bytes}B"
+    assert full_bytes < 41_500, f"Full tools/list wire JSON regressed to {full_bytes}B"
+    assert core_bytes < 20_500, f"Core tools/list wire JSON regressed to {core_bytes}B"
 
 
 def test_mcp_call_tool_returns_compact_json_and_preserves_python_dict_and_validation() -> None:

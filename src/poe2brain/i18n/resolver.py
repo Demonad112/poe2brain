@@ -18,6 +18,9 @@ from poe2brain.config import (
     get_preferred_language,
 )
 from poe2brain.config import (
+    BuildLanguage as BuildLanguage,
+)
+from poe2brain.config import (
     LanguageCode as CanonicalLocale,
 )
 from poe2brain.config import (
@@ -37,8 +40,6 @@ from poe2brain.i18n.slang import (
     ZH_TO_EN_ALIASES,
 )
 from poe2brain.knowledge.db import GamedataDB
-
-BuildLanguage = Literal[CanonicalLocale, "zh"]
 
 _CATEGORY_ALIASES: dict[str, str] = {
     "gem": "skill",

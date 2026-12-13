@@ -210,7 +210,7 @@ def poe2_craft_odds(
     offline_prices: bool = False,
     league: str = DEFAULT_LEAGUE,
 ) -> dict[str, Any]:
-    """Compute exact PoE2 conditional mod-pool hit odds, 63/80/90% CI tries, blocking & sim."""
+    """Conditional hit odds and tries."""
     return common._safe_tool_call(
         lambda: execute_craft_odds(
             base=base,
@@ -248,7 +248,7 @@ def poe2_craft_plan(
     pob_slot: str = "main",
     max_targets: int = 2,
 ) -> dict[str, Any]:
-    """Solve optimal PoE2 crafting policy (v1 MDP or Hypergraph SSP v2 flex/jackpot)."""
+    """Optimize crafts with MDP or flex/jackpot SSP."""
     return common._safe_tool_call(
         lambda: execute_craft_plan(
             base=base,
@@ -317,7 +317,7 @@ def poe2_scan_craft_profit(
     league: str = DEFAULT_LEAGUE,
     full: bool = False,
 ) -> dict[str, Any]:
-    """Scan & rank profitable PoE2 crafts (slim default; pass full=True for playbooks)."""
+    """Rank crafts. full adds playbooks."""
     return common._safe_tool_call(
         lambda: execute_scan_craft_profit(
             budget=budget,
@@ -393,9 +393,7 @@ def poe2_craft_next(
     undo: bool = False,
     omen: list[str] | str | None = None,
 ) -> dict[str, Any]:
-    """Recommend next craft or practice by session. Start with base+ilvl+mods or item_text,
-    then apply currency with optional omen, undo, or inspect.
-    """
+    """Next craft or practice session. Apply currency or undo."""
 
     def _run() -> dict[str, Any]:
         if session is not None:
@@ -464,7 +462,7 @@ def poe2_craft_sweetspot(
     min_ilvl: int = 1,
     max_ilvl: int = 84,
 ) -> dict[str, Any]:
-    """Find the optimal item level (ilvl) unlocking target mods with minimal pool dilution."""
+    """Best item level for target odds."""
     return common._safe_tool_call(
         lambda: execute_craft_sweetspot(
             base=base,
@@ -495,7 +493,7 @@ def poe2_craft_omens(
     offline_prices: bool = False,
     include_legacy: bool = True,
 ) -> dict[str, Any]:
-    """List every PoE2 crafting Omen with modeled/unmodeled status, reason, and price."""
+    """Omen support and prices."""
     return common._safe_tool_call(
         lambda: execute_craft_omens(
             league=league,

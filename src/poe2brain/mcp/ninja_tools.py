@@ -137,7 +137,7 @@ def poe2_ninja_snapshots(
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
 ) -> dict[str, Any]:
-    """Query live poe.ninja PoE2 build-index-state & snapshot-versions across SC/HC/SSF/HCSSF."""
+    """Live ladder snapshots."""
     return common._safe_tool_call(
         lambda: execute_ninja_snapshots(league=league, force_refresh=force_refresh)
     )
@@ -165,7 +165,7 @@ def poe2_ninja_search(
     refresh_live_top: int = 0,
     include_pob_code: bool = False,
 ) -> dict[str, Any]:
-    """Search PoE2 Conquerors of Wraeclast builds with presets, !negation, and PoB2 metrics."""
+    """Find builds. Use ! to exclude."""
     return common._safe_tool_call(
         lambda: execute_ninja_search(
             league=league,
@@ -205,9 +205,7 @@ def poe2_ninja_character(
     lang: BuildLanguage | None = None,
     open_browser: bool = False,
 ) -> dict[str, Any]:
-    """Import a poe.ninja character or build URL (pobb.in or pastebin.com).
-    Probe the character timeline or load/audit in PoB2.
-    """
+    """Import character or build URL. Optionally probe timeline."""
     return common._safe_tool_call(
         lambda: execute_ninja_character(
             account_or_url=account_or_url,

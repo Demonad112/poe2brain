@@ -14,12 +14,11 @@ from rich.console import Console
 from poe2brain.config import (
     NAME_LANGUAGE_NOTICE,
     NAME_LANGUAGES,
+    BuildLanguage,
     GameRealm,
     get_game_realm,
     get_preferred_language,
 )
-from poe2brain.i18n.resolver import BuildLanguage, is_zh_language, localize_report
-from poe2brain.models.common import Poe2Model
 from poe2brain.output_guard import classify_error_code, get_output_controls, serialize_json_payload
 
 console = Console()
@@ -232,6 +231,8 @@ def _run_cli(
     include_runtime_notices: bool = True,
     full_output: bool = False,
 ) -> None:
+    from poe2brain.i18n.resolver import localize_report
+    from poe2brain.models.common import Poe2Model
     from poe2brain.pob.slot_state import slot_events
 
     global _CLI_OPEN_BROWSER
@@ -376,6 +377,8 @@ def _display_effective_dps(stats: dict[str, Any]) -> str:
 
 
 def _display_pob_selection(stats: dict[str, Any], lang: BuildLanguage | None = None) -> str:
+    from poe2brain.i18n.resolver import is_zh_language
+
     eff = lang if lang is not None else get_preferred_language()
     if is_zh_language(eff):
         line = (
@@ -424,6 +427,8 @@ def _render_audited_spirit(audit: dict[str, Any]) -> None:
 def _render_build_stats(
     data: dict[str, Any], title: str = "PoB2 Build Stats", lang: BuildLanguage | None = None
 ) -> None:
+    from poe2brain.i18n.resolver import is_zh_language
+
     eff = lang if lang is not None else get_preferred_language()
     if is_zh_language(eff):
         cls = " / ".join(filter(None, (data["class_name"], data["ascendancy_name"])))

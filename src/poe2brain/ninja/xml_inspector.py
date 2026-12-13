@@ -16,6 +16,7 @@ from pathlib import Path
 from poe2brain.config import get_gamedata_db_path
 from poe2brain.knowledge.tree import (
     PassiveTree,
+    load_knowledge_passive_tree,
     try_load_passive_tree,
     try_load_passive_tree_from_sqlite,
 )
@@ -172,15 +173,10 @@ def _select_inspector_tree(
             return sqlite_tree
         return try_load_passive_tree(version=preferred_tree_version)
 
-    pob_latest = try_load_passive_tree()
-    sqlite_tree = try_load_passive_tree_from_sqlite(eff_db)
-    if sqlite_tree is not None and pob_latest is not None:
-        if _parse_tree_ver_tuple(sqlite_tree.tree_version) >= _parse_tree_ver_tuple(
-            pob_latest.tree_version
-        ):
-            return sqlite_tree
-        return pob_latest
-    return sqlite_tree or pob_latest
+    try:
+        return load_knowledge_passive_tree(db_path=eff_db)
+    except (OSError, ValueError):
+        return None
 
 
 def _load_catalog(

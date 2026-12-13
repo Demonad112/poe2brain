@@ -610,3 +610,26 @@ def test_large_payload_stderr_hint_thresholds_and_full_flag() -> None:
     assert large_payload_stderr_hint("x" * 100, threshold_bytes=100) is None
     small_hint = large_payload_stderr_hint("x" * 101, threshold_bytes=100)
     assert small_hint is not None and small_hint.startswith("[poe2-hint] JSON output is")
+
+
+def test_audit_removes_only_repeated_diagnostics_and_preserves_full_payload() -> None:
+    raw = {
+        "defense_layers": {"avoidance": {"block_chance": 0}},
+        "warnings": ["Risk A — Already explained"],
+        "hc_rip_risks": [
+            {"summary": "Already explained", "mitigation": "Fix A", "metric_value": 0},
+            {"summary": "Independent warning", "mitigation": "Fix B"},
+        ],
+        "stripped_flags": [{"flag": "example", "dps_inflation_pct": 0, "ehp_inflation_pct": 5}],
+        "unselected_quest_rewards": [{"key": "example", "selected": False}],
+    }
+    original = json.loads(json.dumps(raw))
+    slim = project_pob_audit(raw)
+    assert "defense_layers" not in slim
+    assert slim["hc_rip_risks"] == [
+        {"mitigation": "Fix A", "metric_value": 0},
+        {"summary": "Independent warning", "mitigation": "Fix B"},
+    ]
+    assert slim["stripped_flags"] == [{"flag": "example", "ehp_inflation_pct": 5}]
+    assert slim["unselected_quest_rewards"] == [{"key": "example"}]
+    assert project_pob_audit(raw, full=True) == original

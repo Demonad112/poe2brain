@@ -243,6 +243,7 @@ def set_game_realm(realm: GameRealm) -> None:
 
 NameLanguage = Literal["ru", "ko", "ja"]
 LanguageCode = Literal["en", "zh-CN", "zh-TW", NameLanguage]
+BuildLanguage = Literal[LanguageCode, "zh"]
 NAME_LANGUAGES = get_args(NameLanguage)
 SUPPORTED_LANGUAGES = get_args(LanguageCode)
 NAME_LANGUAGE_NOTICE = "Entity names are localized. Prose and mechanic cards remain in English."

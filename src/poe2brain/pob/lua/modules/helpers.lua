@@ -480,7 +480,6 @@ return function(ctx)
 		ctx.loadEngineFromXML(targetXml, slotName)
 		targetXml = nil
 		ctx.activeSlot = slotName
-		collectgarbage("collect")
 		return slots[slotName]
 	end
 
@@ -806,7 +805,6 @@ return function(ctx)
 		end
 		ctx.activeSlot = slotName
 		setSlotXml(entry, importedXml, syncTag)
-		collectgarbage("collect")
 		return {
 			slot = slotName,
 			rev = entry.rev,

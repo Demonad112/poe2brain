@@ -470,3 +470,27 @@ def test_missing_historical_tree_leaves_reused_node_unresolved(
     old = inspect_pob2_xml_or_code(xml)
     assert old.tree_version == "0_5"
     assert not old.ascendancy_notables and not old.keystones and not old.passive_notables
+
+
+def test_default_tree_skips_older_pob_and_uses_newer_pob(monkeypatch: pytest.MonkeyPatch) -> None:
+    from poe2brain.knowledge import tree
+    from poe2brain.ninja.xml_inspector import _select_inspector_tree
+
+    path = get_gamedata_db_path()
+    sqlite_tree = load_passive_tree_from_sqlite(path)
+    monkeypatch.setattr(tree, "try_load_passive_tree_from_sqlite", lambda _: sqlite_tree)
+    calls = []
+    newer = object()
+
+    def load(*, version: str) -> object:
+        calls.append(version)
+        return newer
+
+    monkeypatch.setattr(tree, "load_passive_tree", load)
+    for version in ("0_5", sqlite_tree.tree_version):
+        monkeypatch.setattr(tree, "discover_latest_tree_version", lambda v=version: v)
+        assert _select_inspector_tree(path, None, None) is sqlite_tree
+    assert calls == []
+    monkeypatch.setattr(tree, "discover_latest_tree_version", lambda: "2_0")
+    assert _select_inspector_tree(path, None, None) is newer
+    assert calls == ["2_0"]

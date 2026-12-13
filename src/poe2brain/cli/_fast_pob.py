@@ -1712,7 +1712,7 @@ def _fast_pob_daemon_command(
         vals.pop("json_output", None)
         return _fast_daemon_cli_pob_exec("calc-breakdown", vals, **ctrl_kw)
 
-    if sub in ("undo", "redo"):
+    if sub in ("audit", "supports", "undo", "redo"):
         parsed = _fast_parse_flags(
             rest,
             bool_flags={"--json": "json_output"},
@@ -1727,7 +1727,10 @@ def _fast_pob_daemon_command(
         slot_err = _fast_check_slot_exists(slot, json_output=True, **ctrl_kw)
         if slot_err is not None:
             return slot_err
-        return _fast_daemon_cli_pob_exec(sub, {"slot": slot}, **ctrl_kw)
+        args = {"slot": slot}
+        if sub == "audit":
+            args["full"] = full
+        return _fast_daemon_cli_pob_exec(sub, args, **ctrl_kw)
 
     return None
 

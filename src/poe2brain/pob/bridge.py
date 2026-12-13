@@ -953,7 +953,7 @@ class Pob2Bridge:
                     args = call["params"]
                     source = args["xml"] if call["method"] == "load_build_xml" else args["code"]
                     args["damageSkills"] = imported_damage_skills(source)
-        frame = json.dumps(request, ensure_ascii=False)
+        frame = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
 
         if self._sock is not None:
             return self._send_and_recv_socket_locked(method, frame, req_id=req_id, timeout=timeout)

@@ -455,10 +455,8 @@ def serialize_json_payload(data: Any, controls: OutputControls | None = None) ->
     if ctrl.compact:
         shaped = compact_prune(shaped)
 
-    if ctrl.compact:
-        serialized = json.dumps(shaped, ensure_ascii=False, separators=(",", ":"))
-    else:
-        serialized = json.dumps(shaped, ensure_ascii=False, indent=2)
+    # Whitespace is independent of --compact's opt-in, lossy pruning.
+    serialized = _dump_json(shaped, compact=ctrl.compact or not ctrl.full)
 
     byte_len = len(serialized.encode("utf-8"))
 

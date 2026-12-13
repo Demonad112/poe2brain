@@ -122,6 +122,36 @@ return function(ctx)
 		end
 	end
 
+	-- Keep one successful calculation per operation on the active build only.
+	-- A slot switch, mutation, batch, or failed calculation drops all three.
+	local results = {}
+	local function dispatch(method, params)
+		local slot = ctx.activeSlot
+		local entry = ctx.slots[slot]
+		local cacheable = method == "list_valid_supports" or method == "rank_passive_notables"
+			or (method == "audit_build" and not params.apply)
+		local key
+		if cacheable and entry and params.slot == slot then
+			key = dkjson.encode(params)
+			local last = results[method]
+			if last and last.key == key and last.entry == entry and last.rev == entry.rev then
+				return last.value
+			end
+		end
+		local value = methods[method](params)
+		if slot ~= ctx.activeSlot then
+			results = {}
+		elseif key and (method ~= "audit_build" or value.restoredVerified) then
+			results[method] = { key = key, entry = entry, rev = entry.rev, value = value }
+		elseif method == "set_patch_overlay" then
+			if value.changed or params.forceRefresh then results = {} end
+		elseif method ~= "ping" and method ~= "slot_sync_tag" and method ~= "get_build_summary"
+			and method ~= "diff_passive_nodes" and method ~= "list_slots" then
+			results = {}
+		end
+		return value
+	end
+
 	local function runRpcLoop()
 		if os.getenv("POB2_READY_BANNER") == "1" then
 			writeFrame({
@@ -161,7 +191,8 @@ return function(ctx)
 							error = { code = -32601, message = "Method not found: " .. tostring(methodName) },
 						})
 					else
-						local okCall, resOrErr = pcall(fn, req.params or {})
+						local okCall, resOrErr = pcall(dispatch, methodName, req.params or {})
+						if not okCall then results = {} end
 						checkParentAlive()
 						if okCall then
 							writeFrame({

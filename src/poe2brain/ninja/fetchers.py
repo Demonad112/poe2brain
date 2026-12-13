@@ -38,14 +38,6 @@ from poe2brain.ninja.xml_inspector import (
     inspect_pob2_xml_or_code,
     is_non_primary_skill,
 )
-from poe2brain.pob.cn import (
-    cn_export_name,
-    cn_export_url,
-    fetch_wegame_bundle,
-    read_cn_export_code,
-    wegame_bundle_to_pob2_code,
-    wegame_share_code,
-)
 
 POENINJA_ORIGIN: str = "https://poe.ninja"
 POENINJA_BUILD_INDEX_URL: str = f"{POENINJA_POE2_BASE_URL}/data/build-index-state"
@@ -855,6 +847,15 @@ def resolve_multi_site_pob_url(
     Returns `(source_kind, resolved_url, pob_code, resolved_acct, resolved_char)` or `None`
     if `raw_input` is not a recognized share URL.
     """
+    from poe2brain.pob.cn import (
+        cn_export_name,
+        cn_export_url,
+        fetch_wegame_bundle,
+        read_cn_export_code,
+        wegame_bundle_to_pob2_code,
+        wegame_share_code,
+    )
+
     wg_code = wegame_share_code(raw_input)
     if wg_code:
         resolved_url = f"https://www.wegame.com.cn/helper/poe2/#/share/{wg_code}"
@@ -983,6 +984,8 @@ def fetch_character(
     raw_input = account_or_url.strip()
     if not raw_input:
         raise ValueError("account_or_url cannot be empty")
+    from poe2brain.pob.cn import wegame_share_code
+
     svc._assert_not_protected_url(raw_input)
 
     notes: list[str] = []
