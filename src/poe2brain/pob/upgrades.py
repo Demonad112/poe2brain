@@ -21,6 +21,7 @@ from poe2brain.models.builds import (
     SkillGroupDiff,
     SlotStatWeights,
     StatWeightEntry,
+    SwapSafety,
 )
 from poe2brain.models.common import Poe2Model
 from poe2brain.models.trade import TradeListing
@@ -654,6 +655,58 @@ def _clean_item_title(it: Mapping[str, Any]) -> str:
     return raw_nm or base_nm
 
 
+def _swap_safety(
+    current: BuildStats,
+    target: BuildStats,
+    removed: set[int],
+    ascendancy: set[int],
+    added: set[int],
+) -> SwapSafety:
+    actions = []
+    passive = sorted(removed - ascendancy)
+    asc = sorted(removed & ascendancy)
+    refund = None
+    if not current.class_name or current.class_name != target.class_name:
+        actions.append("Check base class. Refunds cannot change it.")
+    else:
+        refund = estimate_poe2_gold_respec(
+            current.level,
+            refunded_passives=len(passive),
+            refunded_ascendancy=len(asc),
+            allocated_new=len(added),
+        )
+        if current.ascendancy_name != target.ascendancy_name:
+            actions.append("Check trial eligibility before changing ascendancy.")
+    if target.level > current.level:
+        actions.append(f"Target is level {target.level}. Check gear, gems and point budget first.")
+    balance = target.spirit_unreserved if target.spirit_calculated else None
+    if balance is None:
+        actions.append("Verify Spirit in the target weapon set.")
+    elif balance < 0:
+        actions.append(f"Free {-balance} Spirit or gain it before enabling reservations.")
+    gaps = {}
+    for attr in ("str", "dex", "int"):
+        total, req = attr + "_total", "req_" + attr
+        name = attr.title()
+        if not {total, req} <= target.model_fields_set:
+            gaps[name] = None
+            actions.append(f"Verify {name} requirements.")
+        else:
+            gaps[name] = max(0, getattr(target, req) - getattr(target, total))
+            if gaps[name]:
+                actions.append(f"Gain {gaps[name]} {name} before switching.")
+    return SwapSafety(
+        refund_now=refund,
+        refund_passive_ids=passive,
+        refund_ascendancy_ids=asc,
+        target_weapon_set=target.weapon_set,
+        spirit_balance=balance,
+        spirit_reserved=target.spirit_reserved if target.spirit_calculated else None,
+        attribute_shortfalls=gaps,
+        actions=actions,
+    )
+
+
 def compare_slots(
     service: BuildService,
     slot_a: str,
@@ -904,8 +957,8 @@ def compare_slots(
     alloc_ids_b = {
         int(nid) for nid in (tree_b.get("allocatedNodeIds") or []) if int(nid) < 65536
     }
-    removed_ids = alloc_ids_a - alloc_ids_b
-    added_ids = alloc_ids_b - alloc_ids_a
+    removed_ids = alloc_ids_a - alloc_ids_b - set(tree_a.get("nonRefundableNodeIds") or [])
+    added_ids = alloc_ids_b - alloc_ids_a - set(tree_b.get("nonRefundableNodeIds") or [])
     refunded_asc = len(removed_ids & set(asc_map_a.keys()))
     refunded_passives = max(0, len(removed_ids) - refunded_asc)
 
@@ -947,6 +1000,7 @@ def compare_slots(
         passive_nodes_added_count=len(added_ids),
         passive_nodes_removed_count=len(removed_ids),
         respec_estimate=respec_est,
+        swap_safety=_swap_safety(stats_a, stats_b, removed_ids, set(asc_map_a), added_ids),
     )
 
 

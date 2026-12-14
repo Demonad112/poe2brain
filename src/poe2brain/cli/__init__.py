@@ -129,7 +129,11 @@ def _try_stdlib_fast_path(argv: list[str]) -> int | None:
 def collect_engine_status() -> Any:
     """Collect runtime readiness status without importing heavy PoB/filter/ninja modules."""
     from poe2brain import ATTRIBUTION, LICENSE_SPDX, __version__
-    from poe2brain.cli._fast_common import _read_pob2_manifest_commit_fast
+    from poe2brain.cli._fast_common import (
+        _fast_local_pob2_tree_version,
+        _parse_version_tuple_fast,
+        _read_pob2_manifest_commit_fast,
+    )
     from poe2brain.config import (
         BUNDLED_DATA_DIR,
         DEFAULT_LEAGUE,
@@ -158,6 +162,7 @@ def collect_engine_status() -> Any:
         exp_low = expected_ref.lower()
         matches_pinned = act_low.startswith(exp_low) or exp_low.startswith(act_low)
 
+    tree_ver = _fast_local_pob2_tree_version()
     return EngineStatus(
         game_realm=realm,
         version=__version__,
@@ -177,6 +182,10 @@ def collect_engine_status() -> Any:
         pob2_src_dir=str(pob2.src_dir) if pob2.src_dir.is_dir() else None,
         pob2_commit=actual_commit,
         pob2_commit_matches_pinned=matches_pinned,
+        pob2_tree_version=tree_ver,
+        pob2_tree_native_1_0=bool(
+            tree_ver and _parse_version_tuple_fast(tree_ver.replace("_", "."))[:2] >= (1, 0)
+        ),
         browser_impersonation=impersonation_enabled(),
         update=get_update_status(),
     )

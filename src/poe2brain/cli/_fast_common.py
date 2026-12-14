@@ -56,10 +56,8 @@ def _fast_repo_root() -> str:
 
 def _fast_bundled_data_dir() -> str:
     pkg_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-    dev_dir = os.path.join(_fast_repo_root(), "data")
-    if os.path.isdir(dev_dir):
-        return dev_dir
-    return os.path.join(pkg_dir, "_data")
+    packaged = os.path.join(pkg_dir, "_data")
+    return packaged if os.path.isdir(packaged) else os.path.join(_fast_repo_root(), "data")
 
 
 def _fast_patch() -> str:

@@ -34,6 +34,27 @@ jobs:
       - name: Verify legal files, SPDX headers, and manifest alignment
         run: uv run python scripts/check_legal.py
 
+      - name: Check packaged CLI and client setup outside the checkout
+        run: |
+          uv build --wheel
+          uv run python scripts/check_distribution.py
+
+      - name: Validate Homebrew formula syntax
+        if: runner.os == 'macOS'
+        run: ruby -c Formula/poe2brain.rb
+
+      - name: Verify Scoop installer syntax and public wheel checksum
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $manifest = Get-Content -Raw bucket/poe2brain.json | ConvertFrom-Json
+          [void][scriptblock]::Create(($manifest.installer.script -join "`n"))
+          $wheel = Join-Path $env:RUNNER_TEMP "public.whl"
+          Invoke-WebRequest $manifest.url -OutFile $wheel
+          if ((Get-FileHash $wheel -Algorithm SHA256).Hash -ne $manifest.hash) {
+            throw 'Scoop and Homebrew wheel checksum mismatch'
+          }
+
       - name: Bootstrap headless PathOfBuilding-PoE2 runtime
         run: uv run poe2 bootstrap pob2 --json
 

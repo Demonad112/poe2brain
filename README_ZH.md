@@ -162,6 +162,17 @@ flowchart TB
 
 ### 第 2 步：下载并初始化 `poe2brain`
 
+只想先试用，可以直接运行已发布的 0.6.1，无需克隆仓库。
+
+```bash
+uvx --from poe2brain poe2 doctor
+uvx --from poe2brain poe2 wiki search spirit --json
+```
+
+长期使用可运行 `uv tool install poe2brain`，然后用 `poe2 bootstrap pob2 --cn` 下载计算引擎。
+[Homebrew 配方](Formula/poe2brain.rb) 和 [Scoop 清单](bucket/poe2brain.json) 指向已发布的安装包。
+新版客户端配置、清图与攻坚换辅助、洗点和预兆成本示例见[操作指南](docs/workflows-and-install.md#中文速查)。
+
 已有源码安装的用户可在项目目录运行 `uv run poe2 update`，国内镜像用户运行 `uv run poe2 update --cn`。
 
 ```bash

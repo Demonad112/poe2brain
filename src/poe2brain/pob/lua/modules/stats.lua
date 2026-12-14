@@ -292,7 +292,7 @@ return function(ctx)
 
 	local function extractTreeInfo()
 		local spec = ctx.build.spec
-		local allocIds, alternateStarts = {}, {}
+		local allocIds, alternateStarts, freeIds = {}, {}, {}
 		local ws1Ids = {}
 		local ws2Ids = {}
 		local ws3Ids = {}
@@ -303,6 +303,11 @@ return function(ctx)
 			for nodeId, node in pairs(spec.allocNodes) do
 				if type(nodeId) == "number" then
 					allocIds[#allocIds + 1] = nodeId
+					-- Exclusions used by the pinned PoB2 TreeTab refund tooltip.
+					if nodeId >= 65536 or node.type == "ClassStart" or node.type == "AscendClassStart"
+						or (spec.tree.clusterNodeMap[node.dn] and not node.isKeystone and not node.isJewelSocket) then
+						freeIds[#freeIds + 1] = nodeId
+					end
 					local jewel = spec:GetJewel(spec.jewels[nodeId])
 					local class = jewel and jewel.jewelData.alternateClassStart
 					local startId = class and spec.tree.classStartNodeNameMap[class]
@@ -342,6 +347,7 @@ return function(ctx)
 			end
 		end
 		table.sort(allocIds)
+		table.sort(freeIds)
 		table.sort(alternateStarts)
 		table.sort(ws1Ids)
 		table.sort(ws2Ids)
@@ -353,6 +359,7 @@ return function(ctx)
 			treeVersion = spec and spec.treeVersion or latestTreeVersion,
 			allocatedCount = #allocIds,
 			allocatedNodeIds = allocIds,
+			nonRefundableNodeIds = freeIds,
 			alternateClassStartNodeIds = alternateStarts,
 			weaponSet1NodeIds = ws1Ids,
 			weaponSet2NodeIds = ws2Ids,

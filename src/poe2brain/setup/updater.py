@@ -173,9 +173,8 @@ def detect_package_manager(
     prefix_norm = str(prefix_val).replace("\\", "/").lower()
     combined = f"{exe_norm}\n{prefix_norm}"
 
-    if ("/uv/" in combined or "/uv-cache/" in combined) and (
-        "/archive-v" in combined or "/environments-v" in combined
-    ):
+    # UV_CACHE_DIR may put the versioned uv environment under any parent.
+    if re.search(r"/(?:archive|environments)-v\d+/", combined):
         return "uvx"
     if "/uv/tools/" in combined:
         return "uv_tool"

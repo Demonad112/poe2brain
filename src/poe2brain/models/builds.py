@@ -669,6 +669,20 @@ class SkillGroupDiff(Poe2Model):
     level_after: int | None = None
 
 
+class SwapSafety(Poe2Model):
+    """Current-level refund quote and target requirements for the selected weapon set."""
+
+    refund_now: GoldRespecEstimate | None
+    refund_passive_ids: list[int]
+    refund_ascendancy_ids: list[int]
+    target_weapon_set: int | None
+    spirit_balance: int | None
+    spirit_reserved: int | None
+    attribute_shortfalls: dict[str, int | None]
+    actions: list[str]
+    source: str = "PoB2 TreeTab + Data/Misc.lua + target calculation"
+
+
 class BuildSlotComparison(Poe2Model):
     slot_a: str
     slot_b: str
@@ -700,6 +714,7 @@ class BuildSlotComparison(Poe2Model):
     passive_nodes_added_count: int = 0
     passive_nodes_removed_count: int = 0
     respec_estimate: GoldRespecEstimate
+    swap_safety: SwapSafety
 
 
 class CharacterTimelinePoint(Poe2Model):
