@@ -933,13 +933,11 @@ def execute_filter_simulate(
     return out
 
 
-@common._mcp_tool
 def poe2_filter_presets() -> dict[str, Any]:
     """Themes, sounds and strictness."""
     return common._safe_tool_call(execute_filter_presets)
 
 
-@common._mcp_tool
 def poe2_filter_generate(
     strictness: str = "semi_strict",
     theme: str | None = None,
@@ -1001,7 +999,6 @@ def poe2_filter_generate(
     )
 
 
-@common._mcp_tool
 def poe2_filter_restyle(
     source: str,
     theme: str | None = None,
@@ -1067,7 +1064,6 @@ def poe2_filter_restyle(
     )
 
 
-@common._mcp_tool
 def poe2_filter_validate(
     filter_file_or_text: str,
     sound_dir: str | None = None,
@@ -1081,7 +1077,6 @@ def poe2_filter_validate(
     )
 
 
-@common._mcp_tool
 def poe2_filter_heal(
     filter_file_or_text: str,
     out_path: str | None = None,

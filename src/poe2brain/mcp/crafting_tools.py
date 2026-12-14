@@ -221,7 +221,6 @@ def execute_craft_plan(
     return out
 
 
-@common._mcp_tool
 def poe2_craft_odds(
     base: str,
     ilvl: int = 82,
@@ -255,7 +254,6 @@ def poe2_craft_odds(
     )
 
 
-@common._mcp_tool
 def poe2_craft_plan(
     base: str | None = None,
     target: list[str] | str | None = None,
@@ -332,7 +330,6 @@ def execute_scan_craft_profit(
     return format_craft_profit_slim(report)
 
 
-@common._mcp_tool
 def poe2_scan_craft_profit(
     budget: Literal["all", "low", "mid", "high"] = "all",
     max_budget_divine: float | None = None,
@@ -396,7 +393,6 @@ def execute_craft_next(
     return report.model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_craft_next(
     item_text: str | None = None,
     target: list[str] | str | None = None,
@@ -480,7 +476,6 @@ def execute_craft_sweetspot(
     return report.model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_craft_sweetspot(
     base: str,
     target: list[str] | str,
@@ -513,7 +508,6 @@ def execute_craft_omens(
     )
 
 
-@common._mcp_tool
 def poe2_craft_omens(
     league: str = DEFAULT_LEAGUE,
     offline_prices: bool = False,

@@ -1,32 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
 """Backward-compatible facade over the modular ``poe2brain.mcp`` package."""
+
 from __future__ import annotations
 
 import sys
 import types
+from importlib import import_module
 from typing import Any
 
-from poe2brain.mcp import (
-    common,
-    crafting_tools,
-    filter_tools,
-    knowledge_tools,
-    main,
-    ninja_tools,
-    pob_tools,
-    trade_tools,
-)
+from poe2brain.mcp import common, core_tools, main
+from poe2brain.mcp.catalog import SUMMARIES, TOOL_MODULES, handler
 
-_SUBMODULES: tuple[types.ModuleType, ...] = (
-    common,
-    knowledge_tools,
-    pob_tools,
-    trade_tools,
-    crafting_tools,
-    ninja_tools,
-    filter_tools,
-)
 _EXPLICIT_EXPORTS: dict[str, types.ModuleType] = {
     "_MCP_TOOL_REGISTRY": common,
     "_MCP_SERVERS": common,
@@ -48,7 +33,6 @@ _EXPLICIT_EXPORTS: dict[str, types.ModuleType] = {
     "save_pob_slot_snapshot": common,
     "get_pob_slot_snapshot_path": common,
     "parse_unified_budget": common,
-    "split_multi_item_clipboard_dump": trade_tools,
 }
 
 
@@ -77,13 +61,32 @@ def _build_facade() -> types.ModuleType:
     for name, owner in _EXPLICIT_EXPORTS.items():
         namespace[name] = _AttrProxy(owner, name)
         exported.add(name)
-    for mod in _SUBMODULES:
+    for mod in (common, core_tools):
         for name, val in vars(mod).items():
             if name.startswith("__") or name in namespace:
                 continue
             if getattr(val, "__module__", None) == mod.__name__:
                 namespace[name] = _AttrProxy(mod, name)
                 exported.add(name)
+
+    def resolve(self: types.ModuleType, name: str) -> Any:
+        if name in TOOL_MODULES:
+            return handler(name)
+        if not name.startswith("__"):
+            for domain in SUMMARIES:
+                mod = import_module(f"poe2brain.mcp.{domain}_tools")
+                value = getattr(mod, name, None)
+                if (
+                    getattr(value, "__module__", None) == mod.__name__
+                    or name == "split_multi_item_clipboard_dump"
+                    and domain == "trade"
+                ):
+                    setattr(type(self), name, _AttrProxy(mod, name))
+                    return value
+        raise AttributeError(name)
+
+    exported.update(TOOL_MODULES)
+    namespace["__getattr__"] = resolve
     namespace["__dir__"] = lambda self: sorted(set(object.__dir__(self)) | exported)
     facade_cls = type("_McpServerFacade", (types.ModuleType,), namespace)
     facade = facade_cls(__name__, __doc__)

@@ -99,9 +99,9 @@ def test_mcp_list_tools_schema_compacted_and_within_token_budget() -> None:
 
     full_wire, core_wire = asyncio.run(_collect())
     assert len(full_wire) == 61
-    assert len(core_wire) == 22
+    assert len(core_wire) == 6
 
-    for tool_dict in full_wire:
+    for tool_dict in full_wire + core_wire:
         assert "outputSchema" not in tool_dict, f"{tool_dict['name']} emitted dummy outputSchema"
         desc = tool_dict.get("description") or ""
         assert desc == " ".join(desc.split()), tool_dict["name"]
@@ -120,11 +120,12 @@ def test_mcp_list_tools_schema_compacted_and_within_token_budget() -> None:
     wire_bytes = len(json.dumps(full_wire, ensure_ascii=False, separators=(",", ":")).encode())
     assert wire_bytes <= 37_435
     core_wire_bytes = len(json.dumps(core_wire, ensure_ascii=False, separators=(",", ":")).encode())
-    assert core_wire_bytes <= 18_305
+    assert core_wire_bytes <= 8_000
+    assert core_wire_bytes <= 0.30 * wire_bytes
     full_bytes = len(json.dumps(full_wire))
     core_bytes = len(json.dumps(core_wire))
     assert full_bytes < 41_500, f"Full tools/list wire JSON regressed to {full_bytes}B"
-    assert core_bytes < 20_500, f"Core tools/list wire JSON regressed to {core_bytes}B"
+    assert core_bytes <= 8_000, f"Core tools/list wire JSON regressed to {core_bytes}B"
 
 
 def test_mcp_call_tool_returns_compact_json_and_preserves_python_dict_and_validation() -> None:

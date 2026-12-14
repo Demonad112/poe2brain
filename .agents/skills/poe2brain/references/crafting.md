@@ -1,0 +1,7 @@
+# Crafting decisions
+
+1. Identify the base, item level, existing affixes and required tiers. Inspect the pool with `poe2 craft mods`. The best displayed tier is 1. Verify current Forgemark, Bloodmark, Resistance Flux, trap and Potent Liquid Contempt rules against synced text before choosing a lever.
+2. Find the item level with `poe2_craft_sweetspot(base=..., target=...)`. Check `poe2_craft_odds` at that level with the intended lever, side restrictions, blocks and omens. Use `poe2_craft_omens(include_legacy=false)` to verify supported choices. Distinguish exact odds from simulation.
+3. Run `poe2_craft_plan` on the same base and targets. For alternatives use `v2=true`, `flex` and `jackpot`. Compare expected cost, tail risk and clicks against a finished item or pre-fractured base. Use `buy_exalted="live"` only with international market access. For cn set `offline_prices=true` and request local quotes.
+4. For an existing item use `poe2_craft_next(item_text=..., target=...)`. Protect desirable rolls. Compare continuing, restarting and selling. Give a stop condition tied to the remaining budget. Check quality, catalysts and sockets before irreversible steps.
+5. Use `poe2_scan_craft_profit` to shortlist opportunities. Recheck winning offers, input costs and liquidity. Report sample age and missing prices. For build impact run `poe2 craft orb-value` and check `unmodeled_mass`. Rehearse rolls with `poe2 craft practice`.

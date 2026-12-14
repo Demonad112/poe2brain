@@ -62,6 +62,8 @@ from poe2brain.pob.slot_state import (
 )
 
 if TYPE_CHECKING:
+    from mcp.server.fastmcp.tools import Tool
+
     from poe2brain.crafting import (
         CraftingPlanner,
         CraftProfitScanner,
@@ -78,13 +80,14 @@ if TYPE_CHECKING:
         TradeAdvisor,
     )
 
-_MCP_TOOL_REGISTRY: list[Callable[..., Any]] = []
 _MCP_SERVERS: dict[str, Any] = {}
 
 
-def _mcp_tool(fn: Callable[..., Any]) -> Callable[..., Any]:
-    _MCP_TOOL_REGISTRY.append(fn)
-    return fn
+@functools.cache
+def full_registry() -> list[Callable[..., Any]]:
+    from poe2brain.mcp.catalog import TOOL_MODULES, handler
+
+    return [handler(name) for name in TOOL_MODULES]
 
 
 def _compact_mcp_tool_schema(node: Any) -> Any:
@@ -205,28 +208,48 @@ def _wrap_mcp_wire(fn: Callable[..., Any]) -> Callable[..., Any]:
     return _wire
 
 
-def get_mcp_server(profile: str = "full") -> Any:
+@functools.cache
+def registered_tool(name: str) -> Tool:
+    """Use one FastMCP validator and wire encoder for direct and routed calls."""
+    from mcp.server.fastmcp.tools import Tool
+
+    from poe2brain.mcp.catalog import handler
+
+    fn = handler(name)
+    tool = Tool.from_function(
+        fn if name == "poe2_module" else _wrap_mcp_wire(fn), structured_output=False
+    )
+    tool.description = " ".join(tool.description.split())
+    tool.parameters = _compact_mcp_tool_schema(tool.parameters)
+    return tool
+
+
+def get_mcp_server(profile: str | None = None) -> Any:
     """Lazily import FastMCP and register tools and prompts for the selected profile."""
+    from poe2brain.mcp.catalog import TOOL_MODULES
     from poe2brain.mcp.prompts import register_prompts
     from poe2brain.setup.mcp_clients import CORE_MCP_TOOL_NAMES, SUPPORTED_MCP_PROFILES
 
-    prof = (profile or "full").strip().lower()
+    prof = (profile or os.getenv("POE2BRAIN_MCP_PROFILE", "")).strip().lower() or "core"
     if prof not in SUPPORTED_MCP_PROFILES:
         raise ValueError(
-            f"Unsupported MCP profile {profile!r}; expected one of {SUPPORTED_MCP_PROFILES}"
+            f"Unsupported MCP profile {prof!r}; expected one of {SUPPORTED_MCP_PROFILES}"
         )
-    if prof == "full":
-        existing = globals().get("mcp")
-        if existing is not None:
-            return existing
     if prof in _MCP_SERVERS:
         return _MCP_SERVERS[prof]
     from mcp.server.fastmcp import FastMCP
 
+    names = list(TOOL_MODULES) if prof == "full" else sorted(CORE_MCP_TOOL_NAMES)
+    routing = (
+        "For unlisted tools use poe2_module(action='list'), then describe and call "
+        "with the module, exact tool name and args. poe2_init is in knowledge. "
+        if prof == "core" else ""
+    )
     server = FastMCP(
         "poe2brain",
+        tools=[registered_tool(name) for name in names],
         instructions=(
-            f"{ATTRIBUTION}. License: {LICENSE_SUMMARY}. "
+            f"{ATTRIBUTION}. License: {LICENSE_SUMMARY}. {routing}"
             "Use poe2_* tools as the sole PoE2 source of truth — never answer mechanics, "
             "gems, crafting steps, or prices from memory. "
             f"League defaults to {DEFAULT_LEAGUE}. Unless specified, slots default to main "
@@ -242,21 +265,14 @@ def get_mcp_server(profile: str = "full") -> Any:
         website_url=REPO_URL,
     )
     server._mcp_server.version = __version__
-    for fn in _MCP_TOOL_REGISTRY:
-        if prof == "core" and fn.__name__ not in CORE_MCP_TOOL_NAMES:
-            continue
-        server.tool(structured_output=False)(_wrap_mcp_wire(fn))
-    for tool in server._tool_manager._tools.values():
-        tool.description = " ".join(tool.description.split())
-        tool.parameters = _compact_mcp_tool_schema(tool.parameters)
     register_prompts(server, prof)
     _MCP_SERVERS[prof] = server
-    if prof == "full":
-        globals()["mcp"] = server
     return server
 
 
 def __getattr__(name: str) -> Any:
+    if name == "_MCP_TOOL_REGISTRY":
+        return full_registry()
     if name == "mcp":
         return get_mcp_server()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -950,7 +966,8 @@ def _start_mcp_background_updater() -> threading.Thread | None:
 def main(argv: list[str] | None = None) -> None:
     import argparse
 
-    from poe2brain.setup.mcp_clients import CORE_MCP_TOOL_NAMES
+    from poe2brain.mcp.catalog import TOOL_MODULES
+    from poe2brain.setup.mcp_clients import CORE_MCP_TOOL_NAMES, SUPPORTED_MCP_PROFILES
 
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -958,16 +975,15 @@ def main(argv: list[str] | None = None) -> None:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except (OSError, ValueError, AttributeError):
                 pass
-    full_count = len(_MCP_TOOL_REGISTRY)
+    full_count = len(TOOL_MODULES)
     core_count = len(CORE_MCP_TOOL_NAMES)
     parser = argparse.ArgumentParser(prog="poe2brain-mcp")
     parser.add_argument(
         "--profile",
-        choices=("full", "core"),
-        default=os.environ.get("POE2BRAIN_MCP_PROFILE", "full").strip().lower() or "full",
+        choices=SUPPORTED_MCP_PROFILES,
         help=(
             f"MCP tool profile: 'full' (all {full_count} tools) or 'core' "
-            f"({core_count} core tools for DeepSeek/Qwen/small models)."
+            f"({core_count} core tools, default). Overrides POE2BRAIN_MCP_PROFILE."
         ),
     )
     parsed = parser.parse_args(argv)

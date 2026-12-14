@@ -102,7 +102,7 @@ def test_agent_notice_and_skill_reference_links_intact() -> None:
     assert "<!-- /lifan-builds:agent-notice -->" in agents_md
 
     skill_dir = REPO_ROOT / ".agents" / "skills" / "poe2brain"
-    trade_ref = (skill_dir / "references" / "trade-economy.md").read_text(encoding="utf-8")
+    trade_ref = (skill_dir / "references" / "trade.md").read_text(encoding="utf-8")
     assert "## Multi-Slot Budget Plans" in trade_ref
 
 

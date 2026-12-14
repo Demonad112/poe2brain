@@ -523,12 +523,13 @@ def setup_mcp_cmd(
         str,
         typer.Option(
             "--profile",
+            envvar="POE2BRAIN_MCP_PROFILE",
             help=(
                 "MCP profile: 'full' (61 tools) or 'core' "
-                "(22 core tools for DeepSeek/Qwen)."
+                "(6 core tools including poe2_module)."
             ),
         ),
-    ] = "full",
+    ] = "core",
     copy: Annotated[
         bool,
         typer.Option(

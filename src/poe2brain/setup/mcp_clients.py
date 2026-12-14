@@ -19,27 +19,11 @@ from poe2brain.config import REPO_ROOT
 CORE_MCP_TOOL_NAMES: frozenset[str] = frozenset(
     {
         "poe2_status",
-        "poe2_init",
         "poe2_search_knowledge",
-        "poe2_explain_mechanic",
-        "poe2_regex",
-        "poe2_pob_import_local",
-        "poe2_pob_load",
-        "poe2_pob_export",
         "poe2_pob_audit",
-        "poe2_pob_supports",
-        "poe2_pob_optimize_runes",
-        "poe2_currency_price",
-        "poe2_parse_item",
         "poe2_trade_link",
-        "poe2_find_upgrades",
-        "poe2_plan_upgrades",
-        "poe2_triage_dump",
-        "poe2_craft_plan",
         "poe2_ninja_search",
-        "poe2_filter_generate",
-        "poe2_filter_restyle",
-        "poe2_filter_validate",
+        "poe2_module",
     }
 )
 
@@ -94,7 +78,7 @@ def _posix_path_str(path: Path) -> str:
 def build_mcp_server_entry(
     repo_dir: Path | None = None,
     *,
-    profile: str = "full",
+    profile: str = "core",
     uv_path: str | None = None,
 ) -> dict[str, Any]:
     """Build a canonical STDIO MCP server definition for `poe2brain`."""
@@ -107,8 +91,7 @@ def build_mcp_server_entry(
     if os.name == "nt":
         uv_cmd = Path(uv_cmd).as_posix() if "\\" in uv_cmd else uv_cmd
     args = ["--directory", _posix_path_str(root), "run", "poe2brain-mcp"]
-    if profile != "full":
-        args.extend(["--profile", profile])
+    args.extend(["--profile", profile])
     return {
         "command": uv_cmd,
         "args": args,
@@ -274,7 +257,7 @@ def detect_installed_clients(home: Path | None = None) -> dict[str, dict[str, An
 def setup_mcp_clients(
     clients: list[str],
     *,
-    profile: str = "full",
+    profile: str = "core",
     repo_dir: Path | None = None,
     uv_path: str | None = None,
     home: Path | None = None,
@@ -345,12 +328,12 @@ def setup_mcp_clients(
     if copy_clipboard and not dry_run and "cherry" not in results:
         clipboard_ok = _copy_to_clipboard(json_snippet)
 
-    from poe2brain.mcp_server import _MCP_TOOL_REGISTRY
+    from poe2brain.mcp.catalog import TOOL_MODULES
 
     return {
         "ok": True,
         "profile": profile,
-        "tool_count": len(CORE_MCP_TOOL_NAMES) if profile == "core" else len(_MCP_TOOL_REGISTRY),
+        "tool_count": len(CORE_MCP_TOOL_NAMES) if profile == "core" else len(TOOL_MODULES),
         "dry_run": dry_run,
         "entry": entry,
         "json_snippet": json_snippet,
