@@ -391,10 +391,6 @@ SORTED_ZH_TERMS: tuple[tuple[str, str], ...] = tuple(
 CN_TRADE_UNIQUE_NAMES = {
     "The Adorned": "浮华",
     "Thunderfist": "轰天雷",
-    "Cradle of Blood": "血色摇篮",
-    "Reins of the Lord": "君王之缰",
-    "Penance": "悔恨",
-    "Sable Edge": "玄锋",
 }
 
 # Mainland CN client Unique names absent from upstream Taiwan/PoE2DB `entity_names`

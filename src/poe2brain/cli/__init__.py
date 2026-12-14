@@ -396,11 +396,6 @@ def _build_typer_app() -> Any:
 
         def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
             controls, cleaned = _extract_output_controls(list(args), ctx=ctx)
-            # Preserve the original bare switch alongside --corrupted yes/no/any.
-            if cleaned[:2] in (["trade", "link"], ["trade", "search"]) and "--corrupted" in cleaned:
-                pos = cleaned.index("--corrupted") + 1
-                if pos == len(cleaned) or cleaned[pos].startswith("-"):
-                    cleaned.insert(pos, "yes")
             # Trade and economy accept the one-shot realm after the command too.
             if cleaned[:1] in (["trade"], ["econ"]):
                 for pos, arg in enumerate(cleaned):
@@ -469,6 +464,11 @@ def _build_typer_app() -> Any:
                 parent: Any = None,
                 **extra: Any,
             ) -> Any:
+                # Handle the bare switch after root options such as --realm have been parsed.
+                if name == "trade" and args[:1] in (["link"], ["search"]) and "--corrupted" in args:
+                    pos = args.index("--corrupted") + 1
+                    if pos == len(args) or args[pos].startswith("-"):
+                        args.insert(pos, "yes")
                 return self._load().make_context(info_name, args, parent=parent, **extra)
 
             def invoke(self, ctx: Any) -> Any:

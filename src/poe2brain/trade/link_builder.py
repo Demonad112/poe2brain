@@ -95,6 +95,7 @@ SORT_PRESETS: dict[str, dict[str, str]] = {
 }
 
 _COMMON_EXCHANGE_SLUGS: dict[str, str] = {
+    "e": "exalted",
     "ex": "exalted",
     "exalt": "exalted",
     "exalted": "exalted",
@@ -106,6 +107,7 @@ _COMMON_EXCHANGE_SLUGS: dict[str, str] = {
     "崇高石或神圣石": "exalted_divine",
     "崇高": "exalted",
     "崇高石": "exalted",
+    "d": "divine",
     "div": "divine",
     "divine": "divine",
     "divine orb": "divine",
@@ -1006,7 +1008,7 @@ def cn_exchange_name(value: str) -> str | None:
     names = _cn_exchange_names()
     if value in names.values():
         return value
-    if value.isascii():
+    if value.isascii() or value in _COMMON_EXCHANGE_SLUGS:
         return names.get(_resolve_exchange_slug(value, get_default_bundle()))
     return None
 

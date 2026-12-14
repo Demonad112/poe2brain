@@ -48,6 +48,7 @@ def require_live_market(
     if get_game_realm() != GameRealm.CN:
         return
     from poe2brain.i18n.resolver import resolve_entity
+    from poe2brain.models.enums import ItemRarity
     from poe2brain.trade.item_parser import parse_clipboard_item
     from poe2brain.trade.link_builder import (
         CN_LOGIN_GUIDE,
@@ -58,16 +59,19 @@ def require_live_market(
     from poe2brain.trade.stat_matcher import build_item_trade_query
 
     hint = CN_LOGIN_GUIDE
-    if item_text and "\n" in item_text:
-        item = parse_clipboard_item(item_text)
+    item = parse_clipboard_item(item_text) if item_text and "\n" in item_text else None
+    currency = (
+        cn_exchange_name(item.base_type)
+        if item and item.rarity == ItemRarity.CURRENCY and item.base_type
+        else None
+    )
+    if item and not currency:
         payload = build_item_trade_query(item, roll_tolerance=roll_tolerance)
         url = build_prefilled_trade_url(league, payload)
         hint += " 这是相似装备的立即购买搜索，可用 poe2 pob eval-item 本地对比。"
-        if "无法交易" in item_text:
-            hint += " 原物品无法交易。"
     else:
         options: dict[str, Any] = {}
-        name = (item_text or query).strip()
+        name = currency or (item_text or query).strip()
         if name.lower() in {"rates", "reference", "all"}:
             options.update(exchange_want="divine", exchange_have="exalted")
             hint += " 查看神圣石兑崇高石，其他通货请在网页切换。"
@@ -91,6 +95,8 @@ def require_live_market(
         url = link.trade_url
         if link.mode == "search":
             hint += " 请核对立即购买挂单。"
+    if item_text and "无法交易" in item_text:
+        hint += " 原物品无法交易。"
     if planning:
         if equip_slot:
             hint += f" 此链接仅筛选首个部位 {equip_slot}。"

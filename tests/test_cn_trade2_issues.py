@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import runpy
 from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
@@ -10,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from poe2brain.cli import app
-from poe2brain.config import GameRealm, get_game_realm
+from poe2brain.config import REPO_ROOT, GameRealm, get_game_realm
 from poe2brain.mcp import common
 from poe2brain.mcp.core_tools import poe2_module, poe2_trade_link
 from poe2brain.trade.ee2_bundle import get_default_bundle
@@ -67,6 +68,18 @@ def decode(url, mode="search", league=LEAGUE):
     assert (parsed.scheme, parsed.netloc) == ("https", "poe.game.qq.com")
     assert parsed.path == f"/trade2/{mode}/poe2/{quote(league, safe='')}"
     return json.loads(parse_qs(parsed.query)["q"][0])
+
+
+def test_localization_sync_keeps_flat_and_split_ee2_matchers():
+    sync = runpy.run_path(str(REPO_ROOT / "scripts" / "sync_build_names_zh.py"))
+    first = {"ref": "Allocates #", "matchers": [{"string": "配置 A", "value": 1}]}
+    second = {"ref": "Allocates #", "matchers": [{"string": "配置 B", "value": 2}]}
+    flat = {"ref": "# Mana", "matchers": [{"string": "# 魔力"}]}
+    raw = json.dumps(flat) + "\n" + json.dumps({"stats": [first, second, first]})
+    assert sync["ee2_stat_matchers"](raw) == {
+        "# Mana": flat["matchers"],
+        "Allocates #": first["matchers"] + second["matchers"],
+    }
 
 
 @pytest.mark.parametrize("fast", [True, False])
@@ -178,6 +191,14 @@ def test_cn_status_and_stats(status):
         {"id": "explicit.stat_3372524247", "value": {"min": 30}},
     ]
     assert query["filters"]["trade_filters"]["filters"]["price"] == {"option": "divine", "max": 2}
+
+
+def test_synced_cn_roll_and_anoint_option():
+    result = build_trade_link(stats=["伏击技能的伤害提高 24%", "配置 花式杂耍"])
+    assert decode(result.trade_url)["query"]["stats"][0]["filters"] == [
+        {"id": "explicit.stat_4245807640", "value": {"min": 24}},
+        {"id": "enchant.stat_2954116742", "value": {"option": 14865}},
+    ]
 
 
 def test_exchange_static_tags_and_chinese_names():
@@ -302,6 +323,43 @@ def test_cli_realm_is_per_invocation(monkeypatch):
         decode(json.loads(run.stdout)["trade_url"])
         assert get_game_realm() == GameRealm.INTERNATIONAL
     assert "pathofexile.com" in build_trade_link(live=False).trade_url
+
+
+@pytest.mark.parametrize("command", ["link", "search"])
+def test_realm_prefix_preserves_bare_corrupted_switch(command):
+    result = CliRunner().invoke(
+        app, ["--realm", "cn", "trade", command, "--corrupted", "--base", "蓝玉戒指", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    query = decode(json.loads(result.stdout)["trade_url"])["query"]
+    assert query["type"] == "蓝玉戒指"
+    assert query["filters"]["misc_filters"]["filters"]["corrupted"] == {"option": "true"}
+
+
+@pytest.mark.parametrize(
+    ("alias", "want", "have"),
+    [
+        ("神圣", "divine", "exalted"),
+        ("崇高", "exalted", "divine"),
+        ("混沌", "chaos", "exalted"),
+        ("d", "divine", "exalted"),
+        ("e", "exalted", "divine"),
+    ],
+)
+def test_price_aliases_open_currency_exchange(alias, want, have):
+    result = CliRunner().invoke(app, ["econ", "price", alias, "--json"])
+    assert result.exit_code == 1
+    exchange = decode(json.loads(result.stdout)["browser_url"], "exchange")["exchange"]
+    assert exchange["want"] == [want] and exchange["have"] == [have]
+
+
+def test_currency_clipboard_uses_exchange_instead_of_equipment_search():
+    text = "物品类别：可堆叠通货\n稀有度：通货\n神圣石\n--------\n堆叠数量：2/10"
+    result = CliRunner().invoke(app, ["trade", "check", "--text", text, "--json"])
+    assert result.exit_code == 1
+    data = json.loads(result.stdout)
+    assert decode(data["browser_url"], "exchange")["exchange"]["want"] == ["divine"]
+    assert "用崇高石兑换神圣石" in data["hint"]
 
 
 async def test_mcp_direct_and_module():
