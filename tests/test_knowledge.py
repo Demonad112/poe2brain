@@ -172,6 +172,10 @@ def test_anti_hallucination_mechanics_explanations(service: KnowledgeService) ->
     assert lever_hits[0].metadata["is_active_drop_in_patch"] is False
     assert "REMOVED" in lever_hits[0].summary
 
+    vertebrae = service.search("Preserved Vertebrae", category="crafting_lever")[0]
+    assert vertebrae.metadata["is_active_drop_in_patch"] is False
+    assert "[REMOVED/LEGACY]" in vertebrae.summary
+
     ci = service.explain_mechanic("CI")
     assert any(f.slug == "keystone_chaos_inoculation" for f in ci.facts)
 

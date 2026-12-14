@@ -252,6 +252,27 @@ do
 	end
 end
 
+-- PoB2 #2619: the cache already combines all affixes per socket. The first-pass
+-- loop must visit each matching socket once instead of breaking after the first.
+-- Only preload the affected CalcSetup version, leaving the checkout untouched.
+do
+	local path = "Modules/CalcSetup.lua"
+	local file = assert(io.open(path, "r"))
+	local source = file:read("*a")
+	file:close()
+	local patched, count = source:gsub(
+		"(%-%- Run first pass radius jewels.-)"
+			.. "(local cache = ([^\r\n]+)%s+if not cache or .-refreshJewelStatCache%(env%))"
+			.. "(%s+end.-modList:CopyList%(cache%.notableModList%)%s+end)%s+break",
+		"local appliedSockets\n%1if not appliedSockets or not appliedSockets[rad.nodeId] then\n"
+			.. "appliedSockets = appliedSockets or {}\n"
+			.. "appliedSockets[rad.nodeId] = true\n%2\ncache = %3%4\nend"
+	)
+	if count == 1 then
+		package.preload["Modules.CalcSetup"] = assert(loadstring(patched, "@" .. path))
+	end
+end
+
 -- Boot PathOfBuilding-PoE2 headless environment.
 -- Note: HeadlessWrapper.lua executes _SimpleGraphic.def.lua, which defines no-op Deflate/Inflate,
 -- so we pre-load _SimpleGraphic.def.lua, override Deflate/Inflate BEFORE Launch.lua runs OnInit,
@@ -259,8 +280,11 @@ end
 local bootT0 = os.clock()
 local bootOk, bootErr = pcall(function()
 	dofile("_SimpleGraphic.def.lua")
-	function GetVirtualScreenSize()
-		return 1920, 1080
+	function ConPrintf(fmt, ...)
+		-- #2778 logs once per skill per calculation, displacing real diagnostics.
+		if fmt ~= "minionTypes: %d, undeadMinionTypes %d" then
+			logStderr(string.format(fmt, ...))
+		end
 	end
 	_G.Deflate = function(d, isGzip)
 		local ok, res = pcall(ctx.realDeflate, d, isGzip)

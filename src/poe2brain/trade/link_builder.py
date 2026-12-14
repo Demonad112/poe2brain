@@ -2170,6 +2170,7 @@ def build_trade_link(
             "weapon.flail",
             "weapon.warstaff",
             "weapon.talisman",
+            "weapon.trap",
         ) and any("to critical hit chance" in t for t in filter_texts):
             warnings.append(
                 "PoE2 1.0.0 official change (https://pathofexile2.com/community/post/683): "

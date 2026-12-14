@@ -15,6 +15,33 @@ from poe2brain.pob import BuildService, Pob2Bridge
 from poe2brain.pob.bridge import BRIDGE_LUA_PATH
 
 
+def test_native_paste_keeps_hyphenated_gems_and_living_bomb(tmp_path: Path) -> None:
+    shutil.copytree(BRIDGE_LUA_PATH.parent / "modules", tmp_path / "modules")
+    probe = tmp_path / "paste.lua"
+    method = r"""
+ctx.methods.paste_test = function()
+    local tab = ctx.build.skillsTab
+    tab:PasteSocketGroup("Living Bomb 16/0 1\nIce-Tipped Arrows 15/12 1")
+    local names = {}
+    for _, gem in ipairs(tab.displayGroup.gemList) do
+        names[#names + 1] = gem.nameSpec
+    end
+    return { names = names, fromItem = data.skills.LivingBombPlayer.fromItem or false }
+end
+"""
+    probe.write_text(
+        BRIDGE_LUA_PATH.read_text(encoding="utf-8").replace(
+            "ctx.runRpcLoop()", method + "ctx.runRpcLoop()"
+        ),
+        encoding="utf-8",
+    )
+    with Pob2Bridge(use_daemon=False, bridge_lua_path=probe) as bridge:
+        assert bridge.call("paste_test", {}) == {
+            "names": ["Living Bomb", "Ice-Tipped Arrows"],
+            "fromItem": False,
+        }
+
+
 def test_named_slots_keep_independent_attribute_choices_after_reload(tmp_path: Path) -> None:
     xml = (
         '<PathOfBuilding2><Build level="90" targetVersion="0_1"/>'

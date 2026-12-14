@@ -771,7 +771,7 @@ class PoolCatalog:
         if not entry.is_active_drop_in_patch and not allow_legacy:
             raise RemovedLeverError(
                 f"{entry.name!r} is NOT active in live PoE2: Omen of Homogenising "
-                "Exaltation/Coronation were removed from drop pools in Patch 0.4, "
+                "Exaltation/Coronation and Preserved Vertebrae stopped dropping in Patch 0.4, "
                 "Recombinators were phased out in Patch 0.5, and Ritual Chaotic Omens "
                 "(Rarity/Quantity/Monsters/Effectiveness) were removed in Patch 1.0.0 "
                 f"({OFFICIAL_1_0_PATCH_NOTES_URL})."

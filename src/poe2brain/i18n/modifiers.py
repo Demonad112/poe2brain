@@ -39,6 +39,15 @@ _ZH_DMG_TYPES: dict[str, str] = {
     "混沌": "Chaos",
 }
 
+_LEVEL_DEFENCES = {
+    "闪避值": "Evasion Rating",
+    "閃避值": "Evasion Rating",
+    "能量护盾上限": "maximum Energy Shield",
+    "最大能量護盾": "maximum Energy Shield",
+    "符文结界上限": "maximum Runic Ward",
+    "最大符文保護": "maximum Runic Ward",
+}
+
 # Only CN client phrasings absent from official `zh_item_modifiers` templates.
 _CN_CLIENT_MOD_PATTERNS: tuple[tuple[re.Pattern[str], Any], ...] = (
     (
@@ -124,6 +133,14 @@ _CN_CLIENT_MOD_PATTERNS: tuple[tuple[re.Pattern[str], Any], ...] = (
         lambda m: f"Minions Gain {m[1]}% of Physical Damage as Extra {_ZH_DMG_TYPES[m[2]]} Damage",
     ),
     # Martial Artist — Way of the Stonefist (`石拳`) transformed glove modifiers
+    (
+        re.compile(
+            r"^(?:每有\s*2\s*级玩家等级，|每\s*2\s*玩家等級)\s*\+(\d+)\s*("
+            + "|".join(_LEVEL_DEFENCES)
+            + r")$"
+        ),
+        lambda m: f"Has +{m[1]} to {_LEVEL_DEFENCES[m[2]]} per 2 player levels",
+    ),
     (
         re.compile(r"^每有一级玩家等级，\+(\d+) 闪避值$"),
         lambda m: f"Has +{m[1]} to Evasion Rating per player level",

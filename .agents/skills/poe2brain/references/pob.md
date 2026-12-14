@@ -1,5 +1,7 @@
 # Headless PoB2
 
+Check `poe2 version --json` for PoB2 `9ad086b4` with trap crafting, unique shield skills and Nightguard. Local patches apply Umbral Well’s 1.0 effects and preserve all six charms through GGG export and reimport.
+
 ## Load and compare
 
 1. Use direct `poe2_pob_audit(source=..., full=true)` for a code or URL. Use `poe2_pob_load` for explicit slot setup or a level override. Keep the player in `main`, the guide in `ref` and experiments in `candidate`. Confirm the damage skill from `skill_groups` and pass `skill_group`.

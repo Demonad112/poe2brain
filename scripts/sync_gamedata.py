@@ -728,6 +728,9 @@ def _refresh_localizations(cur: sqlite3.Cursor, bundled_dir: Path) -> None:
         _resolve_zh_localization_seed(bundled_dir)
     )
     cur.execute("DELETE FROM entity_names WHERE category = 'trade_stat'")
+    cur.execute(
+        "DELETE FROM zh_item_modifiers WHERE en_template LIKE '%DNT %' OR zh_template LIKE '%DNT %'"
+    )
     cur.executemany("INSERT OR IGNORE INTO entity_names VALUES (?, ?, ?, ?)", aliases)
     cur.executemany("INSERT OR IGNORE INTO zh_build_names VALUES (?, ?, ?)", names)
     # Keep existing client phrasings where Trade2 uses the same text for a
@@ -802,6 +805,17 @@ def refresh_direct_datc64_bundled_tables(
                 "INSERT INTO patch_1_0_deltas VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 delta_rows,
             )
+
+        # The client retains legacy currencies. Apply the same drop exclusions as the
+        # RePoE build while preserving the records for Standard and historical lookups.
+        overrides = json.loads((bundled_dir / "weights_overrides.json").read_text("utf-8"))
+        removed = [
+            (name,) for name in set(overrides["removed_levers_in_patch"]) | PATCH_1_0_REMOVED_LEVERS
+        ]
+        cur.executemany(
+            "UPDATE crafting_levers SET is_active_drop_in_patch = 0 WHERE name = ?", removed
+        )
+        cur.executemany("UPDATE base_items SET is_live_poe2 = 0 WHERE name = ?", removed)
 
         # Normalize direct-datc64 1.0 crafting metadata & mixed boolean-1 vs 1000 mod weights:
         # 1. Raw Bloodstone & Upgrading Forgemarks (Act 1-2 ilvl <= 35 per keyword)

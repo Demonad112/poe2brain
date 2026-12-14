@@ -181,6 +181,15 @@ def test_1_0_wegame_support_gems_and_soul_core() -> None:
 @pytest.mark.parametrize(
     ("zh", "en"),
     [
+        ("每有 2 级玩家等级，+3 闪避值", "Has +3 to Evasion Rating per 2 player levels"),
+        ("每2玩家等級+2閃避值", "Has +2 to Evasion Rating per 2 player levels"),
+        (
+            "每有 2 级玩家等级，+1 能量护盾上限",
+            "Has +1 to maximum Energy Shield per 2 player levels",
+        ),
+        ("每2玩家等級+1最大能量護盾", "Has +1 to maximum Energy Shield per 2 player levels"),
+        ("每有 2 级玩家等级，+1 符文结界上限", "Has +1 to maximum Runic Ward per 2 player levels"),
+        ("每2玩家等級+1最大符文保護", "Has +1 to maximum Runic Ward per 2 player levels"),
         (
             "每个镶嵌的插槽使全局护甲，闪避与能量护盾提高 5%",
             "5% increased Global Armour, Evasion and Energy Shield per Socket filled",

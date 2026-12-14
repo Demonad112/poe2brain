@@ -282,6 +282,35 @@ def test_sync_build_index_skips_closed_ninja_urls_and_exports_multimode(tmp_path
     assert {b["mode"] for b in web_builds["builds"]} == {"sc_trade", "hc_trade"}
 
 
+@pytest.mark.parametrize("source,expect_drift", [("direct-datc64", False), ("repoe", True)])
+def test_repoe_update_only_triggers_rebuild_for_consumers(
+    monkeypatch: pytest.MonkeyPatch, source: str, expect_drift: bool
+) -> None:
+    import check_upstreams as cu
+
+    meta = {"source_pipeline": source, "generated_at": "2026-12-12T22:05:35Z"}
+    monkeypatch.setattr(cu, "read_sqlite_meta", lambda: meta)
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = {}
+        if "/repoe-fork/" in request.url.path:
+            payload = {
+                "sha": "7e93110c83",
+                "commit": {"committer": {"date": "2026-12-13T08:51:32Z"}},
+            }
+        return httpx.Response(200, json=payload)
+
+    client = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(respond))
+    )
+    report = cu.check_upstreams()
+    assert report["drift_detected"] is report["gamedata_drift"] is expect_drift
+    assert (
+        "Informational (direct-datc64)" in cu.format_upstream_markdown(report)
+    ) is not expect_drift
+
+
 def test_canary_and_upstream_markdown_formatters() -> None:
     import check_upstreams as cu
     import run_canary as rc
@@ -328,6 +357,7 @@ def test_canary_and_upstream_markdown_formatters() -> None:
                     "changed": False,
                 },
                 "repoe": {
+                    "used_by_build": True,
                     "db_generated_at": "2026-11-30T00:00:00Z",
                     "latest_sha": "4eb0262760c8",
                     "latest_date": "2026-11-29T13:42:38Z",

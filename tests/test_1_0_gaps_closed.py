@@ -30,6 +30,101 @@ def bridge_1_0() -> Generator[Pob2Bridge, None, None]:
         yield bridge
 
 
+def test_mysticism_uses_energy_shield_only_when_full(bridge_1_0: Pob2Bridge) -> None:
+    def stats(full: bool) -> dict:
+        xml = _minimal_pob_xml(
+            tree_version="1_0",
+            skills=[("Arc", []), ("Grim Feast", ["Mysticism II"])],
+            custom_mods="+500 to maximum Energy Shield",
+            config_inputs={"conditionFullEnergyShield": ("boolean", str(full).lower())},
+        )
+        bridge_1_0.call("load_build_xml", {"xml": xml})
+        return bridge_1_0.call("get_build_summary", {})["stats"]
+
+    normal, full = stats(False), stats(True)
+    assert normal["ManaCost"] == full["ESCost"] > 0
+    assert normal["ESCost"] == full["ManaCost"] == 0
+    assert full["TotalDPS"] == pytest.approx(normal["TotalDPS"] * 1.20, rel=0.002)
+
+
+def test_knight_presence_requires_exactly_one_enemy(bridge_1_0: Pob2Bridge) -> None:
+    def dps(count: int) -> float:
+        xml = _minimal_pob_xml(
+            tree_version="1_0",
+            custom_mods="15% more Damage while a single Rare or Unique enemy is in your Presence",
+            config_inputs={"multiplierNearbyRareOrUniqueEnemies": ("number", str(count))},
+        )
+        bridge_1_0.call("load_build_xml", {"xml": xml})
+        return bridge_1_0.call("get_build_summary", {})["stats"]["TotalDPS"]
+
+    base = dps(0)
+    assert dps(2) == base > 0
+    assert dps(1) == pytest.approx(base * 1.15, rel=0.002)
+
+
+def test_hand_wraps_scale_before_quality_at_odd_levels(bridge_1_0: Pob2Bridge) -> None:
+    def stats(gloves: str = "") -> dict:
+        xml = _minimal_pob_xml(
+            tree_version="1_0",
+            level=17,
+            skills=[("Living Bomb", [])],
+            items=[(1, "Gloves", gloves)] if gloves else [],
+        )
+        bridge_1_0.call("load_build_xml", {"xml": xml})
+        summary = bridge_1_0.call("get_build_summary", {})
+        gem = summary["skills"]["socketGroups"][0]["gems"][0]
+        assert gem["gemId"] == "Metadata/Items/Gems/SkillGemLivingBombPlayer"
+        assert summary["stats"]["TotalDPS"] > 0
+        return summary["stats"]
+
+    base = stats()
+    normal = stats(
+        "Rarity: NORMAL\nFists of Stone\nQuality: 20\nImplicits: 2\n"
+        "Has +3 to Evasion Rating per 2 player levels\n"
+        "Has +1 to maximum Energy Shield per 2 player levels"
+    )
+    assert normal["Evasion"] - base["Evasion"] == 30
+    assert normal["EnergyShield"] - base["EnergyShield"] == 10
+    runic = stats(
+        "Rarity: NORMAL\nRuneforged Fists of Stone\nQuality: 0\nImplicits: 3\n"
+        "Has +2 to Evasion Rating per 2 player levels\n"
+        "Has +1 to maximum Energy Shield per 2 player levels\n"
+        "Has +1 to maximum Runic Ward per 2 player levels"
+    )
+    assert runic["Evasion"] - base["Evasion"] == 17
+    assert runic["EnergyShield"] - base["EnergyShield"] == 8
+    assert runic["Ward"] - base["Ward"] == 8
+
+
+def test_overlapping_time_lost_jewels_apply_once_per_socket(bridge_1_0: Pob2Bridge) -> None:
+    # Two very large radii overlap at Glaciation (41972) on the native Witch tree.
+    sockets = {1: 32763, 2: 61419}
+    nodes = set()
+    for target in (*sockets.values(), 41972):
+        nodes.update(_connected_path_to_keystone(target, tree_version="1_0"))
+
+    def stats(*ids: int) -> tuple[int, int]:
+        items = [
+            (
+                i,
+                f"Jewel {sockets[i]}",
+                "Rarity: RARE\nTest Jewel\nTime-Lost Sapphire\nRadius: Small\nImplicits: 0\n"
+                "Upgrades Radius to Very Large\n"
+                f"Notable Passive Skills in Radius also grant +{i * 10} to Spirit\n"
+                f"Notable Passive Skills in Radius also grant +{i * 3} to Strength",
+            )
+            for i in ids
+        ]
+        xml = _minimal_pob_xml_with_nodes(tree_version="1_0", nodes=sorted(nodes), items=items)
+        bridge_1_0.call("load_build_xml", {"xml": xml})
+        result = bridge_1_0.call("get_build_summary", {})["stats"]
+        return result["Spirit"], result["Str"]
+
+    spirit, strength = stats()
+    assert stats(1) == stats(2) == (spirit + 20, strength + 6)
+    assert stats(1, 2) == stats(2, 1) == (spirit + 40, strength + 12)
+
+
 def test_native_1_0_trap_weapon_bases_load_equip_and_calculate(bridge_1_0: Pob2Bridge) -> None:
     """All 1.0 Trap bases from Data/Bases/traptool.lua equip into Weapon 1 and compute DPS."""
     ping = bridge_1_0.ping()

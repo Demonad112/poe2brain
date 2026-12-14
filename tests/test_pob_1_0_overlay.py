@@ -663,7 +663,9 @@ def test_lua_1_0_overlay_removed_supports_and_radius_jewels_and_fox_idol(
     )
     on_names = {str(r.get("name")) for r in on_sup["supports"]}
     assert on_sup["patchOverlay"] == "1.0"
-    assert int(on_sup["excludedRemoved10Count"]) == 42
+    # PoB2 #2778 removed Catharsis from the source catalog itself.
+    assert "Catharsis" not in off_names
+    assert int(on_sup["excludedRemoved10Count"]) == 41
     assert off_names - on_names
     for removed_gem in (
         "Pinpoint Critical",
