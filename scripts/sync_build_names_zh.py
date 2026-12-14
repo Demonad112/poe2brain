@@ -415,6 +415,21 @@ def format_gap_report(report: dict[str, dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def ee2_stat_matchers(text: str) -> dict[str, list[dict[str, Any]]]:
+    """Collect localized matchers from both flat EE2 stats and split resolver branches."""
+    matchers: dict[str, list[dict[str, Any]]] = {}
+    for record in map(json.loads, text.splitlines()):
+        for stat in record.get("stats", [record]):
+            ref = stat["ref"]
+            if ref not in matchers:
+                matchers[ref] = stat["matchers"]
+            else:
+                for matcher in stat["matchers"]:
+                    if matcher not in matchers[ref]:
+                        matchers[ref].append(matcher)
+    return matchers
+
+
 def sync_all() -> None:
     from opencc import OpenCC
     from sync_gamedata import parse_pob_gems
@@ -438,10 +453,7 @@ def sync_all() -> None:
             english = http.get_text(f"{base_en}/stats.ndjson")
         except Exception:
             english = (ee2 / "ee2_stats.ndjson").read_text()
-    en_stats, zh_stats = (
-        {row["ref"]: row["matchers"] for row in map(json.loads, text.splitlines())}
-        for text in (english, chinese)
-    )
+    en_stats, zh_stats = ee2_stat_matchers(english), ee2_stat_matchers(chinese)
     converter = OpenCC("t2s")
     ee2_rows = [json.loads(line) for line in ee2_items_raw.splitlines() if line.strip()]
 

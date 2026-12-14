@@ -387,9 +387,16 @@ SORTED_ZH_TERMS: tuple[tuple[str, str], ...] = tuple(
     sorted(ZH_TO_EN_ALIASES.items(), key=lambda kv: len(kv[0]), reverse=True)
 )
 
+# Tencent Trade2 data/items labels differing from the general zh-CN build glossary.
+CN_TRADE_UNIQUE_NAMES = {
+    "The Adorned": "浮华",
+    "Thunderfist": "轰天雷",
+}
+
 # Mainland CN client Unique names absent from upstream Taiwan/PoE2DB `entity_names`
 # (text-only prose/SRT lookup; icon-backed WeGame uniques resolve via SQLite `uniques.dds_file`).
 MAINLAND_UNIQUE_NAMES: dict[str, str] = {
+    **{zh: en for en, zh in CN_TRADE_UNIQUE_NAMES.items()},
     "流丝之沙": "Sands of Silk",
     "法师之血": "Mageblood",
     "新生希望": "Nascent Hope",
@@ -410,7 +417,6 @@ MAINLAND_UNIQUE_NAMES: dict[str, str] = {
     "遗孀之雹": "Widowhail",
     "阿兹里的统治": "Atziri's Rule",
     "神圣之火": "Sacred Flame",
-    "浮华": "The Adorned",
     "拉维安加之灵": "Lavianga's Spirits",
     "落刃时刻": "The Fall of the Axe",
 }
@@ -439,6 +445,39 @@ UNIQUE_ICON_LEAF_MAP: dict[str, str] = {
 }
 
 ZH_ITEM_CLASS_MAP: dict[str, str] = {
+    "战弩": "Crossbows",
+    "战矛": "Spears",
+    "短杖": "Sceptres",
+    "节杖": "Quarterstaves",
+    "魔符": "Talismans",
+    "陷阱": "Traps",
+    "咒符": "Charms",
+    "遗物": "Relics",
+    "盾": "Shields",
+    "单手剑": "One Hand Swords",
+    "双手剑": "Two Hand Swords",
+    "单手斧": "One Hand Axes",
+    "双手斧": "Two Hand Axes",
+    "单手锤": "One Hand Maces",
+    "双手锤": "Two Hand Maces",
+    "爪": "Claws",
+    "匕首": "Daggers",
+    "连枷": "Flails",
+    "鱼竿": "Fishing Rods",
+    "生命药剂": "Life Flasks",
+    "魔力药剂": "Mana Flasks",
+    "非凡宝石": "Meta Skill Gems",
+    "地图碎片": "Map Fragments",
+    "日志": "Expedition Logbooks",
+    "裂隙石": "Breachstones",
+    "巨灵币": "Trial Coins",
+    "巅峰钥匙": "Pinnacle Keys",
+    "致命贪婪钥匙": "Inscribed Ultimatums",
+    "命运卡": "Divination Cards",
+    "灵核": "Soul Cores",
+    "魔偶": "Idols",
+    "预兆": "Omens",
+    "符文": "Runes",
     "法杖": "Wands",
     "法器": "Foci",
     "聚能器": "Foci",
@@ -496,6 +535,7 @@ ZH_ITEM_CLASS_MAP: dict[str, str] = {
 }
 
 ZH_RARITY_MAP: dict[str, str] = {
+    "一般": "Normal",
     "普通": "Normal",
     "魔法": "Magic",
     "稀有": "Rare",

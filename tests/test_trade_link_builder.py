@@ -294,7 +294,8 @@ def test_cn_realm_returns_cn_guide_without_international_http(
             )
             assert res.realm == "cn"
             assert res.verified is False
-            assert res.trade_url == CN_MARKET_URL
+            assert res.trade_url == res.prefilled_url
+            assert res.trade_url.startswith(f"{CN_MARKET_URL}/search/poe2/")
             assert res.cn_market_url == CN_MARKET_URL
             assert any("accessory.ring" in line for line in res.cn_filter_guide)
     finally:
@@ -459,7 +460,8 @@ def test_localized_cn_trade2_guide(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         stats={"获得等同于#%伤害的额外火焰伤害": 5},
         live=False,
     )
-    assert (res.realm, res.trade_url) == ("cn", CN_MARKET_URL)
+    assert res.realm == "cn"
+    assert res.trade_url.startswith(f"{CN_MARKET_URL}/search/poe2/")
     assert (res.unique_name, res.base_type) == ("From Nothing", "Diamond")
     guide = "\n".join(res.cn_filter_guide)
     assert "无根之源" in guide and "宝钻" in guide
