@@ -5,11 +5,12 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from poe2brain.config import get_gamedata_db_path as get_gamedata_db_path
+from poe2brain.crafting import mechanics
 from poe2brain.crafting.mechanics import (
     OFFICIAL_1_0_PATCH_NOTES_URL,
     CurrencyRule,
@@ -1157,7 +1158,7 @@ class ActionTransitionKernel:
                     (),
                     "Cannot Forgemark an item that already has a Fractured modifier",
                 )
-            rem = self._engine._removable_indices(state)
+            rem = self._mark_indices(state, spec)
             if not rem:
                 return PoolEvalResult(
                     lever,
@@ -1218,7 +1219,7 @@ class ActionTransitionKernel:
                     "Cannot apply an Upgrading Forgemark to an item that already has a "
                     "Fractured modifier",
                 )
-            rem = self._engine._removable_indices(state)
+            rem = self._mark_indices(state, spec)
             if not rem:
                 return PoolEvalResult(
                     lever,
@@ -1230,27 +1231,10 @@ class ActionTransitionKernel:
                     (),
                     "Requires a Rare item with at least 1 modifier to upgrade",
                 )
-            normal_tiers = self._engine.get_mod_tiers(state.base.poe2db_slug, "normal")
-            by_family: dict[tuple[str, AffixSide], list[ModEntry]] = {}
-            for e in normal_tiers:
-                by_family.setdefault((e.family_id, e.affix_side), []).append(e)
             upgraded_hits: list[ModEntry] = []
             upgradable_count = 0
             for idx in rem:
-                mod = state.mods[idx]
-                ladder = by_family.get((mod.family_id, mod.affix_side), ())
-                cur_entry = next((e for e in ladder if e.mod_id == mod.mod_id), None)
-                if cur_entry is None:
-                    continue
-                nxt_entry = next(
-                    (
-                        e
-                        for e in ladder
-                        if e.internal_rank_asc == cur_entry.internal_rank_asc + 1
-                        and e.required_level <= state.ilvl
-                    ),
-                    None,
-                )
+                nxt_entry = self.upgrade_tier(state, state.mods[idx])
                 if nxt_entry is not None:
                     upgradable_count += 1
                     if nxt_entry.mod_id in target_mod_ids:
@@ -1282,7 +1266,7 @@ class ActionTransitionKernel:
                     (),
                     "Cannot Bloodmark an item that already has a Fractured modifier",
                 )
-            rem = self._engine._removable_indices(state, side_constraint=AffixSide.SUFFIX)
+            rem = self._mark_indices(state, spec)
             if not rem:
                 return PoolEvalResult(
                     lever,
@@ -1319,69 +1303,21 @@ class ActionTransitionKernel:
                     lever, omen_entries, 0.0, 0.0, 0, 0, (), "Unsupported flux rule"
                 )
 
-            def _single_resist_type(stat_text: str) -> str | None:
-                low = stat_text.lower()
-                if "all elemental" in low:
-                    return None
-                matched = [
-                    r for r in ("fire", "cold", "lightning", "chaos") if f"to {r} resistance" in low
-                ]
-                return matched[0] if len(matched) == 1 else None
-
-            if any(_single_resist_type(m.stat_text) == dst for m in state.mods):
-                return PoolEvalResult(
-                    lever,
-                    omen_entries,
-                    0.0,
-                    0.0,
-                    0,
-                    0,
-                    (),
-                    f"Item already has a {dst.capitalize()} Resistance modifier "
-                    "(Flux cannot create duplicate resistance modifiers)",
-                )
-            rem_src = [
-                idx
-                for idx in self._engine._removable_indices(state)
-                if _single_resist_type(state.mods[idx].stat_text) in srcs
-            ]
-            if not rem_src:
-                return PoolEvalResult(
-                    lever,
-                    omen_entries,
-                    0.0,
-                    0.0,
-                    0,
-                    0,
-                    (),
-                    f"Requires a removable {'/'.join(s.capitalize() for s in srcs)} "
-                    "Resistance modifier",
-                )
-            dst_pool = [
-                e
-                for e in self._engine.get_mod_tiers(state.base.poe2db_slug, "normal")
-                if e.affix_side == AffixSide.SUFFIX
-                and _single_resist_type(e.stat_text) == dst
-                and e.required_level <= state.ilvl
-            ]
-            dst_by_tier = {e.display_tier: e for e in dst_pool}
+            pairs, reason = self.flux_choices(state, spec.rule)
+            if not pairs:
+                return PoolEvalResult(lever, omen_entries, 0.0, 0.0, 0, 0, (), reason)
             hit_cnt = 0
             prot_cnt = 0
             matched_dst: dict[str, ModEntry] = {}
-            for idx in rem_src:
+            for idx, equiv in pairs.items():
                 src_mod = state.mods[idx]
                 if src_mod.mod_id in protected:
                     prot_cnt += 1
                     continue
-                equiv = dst_by_tier.get(src_mod.display_tier)
-                if equiv is None and dst_pool:
-                    equiv = min(
-                        dst_pool, key=lambda e: abs(e.display_tier - src_mod.display_tier)
-                    )
                 if equiv is not None and equiv.mod_id in target_mod_ids:
                     hit_cnt += 1
                     matched_dst[equiv.mod_id] = equiv
-            n_src = len(rem_src)
+            n_src = len(pairs)
             return PoolEvalResult(
                 lever=lever,
                 omens=omen_entries,
@@ -1397,6 +1333,164 @@ class ActionTransitionKernel:
             )
 
         return PoolEvalResult(lever, omen_entries, 0.0, 0.0, 0, 0, (), "Unsupported action state")
+
+    def flux_choices(
+        self, state: CraftingState, rule: CurrencyRule
+    ) -> tuple[dict[int, ModEntry | None], str]:
+        dst, srcs = rule.flux_to_type, rule.flux_from_types
+
+        def _single_resist_type(stat_text: str) -> str | None:
+            low = stat_text.lower()
+            if "all elemental" in low:
+                return None
+            matched = [
+                r for r in ("fire", "cold", "lightning", "chaos") if f"to {r} resistance" in low
+            ]
+            return matched[0] if len(matched) == 1 else None
+
+        if any(_single_resist_type(m.stat_text) == dst for m in state.mods):
+            return {}, f"Item already has a {dst.capitalize()} Resistance modifier (duplicate)"
+        rem_src = [
+            idx
+            for idx in self._engine._removable_indices(state)
+            if _single_resist_type(state.mods[idx].stat_text) in srcs
+        ]
+        if not rem_src:
+            return {}, f"Requires a removable {'/'.join(srcs)} Resistance modifier"
+        dst_pool = [
+            e
+            for e in self._engine.get_mod_tiers(state.base.poe2db_slug, "normal")
+            if e.affix_side == AffixSide.SUFFIX
+            and _single_resist_type(e.stat_text) == dst
+            and e.required_level <= state.ilvl
+        ]
+        destinations = {e.display_tier: e for e in dst_pool}
+        pairs = {i: destinations.get(state.mods[i].display_tier) for i in rem_src}
+        return pairs, ""
+
+    def upgrade_tier(self, state: CraftingState, mod: CraftingMod) -> ModEntry | None:
+        tiers = self._engine.get_mod_tiers(state.base.poe2db_slug, "normal")
+        current = next((m for m in tiers if m.mod_id == mod.mod_id), None)
+        if current is None:
+            return None
+        # The material caps input ilvl. This is a tier upgrade, not a fresh ilvl-gated draw.
+        return next(
+            (
+                m
+                for m in tiers
+                if m.family_id == current.family_id
+                and m.mod_type == current.mod_type
+                and m.affix_side == current.affix_side
+                and m.internal_rank_asc == current.internal_rank_asc + 1
+            ),
+            None,
+        )
+
+    def _mark_indices(self, state: CraftingState, op: OperatorSpec) -> list[int]:
+        if op.rule.max_per_item:
+            used = sum(
+                self._catalog.resolve_lever(m.pending_mark).category == op.lever.category
+                for m in state.mods
+                if m.pending_mark
+            )
+            if used >= op.rule.max_per_item:
+                return []
+        return [
+            i
+            for i, m in enumerate(state.mods)
+            if not m.pending_mark
+            and not m.is_desecrated
+            and (not op.rule.side or op.rule.side == m.affix_side)
+        ]
+
+    def mark(self, state: CraftingState, lever: LeverEntry, index: int) -> CraftingState:
+        """Replace a chosen line without changing its slot or revealing the mark."""
+        self.validate_preconditions(state, lever)
+        op = self.operator_for(lever)
+        if not op or not op.rule.chooses_modifier or state.rarity not in op.allowed_rarities:
+            raise ValueError(f"Cannot mark this item with {lever.name}")
+        if state.has_fractured:
+            raise ValueError("Cannot mark an item with a Fractured modifier")
+        if not 0 <= index < len(state.mods):
+            raise ValueError("Choose an existing modifier")
+        old = state.mods[index]
+        if old.pending_mark or old.is_desecrated:
+            raise ValueError("Choose an unmarked, non-Desecrated modifier")
+        if op.rule.side and op.rule.side != old.affix_side:
+            raise ValueError(f"{lever.name} requires a {op.rule.side.value}")
+        if index not in self._mark_indices(state, op):
+            raise ValueError(f"Maximum {op.rule.max_per_item} {lever.category} per item")
+        nxt = state.clone()
+        if op.kind == OperatorKind.UPGRADING_FORGEMARK:
+            if self.upgrade_tier(state, old) is None:
+                raise ValueError("No higher tier for this modifier")
+            nxt.mods[index] = replace(old, pending_mark=lever.lever_id)
+        else:
+            nxt.mods[index] = CraftingMod(
+                mod_id=lever.lever_id,
+                mod_type=op.kind.value,
+                family_id=op.kind.value,
+                families=(),
+                affix_side=old.affix_side,
+                display_tier=1,
+                required_level=op.min_mod_level,
+                stat_text=lever.name,
+                pending_mark=lever.lever_id,
+            )
+        return nxt
+
+    def reforge(
+        self, state: CraftingState, rng: random.Random, *, exploit_mode: bool = False
+    ) -> CraftingState:
+        """Reveal together, excluding families already present or drawn earlier in this batch."""
+        pending = [i for i, m in enumerate(state.mods) if m.pending_mark]
+        if not pending:
+            raise ValueError("No pending Forgemarks or Bloodmarks")
+        transfer = any(state.mods[i].fractured for i in pending)
+        if transfer and not (exploit_mode and mechanics.FRACTURE_TRANSFER_AVAILABLE):
+            raise ValueError(f"Locked mark requires exploit_mode. {mechanics.TRANSFER_WARNING}")
+        nxt = state.clone()
+        for i in pending:
+            mod = state.mods[i]
+            lever = self._catalog.resolve_lever(mod.pending_mark)
+            op = self.operator_for(lever)
+            if op.kind == OperatorKind.BLOODMARK:
+                # Bloodforged weights are absent from the synced data. Reserve the slot.
+                nxt.mods[i] = replace(
+                    mod,
+                    fractured=True,
+                    pending_mark=None,
+                    reforged_by=lever.lever_id,
+                    stat_text="Bloodforged (unknown roll)",
+                )
+                continue
+            if op.kind == OperatorKind.UPGRADING_FORGEMARK:
+                pick = self.upgrade_tier(nxt, mod)
+            else:
+                sub = nxt.clone()
+                sub.mods.pop(i)
+                pick = _weighted_pick(
+                    self._engine.eligible_pool(
+                        sub,
+                        side_constraint=mod.affix_side if transfer else None,
+                        min_mod_level=op.min_mod_level,
+                    ),
+                    rng,
+                )
+            if pick is None:
+                raise ValueError(f"No legal reveal for {lever.name}")
+            nxt.mods[i] = replace(
+                CraftingMod.from_entry(pick, fractured=True), reforged_by=lever.lever_id
+            )
+        if transfer:
+            candidates = [
+                i for i, m in enumerate(nxt.mods) if not m.fractured and not m.is_desecrated
+            ]
+            if len(candidates) != 1:
+                raise ValueError("Transfer requires exactly one eligible unmarked modifier.")
+            i = candidates[0]
+            nxt.mods[i] = replace(nxt.mods[i], fractured=True)
+        return nxt
 
     def sample_transition(
         self,
@@ -1418,6 +1512,16 @@ class ActionTransitionKernel:
 
         flags = spec.omen_flags(omen_entries)
         floor = spec.min_mod_level
+
+        if spec.rule.chooses_modifier:
+            raise ValueError("Choose a modifier with --mod-index before reforge")
+        if spec.kind == OperatorKind.RESIST_FLUX:
+            choices, reason = self.flux_choices(state, spec.rule)
+            if not choices or None in choices.values():
+                raise ValueError(reason or "No equivalent resistance tier in the synced pool")
+            idx = rng.choice(list(choices))
+            nxt.mods[idx] = CraftingMod.from_entry(choices[idx])
+            return nxt
 
         if spec.kind == OperatorKind.TRANSMUTE:
             nxt.rarity = ItemRarity.MAGIC
@@ -1540,22 +1644,7 @@ class ActionTransitionKernel:
             eligible_idxs = self._fracturable_indices(nxt, spec.rule)
             if len(eligible_idxs) >= spec.rule.min_mods and not nxt.has_fractured:
                 idx = rng.choice(eligible_idxs)
-                old = nxt.mods[idx]
-                nxt.mods[idx] = CraftingMod(
-                    mod_id=old.mod_id,
-                    mod_type=old.mod_type,
-                    family_id=old.family_id,
-                    families=old.families,
-                    affix_side=old.affix_side,
-                    display_tier=old.display_tier,
-                    required_level=old.required_level,
-                    stat_text=old.stat_text,
-                    adds_tags=old.adds_tags,
-                    mod_tags=old.mod_tags,
-                    fractured=True,
-                    is_desecrated=old.is_desecrated,
-                    is_abyss_mark=old.is_abyss_mark,
-                )
+                nxt.mods[idx] = replace(nxt.mods[idx], fractured=True)
             return nxt
 
         if spec.kind == OperatorKind.DESECRATION_BONE:
@@ -1884,6 +1973,28 @@ class ModPoolEngine:
     ) -> TargetSpec:
         return self._catalog.resolve_target(base_slug, target, ilvl=ilvl)
 
+    def resolve_item_target(
+        self, state: CraftingState, target: str | dict[str, Any] | TargetSpec
+    ) -> TargetSpec:
+        """Consider reachable upgrades without raising the level of the natural draw pool."""
+        upgrade_ids = frozenset()
+        if not state.has_fractured and any(
+            state.rarity in op.allowed_rarities
+            and (op.max_item_level is None or state.ilvl <= op.max_item_level)
+            and self.lever_matches_base_class(state.base, op.lever)
+            for op in self.kernel.operators_of_kind(OperatorKind.UPGRADING_FORGEMARK)
+        ):
+            upgrade_ids = frozenset(
+                nxt.mod_id
+                for mod in state.mods
+                if not mod.pending_mark
+                and not mod.is_desecrated
+                and (nxt := self.kernel.upgrade_tier(state, mod)) is not None
+            )
+        return self._catalog.resolve_target(
+            state.base.poe2db_slug, target, state.ilvl, upgrade_ids=upgrade_ids
+        )
+
     def synthetic_start_state(
         self,
         base: BaseItemEntry,
@@ -2091,6 +2202,8 @@ class ModPoolEngine:
             and (side_constraint is None or m.affix_side == side_constraint)
             and (not only_desecrated or m.is_desecrated)
         ]
+        if whittling and any(m.pending_mark for m in state.mods):
+            raise ValueError("Targeting a pending mark with Whittling was reported fixed")
         if whittling and idxs:
             min_lvl = min(state.mods[i].required_level for i in idxs)
             idxs = [i for i in idxs if state.mods[i].required_level == min_lvl]

@@ -502,6 +502,8 @@ class CraftingMod:
     fractured: bool = False
     is_desecrated: bool = False
     is_abyss_mark: bool = False
+    pending_mark: str | None = None
+    reforged_by: str | None = None
 
     @classmethod
     def from_entry(
@@ -740,7 +742,20 @@ class PoolCatalog:
         return list(out)
 
     def resolve_lever(self, name_or_id: str, *, allow_legacy: bool = False) -> LeverEntry:
+        name_or_id = LEVER_ALIASES.get(name_or_id.strip(), name_or_id)
         key = _norm_key(name_or_id)
+        if any("\u4e00" <= ch <= "\u9fff" for ch in name_or_id):
+            # ASCII normalization loses Chinese names and previously matched the first lever.
+            rows = self._conn.execute(
+                "SELECT DISTINCT c.lever_id FROM entity_names n JOIN crafting_levers c "
+                "ON c.name=n.en_name WHERE n.zh_name=? AND n.locale LIKE 'zh-%'",
+                (name_or_id.strip(),),
+            ).fetchall()
+            if len(rows) != 1:
+                raise ValueError(f"Unknown or ambiguous crafting currency: {name_or_id!r}")
+            key = rows[0][0]
+        if not key:
+            raise ValueError(f"Unknown PoE2 crafting lever: {name_or_id!r}")
         if "recombinat" in key and not allow_legacy:
             raise RemovedLeverError(
                 "Recombinators (and Omen of Recombination) were phased out in PoE2 Patch 0.5 "
@@ -1198,6 +1213,8 @@ class PoolCatalog:
         base_slug: str,
         target: str | dict[str, Any] | TargetSpec,
         ilvl: int = 82,
+        *,
+        upgrade_ids: frozenset[str] = frozenset(),
     ) -> TargetSpec:
         if isinstance(target, TargetSpec):
             return target
@@ -1318,7 +1335,7 @@ class PoolCatalog:
                 first_type = normal_only[0].mod_type
                 by_type = [m for m in normal_only if m.mod_type == first_type]
 
-        ilvl_ok = [m for m in by_type if m.required_level <= ilvl]
+        ilvl_ok = [m for m in by_type if m.required_level <= ilvl or m.mod_id in upgrade_ids]
         if not ilvl_ok:
             raise ValueError(
                 f"Target {query!r} on {base_slug!r} requires higher item level than ilvl={ilvl}"

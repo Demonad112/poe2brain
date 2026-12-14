@@ -85,6 +85,7 @@ def execute_craft_plan(
     auto_target_slot: str | None = None,
     pob_slot: str = "main",
     max_targets: int = 2,
+    exploit_mode: bool = False,
 ) -> dict[str, Any]:
     planner = common.get_crafting_planner()
     prices, pricing = resolve_crafting_prices(league, offline_only=offline_prices)
@@ -115,6 +116,7 @@ def execute_craft_plan(
             planner=planner,
             currency_prices_ex=prices,
             n_sims=sims,
+            exploit_mode=exploit_mode,
         )
         out = auto_rep.plan.model_dump(mode="json")
         out.update(pricing)
@@ -168,6 +170,7 @@ def execute_craft_plan(
             currency_prices_ex=prices,
             pricing=pricing,
             starting_state=starting_state,
+            exploit_mode=exploit_mode,
             base_cost_ex=base_cost_exalted,
             buy_price_ex=buy_exalted,
             trade_url=trade_url,
@@ -206,6 +209,7 @@ def execute_craft_plan(
         target_mods=targets,
         currency_prices_ex=prices,
         blocked_mods=block_list or None,
+        exploit_mode=exploit_mode,
         starting_state=starting_state,
         base_cost_ex=base_cost_exalted,
         buy_price_ex=buy_exalted,
@@ -238,7 +242,7 @@ def poe2_craft_odds(
     league: str = DEFAULT_LEAGUE,
     compare_omens: bool = False,
 ) -> dict[str, Any]:
-    """Hit odds, omen costs and Exalt ilvls."""
+    """Odds and omen costs."""
     return common._safe_tool_call(
         lambda: execute_craft_odds(
             base=base,
@@ -275,10 +279,12 @@ def poe2_craft_plan(
     auto_target_slot: str | None = None,
     pob_slot: str = "main",
     max_targets: int = 2,
+    exploit_mode: bool = False,
 ) -> dict[str, Any]:
-    """Set buy_exalted=live to compare Trade2."""
+    """buy_exalted=live uses Trade2."""
     return common._safe_tool_call(
         lambda: execute_craft_plan(
+            exploit_mode=exploit_mode,
             base=base,
             ilvl=ilvl,
             target=target,
@@ -344,7 +350,7 @@ def poe2_scan_craft_profit(
     league: str = DEFAULT_LEAGUE,
     full: bool = False,
 ) -> dict[str, Any]:
-    """Rank crafts. full adds playbooks."""
+    """Rank crafts."""
     return common._safe_tool_call(
         lambda: execute_scan_craft_profit(
             budget=budget,
@@ -370,6 +376,7 @@ def execute_craft_next(
     base_cost_exalted: float | None = None,
     protect_existing: bool = True,
     max_options: int = 8,
+    exploit_mode: bool = False,
     league: str = DEFAULT_LEAGUE,
     offline_prices: bool = False,
 ) -> dict[str, Any]:
@@ -393,6 +400,7 @@ def execute_craft_next(
         offline_prices=offline_prices,
         protect_existing=protect_existing,
         max_options=max_options,
+        exploit_mode=exploit_mode,
     )
     return report.model_dump(mode="json")
 
@@ -416,10 +424,12 @@ def poe2_craft_next(
     rarity: str | None = None,
     seed: int | None = None,
     apply: str | None = None,
+    mod_index: int | None = None,
+    exploit_mode: bool = False,
     undo: bool = False,
     omen: list[str] | str | None = None,
 ) -> dict[str, Any]:
-    """Next craft or practice session. Apply currency or undo."""
+    """Advice or practice."""
 
     def _run() -> dict[str, Any]:
         if session is not None:
@@ -435,6 +445,8 @@ def poe2_craft_next(
                 rarity=rarity,
                 seed=seed,
                 apply=apply,
+                mod_index=mod_index,
+                exploit_mode=exploit_mode,
                 undo=undo,
                 omens=common._coerce_str_list(omen),
             )
@@ -450,6 +462,7 @@ def poe2_craft_next(
             base_cost_exalted=base_cost_exalted,
             protect_existing=protect_existing,
             max_options=max_options,
+            exploit_mode=exploit_mode,
             league=league,
             offline_prices=offline_prices,
         )
@@ -487,7 +500,7 @@ def poe2_craft_sweetspot(
     min_ilvl: int = 1,
     max_ilvl: int = 84,
 ) -> dict[str, Any]:
-    """Best item level for target odds."""
+    """Best item level."""
     return common._safe_tool_call(
         lambda: execute_craft_sweetspot(
             base=base,
@@ -517,7 +530,7 @@ def poe2_craft_omens(
     offline_prices: bool = False,
     include_legacy: bool = True,
 ) -> dict[str, Any]:
-    """Omen support and prices."""
+    """Omen costs."""
     return common._safe_tool_call(
         lambda: execute_craft_omens(
             league=league,

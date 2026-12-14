@@ -2013,13 +2013,13 @@ def _planning_engine() -> Any:
     from poe2brain.crafting.pool import ActionTransitionKernel, ModPoolEngine
     from poe2brain.crafting.pool_catalog import PoolCatalog
 
-    # Marks require a user-selected modifier. Guaranteed crafts without a forced
-    # mod mapping cannot yield a planner transition. Neither needs keyword lookup.
+    # Keep the same mark and currency rules as the canonical planner.
     catalog = PoolCatalog()
     catalog._all_levers = [
         lever
         for lever in catalog.list_levers()
-        if lever.category in {"orb", "bone", "omen"} or lever.forced_mods
+        if lever.category in {"orb", "bone", "omen", "forgemark", "bloodmark", "currency"}
+        or lever.forced_mods
     ]
     engine = ModPoolEngine.__new__(ModPoolEngine)
     engine._catalog = catalog
