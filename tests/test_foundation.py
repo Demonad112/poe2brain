@@ -1062,3 +1062,17 @@ def test_sync_gamedata_build_database_synthetic_roundtrip(tmp_path: Path) -> Non
         assert any(row[0] == "Lightning Arrow" for row in cjk_hits)
     finally:
         conn.close()
+
+
+def test_pob2_additional_attack_time_pin() -> None:
+    from poe2brain.config import POB2_PINNED_COMMIT, get_pob2_paths
+
+    paths = get_pob2_paths()
+    if not paths.src_dir.is_dir():
+        pytest.skip("Native PoB2 runtime unavailable")
+    assert POB2_PINNED_COMMIT == "3b3aea72588a3af1ebd07ab7dcd9264c2744dcde"
+    skills = (paths.src_dir / "Data/Skills/act_str.lua").read_text()
+    for name, seconds in (("Bloodied Blade", 0.5), ("Sand Scour", 0.25)):
+        skill = skills.split(f'name = "{name}"', 1)[1].split("\n}", 1)[0]
+        assert f"additionalAttackTime = {seconds}," in skill
+    assert "additionalAttackTime" in (paths.src_dir / "Modules/CalcOffence.lua").read_text()

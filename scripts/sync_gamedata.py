@@ -566,21 +566,18 @@ def build_database(
             )
 
         quest_rows = parse_pob_quest_rewards(pob_data_dir / "QuestRewards.lua")
+        bundled_db = bundled_dir / "poe2.sqlite"
+        if _is_direct_datc64_db(bundled_db):
+            from contextlib import closing
+
+            with closing(sqlite3.connect(bundled_db)) as source:
+                quest_rows = [row for row in quest_rows if row[1] <= 4]
+                quest_rows.extend(_campaign_rewards(source.cursor()))
         cur.executemany(
             "INSERT OR REPLACE INTO quest_rewards VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             quest_rows,
         )
-        for q_row in quest_rows:
-            qk, _act_i, act_lbl, area, alvl, qsrc, rkind, st_txt, _opts_j, _qp = q_row
-            fts_rows.append(
-                (
-                    "quest_reward",
-                    qk,
-                    f"{act_lbl}: {area} ({qsrc})",
-                    "campaign",
-                    f"Permanent campaign quest reward ({rkind}, area lv {alvl}): {st_txt}",
-                )
-            )
+        fts_rows.extend(_quest_fts(quest_rows))
 
         cur.executemany("INSERT INTO knowledge_fts VALUES (?, ?, ?, ?, ?)", fts_rows)
         _refresh_unique_rolls(cur, bundled_dir)
@@ -722,6 +719,44 @@ def _is_direct_datc64_db(db_path: Path) -> bool:
         return False
 
 
+def _quest_fts(rows: list[tuple]) -> list[tuple]:
+    return [
+        (
+            "quest_reward",
+            key,
+            f"{label}: {area} ({source})",
+            "campaign",
+            f"Permanent campaign quest reward ({kind}, area lv {level}): {stat}",
+        )
+        for key, _, label, area, level, source, kind, stat, _, _ in rows
+    ]
+
+
+def _campaign_rewards(cur: sqlite3.Cursor) -> list[tuple]:
+    # PoB2 still exports Interludes. A6Beast grants points in two different areas.
+    rewards = []
+    for aid, area, act, level, raw in cur.execute(
+        "SELECT area_id, name, act, area_level, quests_json FROM campaign_areas "
+        "WHERE act IN (5, 6) ORDER BY progression_order"
+    ):
+        for q in json.loads(raw):
+            rewards.append(
+                (
+                    f"quest:{aid}:{q['quest_id']}",
+                    act,
+                    f"Act {act}",
+                    area,
+                    level,
+                    q["source"],
+                    q["reward_kind"],
+                    q["stat_text"],
+                    "[]",
+                    q.get("quest_points", 0),
+                )
+            )
+    return rewards
+
+
 def _refresh_localizations(cur: sqlite3.Cursor, bundled_dir: Path) -> None:
     """Merge the bilingual seed with native client names, retaining legacy import aliases."""
     names, aliases, _, modifiers = load_zh_localization_rows(
@@ -752,6 +787,12 @@ def _refresh_localizations(cur: sqlite3.Cursor, bundled_dir: Path) -> None:
         "SELECT 'skill', en_name, zh_name FROM entity_names "
         "WHERE category = 'skill' AND locale = 'zh-CN' ORDER BY en_name, zh_name"
     )
+    # Area names and reward labels extracted from poe2db.tw/{cn,tw}/Quest.
+    labels = json.loads((bundled_dir / "quest_names_zh.json").read_text(encoding="utf-8"))
+    cur.executemany(
+        "INSERT OR IGNORE INTO entity_names VALUES ('quest', ?, ?, ?)",
+        [(en, locale, name) for locale, terms in labels.items() for en, name in terms.items()],
+    )
     for table in ("zh_build_names", "entity_names", "zh_item_modifiers"):
         count = cur.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
         cur.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (f"{table}_count", str(count)))
@@ -778,6 +819,15 @@ def refresh_direct_datc64_bundled_tables(
     conn = sqlite3.connect(tmp_sqlite)
     try:
         cur = conn.cursor()
+        cur.execute("DELETE FROM quest_rewards WHERE act >= 5")
+        cur.executemany(
+            "INSERT INTO quest_rewards VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            _campaign_rewards(cur),
+        )
+        quests = cur.execute(
+            "SELECT * FROM quest_rewards ORDER BY act, area_level, quest_key"
+        ).fetchall()
+        overlay_fts.extend(_quest_fts(quests))
         _refresh_localizations(cur, bundled_dir)
         zh_by_en_lower: dict[str, set[str]] = {}
         for en_nm, zh_nm in cur.execute("SELECT en_name, zh_name FROM entity_names"):
@@ -850,18 +900,24 @@ def refresh_direct_datc64_bundled_tables(
 
         cur.execute(
             "DELETE FROM knowledge_fts WHERE doc_type IN "
-            "('mechanic_fact', 'mechanics_fact', 'patch_delta')"
+            "('mechanic_fact', 'mechanics_fact', 'patch_delta', 'quest_reward')"
         )
         cur.executemany("INSERT INTO knowledge_fts VALUES (?, ?, ?, ?, ?)", overlay_fts)
         _refresh_unique_rolls(cur, bundled_dir)
 
         cur.execute(
             "DELETE FROM knowledge_cjk_fts WHERE doc_type IN "
-            "('mechanic_fact', 'mechanics_fact', 'patch_delta')"
+            "('mechanic_fact', 'mechanics_fact', 'patch_delta', 'quest_reward')"
         )
         cjk_fts_rows: list[tuple[str, str, str, str, str]] = []
+        quest_terms = {
+            q[0]: zh_by_en_lower.get(q[3].lower(), set()) | zh_by_en_lower.get(q[7].lower(), set())
+            for q in quests
+        }
         for dt, did, title, cat, _body in overlay_fts:
             zh_terms = set(zh_by_en_lower.get(title.lower(), ()))
+            if dt == "quest_reward":
+                zh_terms.update(quest_terms[did])
             if dt == "patch_delta" and did in delta_cjk_by_id:
                 zh_terms.update(delta_cjk_by_id[did])
             cjk_fts_rows.append((dt, did, title, " ".join(sorted(zh_terms)), cat))
@@ -872,6 +928,7 @@ def refresh_direct_datc64_bundled_tables(
             ("mechanics_facts_count", str(len(mf_rows))),
             ("patch_1_0_deltas_count", str(len(delta_rows))),
             ("fts_docs_count", str(fts_total)),
+            ("quest_rewards_count", str(len(quests))),
         ):
             cur.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (meta_key, meta_val))
 

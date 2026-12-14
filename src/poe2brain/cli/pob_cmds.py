@@ -1176,6 +1176,9 @@ def pob_supports_cmd(
     check_support: Annotated[
         str | None, typer.Option("--check-support", help="Check a support gem by name or ID.")
     ] = None,
+    check_only: Annotated[
+        bool, typer.Option("--check-only", help="Diagnose --check-support without ranking gems.")
+    ] = False,
     exclude_lineage_conflicts: Annotated[
         bool,
         typer.Option(
@@ -1203,6 +1206,7 @@ def pob_supports_cmd(
             include_lineage=include_lineage,
             exclude_lineage_conflicts=exclude_lineage_conflicts,
             check_support=check_support,
+            check_only=check_only,
             top_n=top,
         )
         if optimize or swaps:
@@ -1253,6 +1257,8 @@ def pob_supports_cmd(
             console.print(f"{check['name']} — {check['status']}", markup=False)
             if not check["compatible"]:
                 console.print(f"{check['failed_requirement']} {check['fix']}", markup=False)
+        if check_only:
+            return
         cur_supps = ", ".join(data.get("current_supports", [])) or "none"
         table = Table(
             title=(

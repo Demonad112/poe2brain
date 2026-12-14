@@ -13,6 +13,13 @@ import pytest
 # Keep the suite hermetic: tests must not fire real impersonated network calls.
 # Individual impersonation tests opt back in via monkeypatch.setenv(..., "1").
 os.environ.setdefault("POE2BRAIN_BROWSER_IMPERSONATION", "0")
+# Keep real HTTP offline in the parent and spawned CLI / stdio processes. MockTransport
+# and local fixture servers still work. Port 1 on loopback refuses connections immediately.
+if not any(os.getenv(key) == "1" for key in ("POE2BRAIN_RUN_LIVE_TESTS", "POE2_LIVE_TESTS")):
+    for scheme in ("http", "https", "all"):
+        proxy = f"{scheme}_proxy"
+        os.environ[proxy] = os.environ[proxy.upper()] = "http://127.0.0.1:1"
+    os.environ["no_proxy"] = os.environ["NO_PROXY"] = "localhost,127.0.0.1,::1"
 # Deterministic crafting prices: pin a frozen market snapshot instead of live/cached quotes.
 os.environ.setdefault(
     "POE2BRAIN_PRICE_SNAPSHOT", str(Path(__file__).parent / "fixtures" / "price_snapshot.json")
@@ -38,6 +45,15 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         "live: marks tests requiring live external network access",
     )
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    if os.environ.get("POE2BRAIN_RUN_LIVE_TESTS") == "1":
+        return
+    skip_live = pytest.mark.skip(reason="Set POE2BRAIN_RUN_LIVE_TESTS=1 for external requests")
+    for item in items:
+        if item.get_closest_marker("live"):
+            item.add_marker(skip_live)
 
 
 @pytest.fixture(autouse=True)

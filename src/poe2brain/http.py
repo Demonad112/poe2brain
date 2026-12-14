@@ -27,6 +27,8 @@ from poe2brain import impersonate
 from poe2brain.config import GGG_TRADE2_WEB_BASE_URL, USER_AGENT, get_http_cache_dir
 
 RATE_LIMIT_SAFETY_BUFFER_SECONDS: float = 1.0
+TRADE_SEARCH_INTERVAL = 3.0
+TRADE_MAX_WAIT = 12.0
 MAX_QUERY_PARAM_BYTES: int = 4096
 OPEN_BROWSER_ON_CHALLENGE_ENV: str = "POE2BRAIN_OPEN_BROWSER_ON_CHALLENGE"
 
@@ -39,6 +41,15 @@ _CF_HTML_CHALLENGE_MARKERS: tuple[str, ...] = (
     "cf-challenge",
     'id="challenge-error-text"',
 )
+
+
+class TradeRateLimited(httpx.HTTPError):
+    def __init__(self, seconds: float):
+        self.retry_after = math.ceil(seconds)
+        super().__init__(
+            f"Trade2 IP rate limit. Wait {self.retry_after}s before live requests or opening "
+            "links. Use poe2 trade link --offline to prepare links without spending quota."
+        )
 
 
 class BrowserVerificationRequired(RuntimeError):
@@ -343,10 +354,36 @@ class GGGRateLimiter:
         with self._sync_lock:
             state = self._bucket(bucket)
             delay = self._pending_delay_locked(state, ts)
+            if bucket in {"trade-search-request-limit", "trade-fetch-request-limit"}:
+                # Share the server cooldown across independent CLI and MCP processes.
+                if self is DEFAULT_GGG_RATE_LIMITER:
+                    key = f"www.pathofexile.com:{bucket}"
+                    cached = _read_cache_envelope(
+                        _cache_file_path(key, get_http_cache_dir() / "rate_limits")
+                    )
+                    if cached:
+                        observed, data = cached
+                        now_epoch = time.time()
+                        delay = max(delay, data["available"] - now_epoch)
+                        if bucket == "trade-search-request-limit":
+                            delay = max(delay, observed + TRADE_SEARCH_INTERVAL - now_epoch)
+                        for window in data["windows"]:
+                            if window["remaining"] == 1 and window["limit"] > 1:
+                                delay = max(delay, observed + window["seconds"] - now_epoch)
+                if state.windows and state.timestamps and bucket == "trade-search-request-limit":
+                    delay = max(delay, state.timestamps[-1] + TRADE_SEARCH_INTERVAL - ts)
             if delay <= 0:
                 state.timestamps.append(ts)
                 return 0.0
             return delay
+
+    def observe_response(self, response: httpx.Response, *, url: str, bucket: str) -> None:
+        delay = self.update_from_headers(response.headers, url=url, bucket=bucket)
+        if (response.status_code == 429 and bucket.startswith("trade-")
+                and not delay and not is_cloudflare_challenge(response)):
+            self.update_from_headers(
+                {"Retry-After": str(TRADE_SEARCH_INTERVAL)}, url=url, bucket=bucket
+            )
 
     def update_from_headers(
         self,
@@ -422,6 +459,8 @@ class GGGRateLimiter:
             wait_s = self._try_acquire(bucket)
             if wait_s <= 0:
                 return total_slept
+            if bucket.startswith("trade-") and total_slept + wait_s > TRADE_MAX_WAIT:
+                raise TradeRateLimited(wait_s)
             _LOG.warning("GGG rate limit for %s. Waiting %.1f seconds.", bucket, wait_s)
             self._sleep_sync(wait_s)
             total_slept += wait_s
@@ -432,6 +471,8 @@ class GGGRateLimiter:
             wait_s = self._try_acquire(bucket)
             if wait_s <= 0:
                 return total_slept
+            if bucket.startswith("trade-") and total_slept + wait_s > TRADE_MAX_WAIT:
+                raise TradeRateLimited(wait_s)
             _LOG.warning("GGG rate limit for %s. Waiting %.1f seconds.", bucket, wait_s)
             await self._sleep_async(wait_s)
             total_slept += wait_s
@@ -660,7 +701,7 @@ class Poe2HttpClient:
                     continue
                 raise
             if is_ggg:
-                self.rate_limiter.update_from_headers(resp.headers, url=url, bucket=bucket)
+                self.rate_limiter.observe_response(resp, url=url, bucket=bucket)
             resp = self._maybe_impersonated(
                 method, url, resp, params=params, headers=headers, json_body=json_body
             )
@@ -680,6 +721,10 @@ class Poe2HttpClient:
                     )
                     self.rate_limiter._sleep_sync(wait_s)
                 continue
+            if bucket.startswith("trade-") and resp.status_code == 429:
+                raise TradeRateLimited(
+                    self.rate_limiter.pending_delay(bucket) or TRADE_SEARCH_INTERVAL
+                )
             resp.raise_for_status()
             return resp.json()
         raise RuntimeError(f"Unreachable HTTP retry state for {url}")
@@ -716,7 +761,7 @@ class Poe2HttpClient:
                     continue
                 raise
             if is_ggg:
-                self.rate_limiter.update_from_headers(resp.headers, url=url, bucket=bucket)
+                self.rate_limiter.observe_response(resp, url=url, bucket=bucket)
             resp = await asyncio.to_thread(
                 self._maybe_impersonated,
                 method,
@@ -742,6 +787,10 @@ class Poe2HttpClient:
                     )
                     await self.rate_limiter._sleep_async(wait_s)
                 continue
+            if bucket.startswith("trade-") and resp.status_code == 429:
+                raise TradeRateLimited(
+                    self.rate_limiter.pending_delay(bucket) or TRADE_SEARCH_INTERVAL
+                )
             resp.raise_for_status()
             return resp.json()
         raise RuntimeError(f"Unreachable HTTP retry state for {url}")

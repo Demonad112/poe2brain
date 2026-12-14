@@ -1194,7 +1194,10 @@ return function(ctx)
 			local supports = {}
 			for gemId, gemData in pairs(build.data.gems or {}) do
 				local ge = gemData.grantedEffect
-				if ge and ge.support and (not params.supportNames or params.supportNames[gemData.name]) then
+				local matches = query and (query == (gemData.name or ""):lower() or query == gemId:lower()
+					or query == (gemData.gameId or ""):lower())
+				if ge and ge.support and (not params.checkOnly or matches)
+					and (not params.supportNames or params.supportNames[gemData.name]) then
 					local isLineage = isLineageGem(gemData)
 					local sTier = tonumber(gemData.Tier) or 0
 					local isKalguuran = isKalguuranSupport(gemData)
@@ -1205,7 +1208,7 @@ return function(ctx)
 						or (sTier <= 0 and not isLineage and not isKalguuran)
 					local gemNameLow = tostring(gemData.name or gemId):lower()
 					local gemIdLow = tostring(gemId):lower()
-					if query and (query == gemNameLow or query == gemIdLow or query == (gemData.gameId or ""):lower())
+					if matches
 						and (not checkedGem or not isUnavailable) then
 						checkedGem, checkedUnavailable = gemData, isUnavailable
 					end
@@ -1215,7 +1218,7 @@ return function(ctx)
 						excludedRemoved10Count = excludedRemoved10Count + 1
 					end
 					local conflictSkill = isLineage and lineageElsewhereById[gemId] or nil
-					local keep = (not isUnavailable) and (not excludedBy10) and (not excludedByCaller)
+					local keep = not params.checkOnly and (not isUnavailable) and (not excludedBy10) and (not excludedByCaller)
 					if keep and not includeLineage and isLineage then
 						keep = false
 					elseif keep and excludeLineageConflicts and conflictSkill ~= nil then

@@ -1,6 +1,6 @@
 # Headless PoB2
 
-Check `poe2 version --json` for PoB2 `9ad086b4` with trap crafting, unique shield skills and Nightguard. Local patches apply Umbral Well’s 1.0 effects and preserve all six charms through GGG export and reimport.
+Check `poe2 version --json` for PoB2 `3b3aea72` with additional base attack time for Bloodied Blade and Sand Scour. Local patches apply Umbral Well’s 1.0 effects and preserve all six charms through GGG export and reimport.
 
 ## Load and compare
 
@@ -12,7 +12,7 @@ Check `poe2 version --json` for PoB2 `9ad086b4` with trap crafting, unique shiel
 
 - Compare raw and sustainable Pinnacle stats. Report stripped flags. Read `defense_layers` for avoidance, mitigation and recovery. At level 60+ check 75% elemental resists, Spirit and life/ES before damage. Inspect each weapon set separately, including Set 3. Missing pools stay null.
 - Pass pasted logs to `poe2_pob_hc_audit(client_log=..., death_recap=...)`. Use `poe2_pob_calc_breakdown` to trace a stat. For boss or map checks use `poe2 pob boss-check` or `poe2 pob map-check` and retain unknowns.
-- Try `poe2_pob_fix_gaps`, `poe2_pob_optimize_runes` and `poe2_pob_spirit` before shopping. Test compatibility with `poe2_pob_supports(check_support="Rapid Attacks I")`. Use `swaps=["Pierce I=Rapid Casting II"]` for one or two clear and Pinnacle trials. Single-target DPS does not measure clear speed. Set realistic stack counts before comparing support DPS.
+- Try `poe2_pob_fix_gaps`, `poe2_pob_optimize_runes` and `poe2_pob_spirit` before shopping. Test compatibility with `poe2_pob_supports(check_support="Rapid Attacks I", check_only=true)`. Use `swaps=["Pierce I=Rapid Casting II"]` for one or two clear and Pinnacle trials. Single-target DPS does not measure clear speed. Set realistic stack counts before comparing support DPS.
 - For paths use `poe2_pob_tree(class_region="Ranger", reachable_within=3)` and pass a returned ID or exact name to `path_to`. Read `path_node_ids` and `point_cost`. Check `poe2_pob_suggest_nodes` and `poe2_pob_radius_jewels` for alternatives.
 - Preview with `poe2_pob_what_if(apply=false)` or `poe2_pob_eval_item`. Report Item Fit, DPS, EHP and Spirit changes. Use `poe2_pob_stat_weights` to inform the search. Verify gains with `poe2_pob_verify` or isolate contributions with `poe2_pob_ablate`.
 

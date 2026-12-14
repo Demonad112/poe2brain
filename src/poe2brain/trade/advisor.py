@@ -292,6 +292,7 @@ class TradeAdvisor:
         min_spirit: int | None = None,
         securable_only: bool = True,
         limit: int = 10,
+        sort: str | None = None,
     ) -> PriceCheckResult:
         """
         Search official PoE2 trade for equipment/gem upgrades matching natural-language
@@ -345,6 +346,10 @@ class TradeAdvisor:
             price["max"] = min(price.get("max", max_price_exalted), max_price_exalted)
             if "sort" not in payload or isinstance(stat_filters_or_weights, SlotStatWeights):
                 payload["sort"] = budget_sort(query, bundle=self._bundle)
+        if sort is not None:
+            from poe2brain.trade.upgrade_queries import upgrade_sort
+
+            payload["sort"] = upgrade_sort(query, sort)
         return self._execute_trade2_query(
             payload, league=league, securable_only=securable_only, limit=limit
         )

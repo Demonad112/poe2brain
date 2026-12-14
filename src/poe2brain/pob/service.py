@@ -1234,6 +1234,7 @@ class BuildService:
         min_rune_sockets: int = 0,
         candidate_limit: int = 10,
         sort_by_value: bool = False,
+        sort: str | None = None,
         normalize_craft_topoff: bool = True,
         include_unfinished: bool = False,
         pob_lock: Any | None = None,
@@ -1254,6 +1255,7 @@ class BuildService:
                 min_rune_sockets=min_rune_sockets,
                 candidate_limit=candidate_limit,
                 sort_by_value=sort_by_value,
+                sort=sort,
                 normalize_craft_topoff=normalize_craft_topoff,
                 include_unfinished=include_unfinished,
                 pob_lock=pob_lock,
@@ -1294,6 +1296,7 @@ class BuildService:
         exclude_lineage_conflicts: bool = False,
         top_n: int = 15,
         check_support: str | None = None,
+        check_only: bool = False,
     ) -> SupportGemRankingReport:
         """Rank every compatible PoE2 Support Gem (Tier I-III + Lineage) for `group_index`,
         returning DPS/EHP deltas alongside Mana sustain, Spirit reservation, and Lineage conflicts.
@@ -1310,6 +1313,7 @@ class BuildService:
             include_lineage=include_lineage,
             exclude_lineage_conflicts=exclude_lineage_conflicts,
             check_support=check_support,
+            check_only=check_only,
             top_n=top_n,
         )
 

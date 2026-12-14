@@ -833,11 +833,15 @@ def trade_upgrades_cmd(
             help="Required item stat, e.g. 'movement speed >= 25' or '+80 to maximum Life'.",
         ),
     ] = None,
+    sort: Annotated[
+        str | None,
+        typer.Option(
+            "--sort", help="Sample by pdps_desc, dps_desc, weight_desc, ev_desc or price_asc."
+        ),
+    ] = None,
     no_pob: Annotated[
         bool,
-        typer.Option(
-            "--no-pob", help="Rank capped trade candidates by their rolls without PoB2."
-        ),
+        typer.Option("--no-pob", help="Rank capped trade candidates by their rolls without PoB2."),
     ] = False,
     include_unfinished: Annotated[
         bool, typer.Option("--include-unfinished", help="Compare open affixes plus crafting cost.")
@@ -868,6 +872,7 @@ def trade_upgrades_cmd(
             objective=objective,
             stat_filters=stat,
             no_pob=no_pob,
+            sort=sort,
             normalize_craft_topoff=normalize_topoff,
             include_unfinished=include_unfinished,
             limit=limit,
@@ -1237,9 +1242,11 @@ def trade_link_cmd(
         ),
     ] = None,
     category: Annotated[
-        str | None,
+        list[str] | None,
         typer.Option(
-            "--category", "-c", help="Item category or slot (e.g. ring, gloves, bow, tablet)."
+            "--category",
+            "-c",
+            help="Repeat for multiple slots. Multi-slot links default to offline.",
         ),
     ] = None,
     base_type: Annotated[
@@ -1492,7 +1499,7 @@ def trade_link_cmd(
         int | None, typer.Option("--min-stock", help="Minimum seller stock for bulk exchange.")
     ] = None,
     live: Annotated[
-        bool,
+        bool | None,
         typer.Option(
             "--live/--offline",
             help=(
@@ -1500,7 +1507,7 @@ def trade_link_cmd(
                 "(or --offline for instant ?q= URL)."
             ),
         ),
-    ] = True,
+    ] = None,
     fetch_sample: Annotated[
         int,
         typer.Option(
@@ -1565,6 +1572,7 @@ def trade_link_cmd(
             status=status,
             sort=sort,
             live=live,
+            open_browser=open_browser,
             fetch_sample=fetch_sample,
             category=category,
             base_type=base_type,
@@ -1643,19 +1651,15 @@ def trade_link_cmd(
             search_stats=search_stats,
             search_domain=search_domain,
         )
-        if open_browser and data.get("trade_url"):
-            import webbrowser
-
-            url = data["trade_url"]
-            if data.get("realm") != "cn" and data.get("mode") == "search":
-                if any(g["type"] == "weight" for g in data["trade2_query"]["query"]["stats"]):
-                    url = data["prefilled_url"]
-            webbrowser.open(url)
         return data
 
     def _render(data: dict[str, Any]) -> None:
         from rich.table import Table
 
+        if "links" in data:
+            for link in data["links"]:
+                _render(link)
+            return
         if "presets" in data:
             table = Table(title=f"PoE2 Trade2 Link Presets ({data['count']})")
             table.add_column("Preset", style="bold cyan")

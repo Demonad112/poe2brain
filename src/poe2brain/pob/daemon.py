@@ -1253,7 +1253,15 @@ class Pob2SocketDaemon:
         if command == "supports":
             slot = str(args.get("slot") or "main")
             self._ensure_slot_loaded(slot, slots_dir, require_existing=True)
-            return svc.rank_support_gems(slot=slot).model_dump(mode="json")
+            return svc.rank_support_gems(
+                slot=slot,
+                check_support=args.get("check_support"),
+                check_only=bool(args.get("check_only")),
+                replace_gem=args.get("replace_gem"),
+                replace_gem_slot=args.get("replace_gem_slot"),
+                group_index=args.get("group_index"),
+                top_n=int(args.get("top_n", 15)),
+            ).model_dump(mode="json")
 
         if command == "tree":
             from poe2brain.pob.tree_ops import run_tree_tool

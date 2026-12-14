@@ -484,6 +484,7 @@ def execute_pob_supports(
     exclude_lineage_conflicts: bool = False,
     top_n: int = 15,
     check_support: str | None = None,
+    check_only: bool = False,
     optimize: bool = False,
     sockets: int = 5,
     max_evals: int = 48,
@@ -500,6 +501,7 @@ def execute_pob_supports(
             or replace_gem
             or best_swap
             or check_support
+            or check_only
             or dewater
             or group_index is not None
         ):
@@ -510,7 +512,7 @@ def execute_pob_supports(
     if optimize:
         from poe2brain.pob.optimization import execute_optimization
 
-        if replace_gem_slot or replace_gem or best_swap or check_support or dewater:
+        if replace_gem_slot or replace_gem or best_swap or check_support or check_only or dewater:
             raise ValueError("Use optimize separately from single-gem checks, swaps and dewater")
         if group_index is not None:
             skills = svc.bridge.call("get_build_summary", {"slot": slot})["skills"]
@@ -536,6 +538,7 @@ def execute_pob_supports(
         include_lineage=include_lineage,
         exclude_lineage_conflicts=exclude_lineage_conflicts,
         check_support=check_support,
+        check_only=check_only,
         top_n=top_n,
     )
     return report.model_dump(mode="json")
@@ -709,12 +712,13 @@ def poe2_pob_supports(
     top_n: int = 15,
     lang: BuildLanguage | None = None,
     check_support: str | None = None,
+    check_only: bool = False,
     optimize: bool = False,
     sockets: int = 5,
     max_evals: int = 48,
     swaps: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Rank or test 1–2 Old=New swaps vs clear/Pinnacle."""
+    """Rank, check_only or test 1–2 Old=New swaps."""
     return common._safe_tool_call(
         lambda: execute_pob_supports(
             swaps=swaps,
@@ -731,6 +735,7 @@ def poe2_pob_supports(
             include_lineage=include_lineage,
             exclude_lineage_conflicts=exclude_lineage_conflicts,
             check_support=check_support,
+            check_only=check_only,
             top_n=top_n,
         ),
         lang=lang,

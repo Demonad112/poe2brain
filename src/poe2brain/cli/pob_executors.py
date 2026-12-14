@@ -480,6 +480,7 @@ def execute_pob_supports(
     exclude_lineage_conflicts: bool = False,
     top_n: int = 15,
     check_support: str | None = None,
+    check_only: bool = False,
 ) -> dict[str, Any]:
     if not _use_direct_cli_pob():
         return dict(
@@ -494,6 +495,7 @@ def execute_pob_supports(
                 include_lineage=include_lineage,
                 exclude_lineage_conflicts=exclude_lineage_conflicts,
                 check_support=check_support,
+                check_only=check_only,
                 top_n=top_n,
             )
         )
@@ -511,6 +513,7 @@ def execute_pob_supports(
             include_lineage=include_lineage,
             exclude_lineage_conflicts=exclude_lineage_conflicts,
             check_support=check_support,
+            check_only=check_only,
             top_n=top_n,
         ).model_dump(mode="json")
     )

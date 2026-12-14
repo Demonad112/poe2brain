@@ -131,7 +131,7 @@ def poe2_pob_audit(
 
 def poe2_trade_link(
     preset: str | None = None,
-    category: str | None = None,
+    category: list[str] | str | None = None,
     base_type: str | None = None,
     unique_name: str | None = None,
     rarity: str | None = None,
@@ -205,7 +205,7 @@ def poe2_trade_link(
     status: str = "securable",
     sort: str | dict[str, str] | None = None,
     league: str = DEFAULT_LEAGUE,
-    live: bool = True,
+    live: bool | None = None,
     fetch_sample: int = 0,
     exchange_want: list[str] | str | None = None,
     exchange_have: list[str] | str | None = None,
@@ -235,7 +235,7 @@ def poe2_trade_link(
     gem_level: int | None = None,
     gem_sockets: int | None = None,
 ) -> dict[str, Any]:
-    """Trade2 URL. stats=query:min[:max], weighted_stats=query:weight. Open prefilled_url."""
+    """Trade2 stats=query:min[:max], weighted_stats=query:weight. Slot lists default offline."""
     from poe2brain.mcp.trade_tools import execute_trade_link
 
     return common._safe_tool_call(
@@ -249,6 +249,7 @@ def poe2_trade_link(
             status=status,
             sort=sort,
             live=live,
+            open_browser=open_browser,
             fetch_sample=fetch_sample,
             category=category,
             base_type=base_type,

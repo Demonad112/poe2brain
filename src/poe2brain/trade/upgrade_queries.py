@@ -11,8 +11,8 @@ from typing import Any
 
 from poe2brain.models.builds import SlotStatWeights, StatWeightEntry
 from poe2brain.models.trade import TradeListing
-from poe2brain.trade.link_builder import build_weighted_sum_trade_query
-from poe2brain.trade.ranking import price_filter, search_budget
+from poe2brain.trade.link_builder import SORT_PRESETS, build_weighted_sum_trade_query
+from poe2brain.trade.ranking import budget_sort, price_filter, search_budget
 from poe2brain.trade.trade2_client import TRADE2_MAX_FETCH_BATCH, Trade2Client, TradeSearchResponse
 
 __all__ = [
@@ -21,6 +21,50 @@ __all__ = [
     "search_upgrade_listings",
     "targeted_upgrade_queries",
 ]
+
+
+def upgrade_sort(query: dict[str, Any], sort: str) -> dict[str, str]:
+    if sort not in SORT_PRESETS:
+        raise ValueError(f"Unknown sort {sort!r}. Expected one of {sorted(SORT_PRESETS)}")
+    if sort == "weight_desc":
+        # Anonymous Trade2 accepts the leading PoB stat, not a weighted sum.
+        for group in query["stats"]:
+            if group["type"] == "weight":
+                return dict(SORT_PRESETS[sort])
+            if group["type"] == "count" and group["filters"]:
+                return {"stat." + group["filters"][0]["id"]: "desc"}
+        raise ValueError("weight_desc requires a weighted search or PoB stat weights")
+    return dict(SORT_PRESETS[sort])
+
+
+def slot_power_sort(
+    query: dict[str, Any], metric: str, equipped_pdps: float | None
+) -> dict[str, str]:
+    """Select a public sort before sampling. PoB performs the final comparison."""
+    if price_filter(query).get("max") is None:
+        return {"price": "asc"}
+    filters = query["filters"]
+    category = filters["type_filters"]["filters"]["category"]["option"]
+    groups = query["stats"]
+    if metric != "TotalEHP":
+        if category in ("weapon.bow", "weapon.crossbow"):
+            return {"pdps": "desc"}
+        if (
+            equipped_pdps
+            and groups
+            and groups[0]["filters"][0]["id"]
+            in {"explicit.stat_1509134228", "explicit.stat_1940865751"}
+        ):
+            return {"pdps": "desc"}
+        if category.startswith("weapon.") and category not in {
+            "weapon.wand",
+            "weapon.staff",
+            "weapon.sceptre",
+        }:
+            return {"dps": "desc"}
+    if groups:
+        return upgrade_sort(query, "weight_desc")
+    return budget_sort(query)
 
 
 def _minimum_roll(stat: StatWeightEntry, fraction: float) -> float:
@@ -131,7 +175,7 @@ def search_upgrade_listings(
         and price_filter(broad_query["query"]).get("max") is not None
         and groups
         and groups[0]["type"] in ("count", "weight")
-        and "price" not in primary
+        and next(iter(primary)).startswith(("stat.", "statgroup."))
     ):
         first, broad_query = search_budget(
             trade, broad_query, league=league, securable_only=securable_only

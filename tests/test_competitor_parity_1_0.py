@@ -339,3 +339,33 @@ def test_ranked_support_cli_and_mcp(pob: BuildService) -> None:
     )
     assert cli["support_check"]["status"] == "compatible"
     assert cli["support_check"]["failed_requirement"] is None
+
+
+def test_check_only_support_latency_and_parity(pob: BuildService) -> None:
+    from time import perf_counter
+
+    with pytest.raises(ValueError, match="check_support"):
+        pob.rank_support_gems(slot=SLOT, check_only=True)
+    for name, expected in (
+        ("Rapid Attacks I", "unsupported_skill_type"),
+        ("Rapid Casting II", "duplicate_family"),
+        ("Invalid", "not_found"),
+    ):
+        start = perf_counter()
+        report = pob.rank_support_gems(slot=SLOT, check_support=name, check_only=True)
+        elapsed = perf_counter() - start
+        print(f"{name} check-only {elapsed * 1000:.2f} ms")
+        assert elapsed < 0.2
+        assert report.support_check["status"] == expected
+        assert (
+            report.total_valid == 0 and not report.candidates and not report.current_support_impacts
+        )
+    start = perf_counter()
+    cli = _cli(
+        "supports", "--check-support", "Rapid Casting II", "--replace-slot", "1", "--check-only"
+    )
+    print(f"CLI check-only {(perf_counter() - start) * 1000:.2f} ms")
+    mcp = _mcp("supports", check_support="Rapid Casting II", replace_gem_slot=1, check_only=True)
+    assert cli["support_check"] == mcp["support_check"]
+    assert cli["support_check"]["compatible"]
+    assert cli["candidates"] == mcp["candidates"] == []

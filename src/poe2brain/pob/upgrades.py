@@ -1330,6 +1330,7 @@ def compute_slot_trade_weights(
     top_n: int = 35,
 ) -> SlotStatWeights:
     from poe2brain.trade.stat_matcher import validate_trade_budget
+    from poe2brain.trade.upgrade_queries import slot_power_sort
 
     validate_trade_budget(max_price_exalted)
     if metric == "FullDPS":
@@ -1399,18 +1400,8 @@ def compute_slot_trade_weights(
         if k in ("type_filters", "trade_filters", "equipment_filters", "req_filters")
     }
     min_count = 3 if len(count_filters) >= 5 else (2 if len(count_filters) >= 2 else 1)
-    sort_spec = {"price": "asc"}
     if max_price_exalted is not None:
         clean_filters["misc_filters"] = {"filters": {"corrupted": {"option": "false"}}}
-        if count_filters:
-            sort_spec = {"stat." + count_filters[0]["id"]: "desc"}
-        if (
-            res.get("equippedPhysicalDps")
-            and metric != "TotalEHP"
-            and count_filters
-            and count_filters[0]["id"] in {"explicit.stat_1509134228", "explicit.stat_1940865751"}
-        ):
-            sort_spec = {"pdps": "desc"}
     unauth_trade2_payload: dict[str, Any] = (
         {
             "query": {
@@ -1431,12 +1422,15 @@ def compute_slot_trade_weights(
                     else []
                 ),
             },
-            "sort": sort_spec,
         }
         if raw_query
         else {}
     )
 
+    if unauth_trade2_payload:
+        unauth_trade2_payload["sort"] = slot_power_sort(
+            unauth_trade2_payload["query"], metric, res.get("equippedPhysicalDps")
+        )
     return SlotStatWeights(
         equipment_slot=slot_name,
         objective=metric,
@@ -1460,6 +1454,7 @@ def find_live_slot_upgrades(
     min_rune_sockets: int = 0,
     candidate_limit: int = 10,
     sort_by_value: bool = False,
+    sort: str | None = None,
     normalize_craft_topoff: bool = True,
     include_unfinished: bool = False,
     pob_lock: Any | None = None,
@@ -1470,6 +1465,7 @@ def find_live_slot_upgrades(
         compare_unfinished_upgrades,
         search_upgrade_listings,
         targeted_upgrade_queries,
+        upgrade_sort,
     )
 
     lock_ctx = pob_lock if pob_lock is not None else nullcontext()
@@ -1529,7 +1525,21 @@ def find_live_slot_upgrades(
         if properties:
             equipment = filters.setdefault("equipment_filters", {"filters": {}})
             equipment["filters"].update(properties["filters"])
-    queries = [("broad", payload), *targeted_upgrade_queries(slot_weights)]
+    if sort is not None:
+        payload["sort"] = upgrade_sort(payload["query"], sort)
+    elif max_price_exalted is not None:
+        equipment = filters.get("equipment_filters", {}).get("filters", {})
+        for panel in ("pdps", "edps", "dps", "ev", "es", "ar"):
+            if "min" in equipment.get(panel, {}):
+                payload["sort"] = {panel: "desc"}
+                break
+    # A panel search must include strong bases even without the suggested affixes.
+    # Required player filters are appended below and still apply to every search.
+    if set(payload.get("sort", {})) & {"pdps", "edps", "dps", "ev", "es", "ar"}:
+        payload["query"]["stats"] = []
+    queries = [("broad", payload)]
+    if sort is None:
+        queries.extend(targeted_upgrade_queries(slot_weights))
     if required_stats:
         constrained = []
         for strategy, body in queries:
@@ -1558,7 +1568,6 @@ def find_live_slot_upgrades(
         queries,
         league=league,
         securable_only=securable_only,
-        both_price_ends=max_price_exalted is not None,
         fetch_limit=max(TRADE2_MAX_FETCH_BATCH, candidate_limit),
     )
     market = pages[0][2]

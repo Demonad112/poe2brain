@@ -1038,6 +1038,7 @@ def rank_support_gems(
     exclude_lineage_conflicts: bool = False,
     top_n: int = 15,
     check_support: str | None = None,
+    check_only: bool = False,
 ) -> SupportGemRankingReport:
     """Rank every compatible PoE2 Support Gem (Tier I-III + Lineage) for `group_index`,
     returning DPS/EHP deltas alongside Mana sustain, Spirit reservation, and Lineage conflicts.
@@ -1060,6 +1061,11 @@ def rank_support_gems(
         "rankByDps": True,
         "topN": top_n if top_n and top_n >= 1 else 15,
     }
+    if check_only:
+        if not (check_support or "").strip():
+            raise ValueError("check_only requires --check-support (check_support)")
+        params["checkOnly"] = True
+        params["rankByDps"] = False
     if check_support is not None:
         raw_check = check_support.strip()
         if raw_check and not raw_check.isascii():

@@ -1382,8 +1382,9 @@ class KnowledgeService:
         *,
         act: int | None = None,
         kind: str = "all",
+        lang: str | None = None,
     ) -> QuestChecklistReport:
-        return _inspect_quests_fn(self.db, act=act, kind=kind)
+        return _inspect_quests_fn(self.db, act=act, kind=kind, lang=lang)
 
     def inspect_milestones(self, *, stage: str = "all") -> MilestoneReport:
         return _inspect_milestones_fn(stage=stage)

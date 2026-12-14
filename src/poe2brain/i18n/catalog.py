@@ -305,9 +305,14 @@ def load_locale_catalog(db_path: Path | None = None) -> LocaleCatalog:
             rkind = str(row["reward_kind"])
             if rkind == "skill_points":
                 continue
+            # PoB2 #2812 still reads the original Config input IDs for these bonuses.
+            var = {
+                "The Cisterns": "questInterlude 2Khari CrossingMolten Shrine",
+                "Blighted Crypt": "questInterlude 3Kriar VillageLythara",
+            }.get(row["area"], f"quest{row['act_label']}{row['area']}{row['source']}")
             quests.append(
                 {
-                    "var": f"quest{row['act_label']}{row['area']}{row['source']}",
+                    "var": var,
                     "info": str(row["source"]),
                     "kind": rkind,
                     "stat_text": str(row["stat_text"]),

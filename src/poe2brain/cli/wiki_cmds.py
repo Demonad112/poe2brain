@@ -735,18 +735,23 @@ def wiki_catalysts_cmd(
 def wiki_quests_cmd(
     act: Annotated[
         int | None,
-        typer.Option("--act", "-a", help="Optional Act filter (1-6, Epilogue)."),
+        typer.Option("--act", "-a", help="Optional Act filter (1-6)."),
     ] = None,
     kind: Annotated[
         str,
         typer.Option("--kind", "-k", help="Filter kind: all, spirit, resist, skill, or choice."),
     ] = "all",
+    lang: Annotated[str | None, typer.Option("--lang", help="en, zh-CN or zh-TW")] = None,
     json_output: JsonOpt = False,
 ) -> None:
-    """Show the complete 29-row PoE2 permanent campaign quest reward checklist."""
+    """Show the complete PoE2 permanent campaign quest reward checklist."""
 
     def _compute() -> dict[str, Any]:
-        return get_knowledge_service().inspect_quests(act=act, kind=kind).model_dump(mode="json")
+        return (
+            get_knowledge_service()
+            .inspect_quests(act=act, kind=kind, lang=lang)
+            .model_dump(mode="json")
+        )
 
     def _render(data: dict[str, Any]) -> None:
         table = Table(

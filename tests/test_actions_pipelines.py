@@ -225,9 +225,12 @@ def test_economy_stash_item_overview_and_remote_bundle_sync(tmp_path: Path) -> N
         bundle_http.close()
 
 
-def test_sync_build_index_skips_closed_ninja_urls_and_exports_multimode(tmp_path: Path) -> None:
+def test_sync_build_index_skips_closed_ninja_urls_and_exports_multimode(
+    tmp_path: Path, monkeypatch
+) -> None:
     import sync_build_index as sbi
 
+    monkeypatch.setattr(sbi.NinjaBuildsService, "_cached_get_json", lambda *a, **kw: {})
     assert sbi._is_closed_batch_build_url("https://poe.ninja/poe2/builds/char/a/b") is True
     assert sbi._is_closed_batch_build_url("https://pobb.in/abc123") is False
     assert sbi._is_closed_batch_build_url("https://poe2db.tw/pob/xyz789") is False
@@ -695,3 +698,65 @@ def test_rolling_index_recovers_prior_family_from_rows(tmp_path: Path, monkeypat
             assert payload["league"] == payload["builds"][0]["league"] == entry["league"]
         assert not (out / "web_builds.json").exists()
         previous = out
+
+
+def test_current_league_curated_guide_sync_with_historical_index(tmp_path, monkeypatch):
+    import sync_build_index as sbi
+
+    from poe2brain.ninja import NinjaBuildsService
+
+    monkeypatch.delenv("GGG_OAUTH_CLIENT_ID", raising=False)
+    previous, out = tmp_path / "previous", tmp_path / "index"
+    sbi.write_gzip_json(
+        previous / "builds_old.json.gz",
+        {
+            "league": "Forbidden Rites",
+            "mode": "sc_trade",
+            "builds": [{"account": "old", "character": "old", "league": "Forbidden Rites"}],
+        },
+    )
+    xml = (REPO_ROOT / "benchmarks/fixtures/amazon_ice_shot.xml").read_text()
+
+    def guide(self, url):
+        assert url.startswith("https://poe2brain.clifan.com/guides/")
+        return httpx.Response(200, text=xml, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(Poe2HttpClient, "get_response", guide)
+    monkeypatch.setattr(NinjaBuildsService, "_cached_get_json", lambda *a, **kw: {})
+    manifest = sbi.sync_build_index(
+        league="conquerorsofwraeclast",
+        previous_dir=previous,
+        out_dir=out,
+        skip_pob_audit=True,
+        community_feeds=[str(SCRIPTS_DIR / "curated_builds.json")],
+    )
+    data = json.loads(manifest.read_text())
+    assert {s["league_slug"]: s["build_count"] for s in data["slices"]} == {
+        "forbiddenrites": 1,
+        "conquerorsofwraeclast": 2,
+    }
+    current = next(s for s in data["slices"] if s["league_slug"] == "conquerorsofwraeclast")
+
+    def serve(req):
+        if req.url.path == "/manifest.json":
+            return httpx.Response(200, json=data)
+        assert req.url.path == "/" + current["asset"]
+        return httpx.Response(200, content=(out / current["asset"]).read_bytes())
+
+    client = Poe2HttpClient(sync_transport=httpx.MockTransport(serve))
+    with NinjaBuildsService(
+        http_client=client,
+        cache_dir=tmp_path / "cache",
+        index_manifest_url="https://example.test/manifest.json",
+    ) as service:
+        missing = service.sync_build_index("conquerorsofwraeclasthc")
+        assert missing.status == "unavailable" and missing.synced_builds == 0
+        assert "hc_trade" in missing.notes[0]
+        report = service.sync_build_index("conquerorsofwraeclast")
+        assert report.synced_builds == report.total_store_builds == 2
+        assert service.sync_build_index("Conquerors of Wraeclast").status == "cached_fresh"
+        del current["league_slug"]
+        assert (
+            service.sync_build_index("conquerorsofwraeclast", force_refresh=True).synced_builds == 2
+        )
+    client.close()

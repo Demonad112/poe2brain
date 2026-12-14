@@ -110,6 +110,8 @@ def _compact_mcp_tool_schema(node: Any) -> Any:
                 continue
             if k == "default" and (v is None or v is False or v in (DEFAULT_LEAGUE, "main")):
                 continue
+            if k == "items" and v == {}:
+                continue
             if k == "additionalProperties" and v is True:
                 continue
             out[k] = _compact_mcp_tool_schema(v)
@@ -525,6 +527,7 @@ def format_domain_error(
     from poe2brain.crafting.pool import RemovedLeverError
     from poe2brain.http import (
         BrowserVerificationRequired,
+        TradeRateLimited,
         open_browser_handoff,
         should_auto_open_browser,
     )
@@ -657,6 +660,13 @@ def format_domain_error(
             "error": clean_msg,
             "error_type": "KeyError",
             "hint": "Verify input parameters against 'poe2 wiki' or SKILL.md.",
+        }
+    elif isinstance(exc, TradeRateLimited):
+        payload = {
+            "ok": False,
+            "error": str(exc),
+            "error_type": type(exc).__name__,
+            "retry_after_seconds": exc.retry_after,
         }
     elif isinstance(exc, httpx.HTTPError):
         payload = {

@@ -69,6 +69,7 @@ _MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "build_prefilled_trade_url",
         "build_trade_link",
         "list_trade_presets",
+        "open_trade_links",
         "search_trade_stats",
     ),
     "poe2brain.trade.stat_matcher": (

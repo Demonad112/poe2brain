@@ -1714,10 +1714,19 @@ def _fast_pob_daemon_command(
         return _fast_daemon_cli_pob_exec("calc-breakdown", vals, **ctrl_kw)
 
     if sub in ("audit", "supports", "undo", "redo"):
+        flags = {"--json": "json_output"}
+        strings = {"--slot": "slot"}
+        numbers = {}
+        if sub == "supports":
+            flags["--check-only"] = "check_only"
+            strings.update({"--check-support": "check_support", "--replace-gem": "replace_gem"})
+            numbers = {
+                "--group": "group_index",
+                "--replace-slot": "replace_gem_slot",
+                "--top": "top_n",
+            }
         parsed = _fast_parse_flags(
-            rest,
-            bool_flags={"--json": "json_output"},
-            str_flags={"--slot": "slot"},
+            rest, bool_flags=flags, str_flags=strings, int_flags=numbers
         )
         if parsed is None:
             return None
@@ -1728,7 +1737,8 @@ def _fast_pob_daemon_command(
         slot_err = _fast_check_slot_exists(slot, json_output=True, **ctrl_kw)
         if slot_err is not None:
             return slot_err
-        args = {"slot": slot}
+        vals.pop("json_output")
+        args = {**vals, "slot": slot}
         if sub == "audit":
             args["full"] = full
         return _fast_daemon_cli_pob_exec(sub, args, **ctrl_kw)

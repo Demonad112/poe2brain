@@ -24,6 +24,7 @@ from poe2brain.config import (
     get_game_realm,
     normalize_league_name,
 )
+from poe2brain.http import TRADE_SEARCH_INTERVAL, TradeRateLimited
 from poe2brain.models.common import Poe2Model
 from poe2brain.models.trade import ListingRanking, PriceDistribution
 from poe2brain.trade.ee2_bundle import EE2Bundle, get_default_bundle
@@ -289,6 +290,7 @@ class TradeLinkResult(Poe2Model):
     preset: str | None = None
     trade_url: str
     prefilled_url: str
+    retry_after_seconds: int | None = Field(default=None, exclude_if=lambda v: v is None)
     verified: bool = False
     query_id: str | None = None
     total_matches: int | None = None
@@ -1356,6 +1358,17 @@ def _build_cn_filter_guide(
     return guide
 
 
+def open_trade_links(urls: Sequence[str]) -> None:
+    """Open each generated search once, spacing browser requests on the shared IP."""
+    import time
+    import webbrowser
+
+    for index, url in enumerate(dict.fromkeys(urls)):
+        if index:
+            time.sleep(TRADE_SEARCH_INTERVAL)
+        webbrowser.open(url)
+
+
 def build_trade_link(
     *,
     # Preset & League / Mode
@@ -1522,6 +1535,7 @@ def build_trade_link(
         ex_web_payload = {"exchange": ex_inner}
         prefilled = build_exchange_trade_url(resolved_league, exchange_payload=ex_web_payload)
         warnings: list[str] = []
+        retry_after = None
         verified = False
         qid: str | None = None
         total_matches: int | None = None
@@ -1569,6 +1583,9 @@ def build_trade_link(
                     f"Live exchange check failed (HTTP {exc.response.status_code}); "
                     "returned stateless prefilled URL."
                 )
+            except TradeRateLimited as exc:
+                retry_after = exc.retry_after
+                warnings.append(str(exc))
             except (httpx.HTTPError, OSError) as exc:
                 warnings.append(
                     f"Live exchange check unavailable ({type(exc).__name__}); "
@@ -1580,6 +1597,7 @@ def build_trade_link(
 
         return TradeLinkResult(
             mode="exchange",
+            retry_after_seconds=retry_after,
             league=resolved_league,
             realm=realm_str,
             trade_url=trade_url,
@@ -2234,6 +2252,7 @@ def build_trade_link(
     payload: dict[str, Any] = {"query": inner_query, "sort": resolved_sort}
     prefilled_url = build_prefilled_trade_url(resolved_league, payload)
 
+    retry_after = None
     verified = False
     qid = None
     total_matches = None
@@ -2334,6 +2353,9 @@ def build_trade_link(
                     f"Live Trade2 search failed (HTTP {exc.response.status_code}); "
                     "returned stateless prefilled URL."
                 )
+        except TradeRateLimited as exc:
+            retry_after = exc.retry_after
+            warnings.append(str(exc))
         except (httpx.HTTPError, OSError) as exc:
             warnings.append(
                 f"Live Trade2 search unavailable ({type(exc).__name__}); "
@@ -2380,6 +2402,7 @@ def build_trade_link(
 
     return TradeLinkResult(
         mode="search",
+        retry_after_seconds=retry_after,
         league=resolved_league,
         realm=realm_str,
         preset=resolved_preset_name,

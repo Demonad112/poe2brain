@@ -353,6 +353,12 @@ def _load_community_submissions(
     return merged
 
 
+_POB_STATS = (
+    "effective_dps", "total_dps", "combined_dps", "full_dps",
+    "total_ehp", "life", "energy_shield", "mana", "spirit",
+)
+
+
 def _hydrate_pob_record(
     *,
     code: str,
@@ -370,6 +376,12 @@ def _hydrate_pob_record(
     insp = inspect_pob2_xml_or_code(code)
     pob_hash = compute_pob_hash(code)
     rec: dict[str, Any] = dict(existing or {})
+    # A repeated guide code can omit PlayerStat. Preserve its native audit on cache hits.
+    same_audit = (
+        rec.get("pob_hash") == pob_hash
+        and rec.get("audit_patch") == POE2_PATCH
+        and rec.get("dewatered_dps") is not None
+    )
     rec.update(
         {
             "account": account,
@@ -383,7 +395,7 @@ def _hydrate_pob_record(
             "class_name": insp.class_name,
             "ascendancy_name": insp.ascendancy_name or rec.get("ascendancy_name"),
             "level": insp.level,
-            "main_skill": insp.main_skill,
+            "main_skill": rec["main_skill"] if same_audit else insp.main_skill,
             "active_skills": insp.active_skills,
             "support_gems": insp.support_gems,
             "unique_items": insp.unique_items,
@@ -391,20 +403,13 @@ def _hydrate_pob_record(
             "keystones": insp.keystones,
             "ascendancy_notables": insp.ascendancy_notables,
             "anoints": insp.anoints,
-            "total_dps": insp.total_dps,
-            "combined_dps": insp.combined_dps,
-            "full_dps": insp.full_dps,
-            "effective_dps": insp.effective_dps,
-            "total_ehp": insp.total_ehp,
-            "life": insp.life,
-            "energy_shield": insp.energy_shield,
-            "mana": insp.mana,
-            "spirit": insp.spirit,
             "ninja_url": ninja_url,
             "pob_hash": pob_hash,
             "pob_code": code,
         }
     )
+    if not same_audit:
+        rec.update({key: getattr(insp, key) for key in _POB_STATS})
     if experience is not None:
         rec["experience"] = experience
     if rank is not None:
@@ -412,7 +417,7 @@ def _hydrate_pob_record(
     mob_tags, chase_uniques = _derive_mobility_and_chase(rec)
     rec["mobility_tags"] = mob_tags
     rec["t0_chase_uniques"] = chase_uniques
-    if existing is not None and existing.get("pob_hash") != pob_hash:
+    if existing is not None and not same_audit:
         for k in (
             "dewatered_dps",
             "dps_inflation_pct",
@@ -459,6 +464,10 @@ def _enrich_records_with_pob2(
                     audit = svc.audit_build(slot="index_enrich")
                     sus = audit.sustainable_pinnacle_stats
                     cached = {
+                        **audit.raw_stats.model_dump(
+                            include=set(_POB_STATS),
+                            exclude_unset=True,
+                        ),
                         "dewatered_dps": round(float(sus.effective_dps), 2),
                         "dps_inflation_pct": round(float(audit.dps_inflation_pct), 2),
                         "dewatered_ehp": round(float(sus.total_ehp), 2),
@@ -616,7 +625,11 @@ def sync_build_index(
         elif previous_manifest_url:
             slices.update(_load_previous_from_manifest_url(client, previous_manifest_url))
 
-        if not slices and bootstrap_file is not None and bootstrap_file.is_file():
+        if (
+            not slices.get((league_slug, "sc_trade"))
+            and bootstrap_file is not None
+            and bootstrap_file.is_file()
+        ):
             with gzip.open(bootstrap_file, "rt", encoding="utf-8") as fh:
                 b_payload = json.load(fh)
             b_patch = str(b_payload.get("patch") or POE2_PATCH)
@@ -736,6 +749,19 @@ def sync_build_index(
                     eff_slug = normalize_league_slug(eff_league_name)
                     bucket = by_slice.setdefault((eff_slug, eff_mode), {})
 
+                    if (
+                        src_url.startswith("https://poe2brain.clifan.com/guides/")
+                        and src_url.endswith("/PoB2_ShareCode.txt")
+                        and not inline_code
+                    ):
+                        try:
+                            response = client.get_response(src_url)
+                            response.raise_for_status()
+                            inline_code = response.text.strip()
+                        except httpx.HTTPError as exc:
+                            print(f"[sync_build_index] Guide unavailable {src_url}: {exc}")
+                            continue
+
                     if inline_code:
                         acct = str(sub.get("account") or "community").strip()
                         char = (
@@ -835,8 +861,8 @@ def sync_build_index(
                 _, slice_family = _league_family_specs(historical)
             disp_league = slice_family.get(sl_mode, slice_family["sc_trade"])[0]
             slice_sources = sorted({str(r.get("source") or "build_index") for r in records})
-            all_sources.update(slice_sources)
             if sl_league == league_slug:
+                all_sources.update(slice_sources)
                 modes_summary[sl_mode] = len(records)
 
             asset_name = f"builds_{sl_league}_{sl_mode}.json.gz"
@@ -898,7 +924,7 @@ def sync_build_index(
             "updated_at": updated_at,
             "default_league": base_league,
             "default_league_slug": league_slug,
-            "web_index_asset": "web_builds.json",
+            **({"web_index_asset": "web_builds.json"} if league_slice_paths else {}),
             "slices": manifest_slices,
         }
         if ladder_asset_name and ladder_sha:
