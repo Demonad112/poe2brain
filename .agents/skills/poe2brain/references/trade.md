@@ -1,5 +1,10 @@
 # Trade and economy
 
+For offline swaps, use `poe2_parse_item(item_text=..., slot="main")` in the trade module or
+`poe2 trade import-text --file offers.txt --slot main --json` with a loaded local build.
+Keep each Copy Item rarity header and append its optional price (`~price 2 divine` or
+`一口价：15 崇高石`). Report DPS rank, EHP change and warnings. A null price is unknown.
+
 - Parse clipboard text with `poe2_parse_item`. Use `poe2_price_check` for roll-sensitive items or `poe2_triage_dump` for batches. With a build pass the slot for measured deltas. Prefer `recommended_market_value_exalted` or `securable_median_exalted` when fixer warnings appear.
 - Quote via `poe2_currency_price`. Exalted = 1.0. Keep missing quotes null. Include league, source, `fetched_at` and `data_age_seconds`. Report Gold separately. Use `history=true` for a time series and `poe2_market_scan` for movers or replay. Check `poe2_status(rate_limits=true)` before large batches.
 - Use `poe2_farming_strategy`, `poe2_boss_ev` and `poe2_scan_arbitrage` for farming, entry costs and exchange spreads. Check stock on each leg and report Gold efficiency. Distinguish expected returns from guaranteed proceeds.

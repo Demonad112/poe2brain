@@ -1024,6 +1024,7 @@ def parse_clipboard_item(raw_text: str, bundle: EE2Bundle | None = None) -> Pars
             not seen_item_level
             and area_level is None
             and category not in ("Jewel", "Abyss Jewel", "Relic")
+            and not match_mod_line(sec[0], domain="explicit", bundle=bundle)
             and not any(
                 ln.startswith(("{", "Grants Skill:"))
                 or any(ln.endswith(sfx) for sfx, _ in SUFFIX_DOMAIN_MARKERS)

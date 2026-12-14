@@ -656,8 +656,59 @@ def poe2_scan_arbitrage(
     )
 
 
-def poe2_parse_item(item_text: str) -> dict[str, Any]:
-    """Clipboard to PoB item text."""
+def execute_import_text(item_text: str, slot: str) -> dict[str, Any]:
+    from poe2brain.trade.import_text import parse_trade_text
+
+    rows = parse_trade_text(item_text)
+    report = {"slot": slot, "rank_by": "EffectiveDPS", "offers": rows}
+    candidates = {str(row["index"]): row for row in rows if not row["error"]}
+    if not candidates:
+        return report
+
+    svc = common.get_build_service()
+    if not svc.bridge.paths.is_ready:
+        raise ValueError("Run 'poe2 bootstrap pob2' before importing offers offline.")
+    common.ensure_pob_slot_loaded(svc, slot=slot)
+    level = svc.get_stats(slot=slot).level
+    items = []
+    for key, row in candidates.items():
+        if row["required_level"] is not None and row["required_level"] > level:
+            row["error"] = f"Requires level {row['required_level']} (build level {level})"
+        else:
+            items.append({"id": key, "itemText": row["pob_item_text"]})
+    if not items:
+        return report
+
+    batch = svc.bridge.call("diff_items_batch", {"slot": slot, "items": items})
+    for result in batch["results"]:
+        row = candidates[result["id"]]
+        if not result["ok"]:
+            row["error"] = result["error"]
+            continue
+        row["equipment_slot"] = result["targetSlot"]
+        row["warnings"] = result["warnings"]
+        delta = result["delta"]
+        if all(result[k].get("EffectiveDPSSource") != "none" for k in ("before", "after")):
+            row["dps_delta"] = delta.get("EffectiveDPS")
+        row["ehp_delta"] = delta.get("TotalEHP")
+        if row["dps_delta"] is None or row["ehp_delta"] is None:
+            row["error"] = "Incomplete PoB2 comparison"
+        elif any(w.startswith(("Unmet ", "Insufficient Spirit")) for w in result["warnings"]):
+            row["error"] = "Unmet build requirements"
+
+    rank = 0
+    for entry in batch["ranking"]:
+        row = candidates[entry["id"]]
+        if not row["error"]:
+            rank += 1
+            row["rank"] = rank
+    return report
+
+
+def poe2_parse_item(item_text: str, slot: str | None = None) -> dict[str, Any]:
+    """Parse gear. Set slot to rank pasted offers offline."""
+    if slot is not None:
+        return common._safe_tool_call(lambda: execute_import_text(item_text, slot))
 
     def _run() -> dict[str, Any]:
         from poe2brain.trade.item_parser import parse_clipboard_item, parsed_item_to_pob2_text

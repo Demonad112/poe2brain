@@ -687,6 +687,40 @@ def trade_parse_cmd(
     _run_cli(json_output, _compute, _render)
 
 
+@trade_app.command("import-text")
+def trade_import_text_cmd(
+    positional: Annotated[str | None, typer.Argument(help="Text, path, or - for stdin.")] = None,
+    file_path: Annotated[Path | None, typer.Option("--file", "-f")] = None,
+    text: Annotated[str | None, typer.Option("--text", "-t")] = None,
+    slot: Annotated[str, typer.Option("--slot", help="Loaded PoB2 build.")] = "main",
+    json_output: JsonOpt = False,
+) -> None:
+    """Rank copied EN/CN Trade2 offers by PoB2 DPS change offline."""
+
+    def _compute() -> dict[str, Any]:
+        from poe2brain.mcp.trade_tools import execute_import_text
+
+        raw = _read_item_input(file_path=file_path, text=text, positional=positional)
+        assert raw is not None
+        return execute_import_text(raw, slot)
+
+    def _render(data: dict[str, Any]) -> None:
+        for row in sorted(data["offers"], key=lambda r: r["rank"] or float("inf")):
+            price = row.get("price_text", "unpriced")
+            name = row.get("name") or row.get("base_type", "")
+            label = f"#{row['rank']}" if row["rank"] else "Unranked"
+            parts = [f"{label} (input {row['index']}) {name}", price]
+            for metric in ("dps", "ehp"):
+                value = row[f"{metric}_delta"]
+                change = f"{value:+,.2f}" if value is not None else "n/a"
+                parts.append(f"{metric.upper()} {change}")
+            if row["error"]:
+                parts.append(row["error"])
+            console.print(" | ".join(parts + row["warnings"]), markup=False)
+
+    _run_cli(json_output, _compute, _render, suppress_update_notice=True, prompt_realm=False)
+
+
 @trade_app.command("check")
 def trade_check_cmd(
     positional: Annotated[str | None, typer.Argument(help="Optional path or Ctrl+C text.")] = None,

@@ -2123,6 +2123,7 @@ def fast_parse_clipboard_item_dict(
             not seen_item_level
             and area_level is None
             and category not in ("Jewel", "Abyss Jewel", "Relic")
+            and not index.match_mod_trade_ids(sec[0], "explicit")
             and not any(
                 ln.startswith(("{", "Grants Skill:"))
                 or any(ln.endswith(sfx) for sfx, _ in _SUFFIX_DOMAIN_MARKERS)

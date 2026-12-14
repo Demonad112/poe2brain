@@ -266,6 +266,8 @@ def test_presets_and_weights():
     weighted = build_weighted_sum_trade_query("戒指", {"生命上限": 2}, max_price_exalted=10)
     assert weighted["league"] == LEAGUE
     assert decode(weighted["trade_url"])["query"] == weighted["query"]
+    link = build_trade_link(category="戒指", weighted_stats=["生命上限:2"], live=False)
+    assert not any("click Sum" in note for note in link.warnings)
 
 
 @pytest.mark.parametrize(

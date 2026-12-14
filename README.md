@@ -141,6 +141,8 @@ uv run poe2 trade link --base 'Masterwork Trap' --min-ilvl 81 --rarity normal --
 # Rank upgrades across equipped slots, then check a copied item against your build
 uv run poe2 trade plan --slot main --budget 50ex --budget 1d --json
 uv run poe2 trade check --file item.txt --slot main --json
+# Copy one or more Trade2 items into offers.txt and keep each price below its item
+uv run poe2 trade import-text --file offers.txt --slot main --json
 
 # Compare the cost of crafting with live offers for a finished amulet
 uv run poe2 craft plan --base 'Stellar Amulet' --ilvl 80 --target 'T2 life' --target 'T2 fire resistance' --buy-exalted live --json
@@ -408,6 +410,7 @@ Run `poe2 pob slots sync --to ~/Dropbox/Builds` on one machine and `poe2 pob slo
 | **Economy** | `poe2_scan_arbitrage` | `poe2 econ arbitrage [--budget 500\|5d] [--gold <g>] [--ladder-target-divine <d>] [--min-volume-divine 2.0] [--live-books/--no-live-books] --json` | Executable PoE2 conversions, Alva spreads, order books, `profit_ex_per_10k_gold`, trap warnings, or multi-rung capital & Gold compounding ladder. |
 | **Economy** | `poe2_scan_arbitrage(chain=["ex","div","c","ex"])` | `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d --json` | Quote ordered legs from one snapshot and timestamped Trade2 books. Net Exalted profit uses quoted ratios, with Gold fees shown separately. Defaults to one starting unit. Check stock flags. |
 | **Trade** | `poe2_parse_item` | `poe2 trade parse [--file <path> \| --text "<ctrl_c>"] --json` | Parse EN/ZH PoE2 `Ctrl+C` / `Ctrl+Alt+C` text into `ParsedItem` and PoB2 `Item.lua` text. RU, KO and JA item and base names resolve to English. |
+| **Trade** | `poe2_parse_item(item_text=..., slot="main")` | `poe2 trade import-text - --slot main --json` | Paste EN/CN items with their rarity headers into stdin. Add an optional line like `Price: 2 divine` per item. Local PoB2 ranks swaps by DPS change and reports EHP changes and errors. Missing prices stay null. No live prices or currency conversions. |
 | **Trade** | `poe2_price_check` | `poe2 trade check [--file <path> \| --text "<ctrl_c>"] [--include-whisper] [--league "<league>"] --json` | 3-tier price check using buyout listings by default and exchange quotes with price-fixer outlier warnings. |
 | **Trade** | `poe2_triage_dump` | `poe2 trade triage [--file <path> \| --text "<multi_item_dump>"] [--min-exalted 5.0] [--include-whisper] [--live-trade/--no-live-trade] --json`<br>`poe2 trade stash track --file dump.txt`<br>`poe2 trade stash history`<br>`poe2 trade stash diff [--compare-to TIMESTAMP]` | Classify pasted dumps. Enable `track=True` or run `stash track` to save the paste and quotes in `POE2BRAIN_CACHE_DIR/stash.sqlite` by league. Use `compare_to="previous"` or a history timestamp. Added units use current prices, removed units use earlier prices and retained units show price changes. Totals are null for incomplete quotes. |
 | **Trade** | `poe2_trade_link` | `poe2 trade link [--preset triple_flat_ring] [--category ring] [--stat ...] [--any-stat ... --min-any 3] [--weight ...] [--exclude ...] [--max-price 5d] [--want/--have ...] [--live/--offline] --json` | Auto-generate verified Trade2 search or bulk exchange URLs for any item/stat/tier/crafting/endgame scenario with composable AND/COUNT/WEIGHT/NOT groups, stat lookup, and presets. |

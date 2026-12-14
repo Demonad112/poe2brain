@@ -274,6 +274,8 @@ uv run poe2 trade upgrades --equip-slot "Weapon 1" --max-exalted 50 --slot main
 uv run poe2 trade plan --slot main --equip-slot Gloves --equip-slot Boots --budget 25 --budget 100 --json
 # 国服或国际服均可传入自选装备与本服价格
 uv run poe2 trade plan --slot main --offers offers.json --budget 25 --budget 100 --objective defence --json
+# 从国服或国际服市集复制一件或多件装备到 offers.txt，保留稀有度，每件末尾可加一行「一口价：15 崇高石」
+uv run poe2 trade import-text --file offers.txt --slot main --json
 
 # 5. 藏身处套利扫描（统一 --budget 支持 500 崇高或 5d 神圣）& 赚钱做装榜
 uv run poe2 econ arbitrage --budget 5d --gold 50000
@@ -354,6 +356,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | **战斗预设** | `poe2_pob_what_if` | `poe2 pob preset save boss --slot ref`、`list`、`preview boss`、`apply boss` | 用 `preset_save="boss"` 保存，`preset_list=true` 列表，`preset_apply="boss"` 预览目标槽 DPS/EHP 变化，加 `apply=true` 写入。 |
 | **升级顺序** | `poe2_pob_export` | `poe2 pob export --format leveling_order --out order.json` | `fmt="leveling_order"` 使用目标装备和宝石，按 PoB 每点 DPS、EHP 增益排列连通天赋路径，标注任务区域等级、试炼奖励和装备、宝石等级要求。 |
 | **同类角色对比** | `poe2_pob_compare` | `poe2 pob compare --peers CODE1 --peers CODE2 --slot-b main` | 传入 `peers=[...]`（代码或网址）或本地筛选 `peer_filter={"skill":"Spark"}`（`--peers '{"skill":"Spark"}'`），实测缺少的辅助宝石、暗金、核心及大点中最常见的五项，按 DPS 增益排序。 |
+| **离线比装** | `poe2_parse_item(item_text=..., slot="main")` | `poe2 trade import-text - --slot main --json` | 从标准输入读取市集装备文本，用本地 PoB2 按 DPS 变化排名，逐件显示 EHP 变化和失败原因。保留原币种，缺价为 null，不联网查价或换算。 |
 | **自有装备** | `poe2_plan_upgrades` | `poe2 trade plan --offers owned.json --floor Life=4000 --floor FireResist=75 --json` | 自有装备填 `slot`、`listing_id`、`item_text`，省略价格及预算。`floors={"Life":4000,"FireResist":75}` 替代默认抗性和 EHP 不降低限制。`floor_checks` 列出未达标属性和最少换装方案。 |
 | **经济搬砖 (5)** | `poe2_currency_price`, `poe2_market_scan`, `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_scan_arbitrage` | `poe2 econ price/scan/bosses/farming/arbitrage`<br>`poe2 econ replay [--since DATE] [item]` | 赛季回放用 `since`、`date`（UTC，YYYY-MM-DD）和可选 `item` 比较崇高价格，默认从首个存档日到最新日。每个赛季每日最多收录 40 种通货和 40 件暗金，缺价为 null，省略物品按涨跌幅绝对值排名。 崇高本位实时物价（含 `fetched_at` / `data_age_seconds` 时效戳）、赛季初/终局异界搬砖与大师策略（`poe2 econ farming --atlas-points 8` 或 `poe2_farming_strategy(atlas_points=8)` 为每种异界策略规划天赋）、门票收益比、精确金币税感知套利与复利阶梯 |
 | **兑换链** | `poe2_scan_arbitrage(chain=["ex","div","c","ex"])` | `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d --json` | 用同一行情快照及逐笔带时间戳的 Trade2 报价计算崇高净收益，金币税单列。默认投入一个起始通货，注意库存提示。 |
