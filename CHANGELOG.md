@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.1](https://github.com/lifan-builds/poe2brain/compare/v0.7.0...v0.7.1)
+
+- Compare copied CN and international Trade2 offers offline with `poe2 trade import-text` or `poe2_parse_item` with a build slot. See PoB2 DPS and EHP changes alongside the original asking prices.
+- Plan Conquerors marks and tier upgrades. Fracture transfers require explicit opt-in.
+- Prefilled international weighted Trade2 links explain how to sort by Sum. Explicit price sorting and CN links stay unchanged.
+
 ## [0.7.0](https://github.com/lifan-builds/poe2brain/compare/v0.6.1...v0.7.0)
 
 - **Lazy MCP discovery** cuts the default tool list by 83%. Start with six tools and use `poe2_module` to discover the rest.
