@@ -161,7 +161,7 @@ _UNMODELED_SKILL_RULES: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
             "blackguard training",
         ),
         "high",
-        "PoB2 868135ae parses only 6/35 Master at Arms nodes and does not simulate Weapon "
+        "PoB2 does not simulate Master at Arms Weapon "
         "Mastery cross-weapon bonuses, Blackguard Mirage Strikes, or elemental weapon-swap procs.",
     ),
     (
@@ -174,14 +174,14 @@ _UNMODELED_SKILL_RULES: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
             "clandestine craft",
         ),
         "high",
-        "PoB2 868135ae does not model Infiltrator Heist target notables (Neurotoxin poison-to-"
+        "PoB2 does not model Infiltrator Heist target notables (Neurotoxin poison-to-"
         "impale conversion, Izaro's Trap Coat, or Leave No Trace stealth/trap scaling).",
     ),
     (
         "unmodeled_assassin_necrotic_poison",
         ("lethal venom",),
         "high",
-        "PoB2 868135ae does not convert Poison Damage to Necrotic Damage or bypass Enemy Chaos "
+        "PoB2 does not convert Poison Damage to Necrotic Damage or bypass Enemy Chaos "
         "Resistance under Assassin's Lethal Venom.",
     ),
     (
@@ -195,14 +195,14 @@ _UNMODELED_SKILL_RULES: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
         "unmodeled_knight_squire_banners",
         ("esteemed mentor", "summon squire", "bannerlord", "lead from the front"),
         "medium",
-        "PoB2 868135ae does not simulate Knight's Squire companion equipment/attacks or "
+        "PoB2 does not simulate Knight's Squire companion equipment/attacks or "
         "Banner Valour aura stacking.",
     ),
     (
         "unmodeled_order_of_the_keepers_ring_mirror",
         ("order of the keepers", "shared teachings"),
         "medium",
-        "PoB2 868135ae does not dynamically mirror Ring 1/2 modifiers across ring-sharing "
+        "PoB2 does not dynamically mirror Ring 1/2 modifiers across ring-sharing "
         "Ascendancy/Bloodline notables.",
     ),
 )
