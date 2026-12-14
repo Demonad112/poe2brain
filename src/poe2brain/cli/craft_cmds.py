@@ -84,6 +84,7 @@ def _exec_craft_next(
     base_cost_exalted: float | None = None,
     protect_existing: bool = True,
     max_options: int = 8,
+    exploit_mode: bool = False,
     league: str = DEFAULT_LEAGUE,
     offline_prices: bool = False,
 ) -> dict[str, Any]:
@@ -104,6 +105,7 @@ def _exec_craft_next(
         offline_prices=offline_prices,
         protect_existing=protect_existing,
         max_options=max_options,
+        exploit_mode=exploit_mode,
     )
     return report.model_dump(mode="json")
 
@@ -470,6 +472,16 @@ def _render_craft_plan(data: dict[str, Any]) -> None:
                 f"{prof['success_probability_per_base'] * 100:.2f}%",
             )
         console.print(ptbl)
+    if preview := data.get("fracture_transfer"):
+        console.print(preview["warning"])
+        console.print(
+            "Optional lock. Keep",
+            preview["keep_mod_index"],
+            "mark",
+            preview["mark_mod_indices"],
+            preview["marks"] or "unpriced",
+        )
+        console.print(preview["then"], preview["on_direct"], preview["on_mark"])
     for st in data.get("policy_steps", []):
         prob_pct = st["transition_probability"] * 100
         console.print(
@@ -477,6 +489,11 @@ def _render_craft_plan(data: dict[str, Any]) -> None:
             f"[bold]{st['recommended_action']}[/bold] "
             f"(cost={st['step_cost_exalted']:.2f} Ex, p={prob_pct:.2f}%)"
         )
+        for branch in st.get("transfer_branches") or []:
+            console.print(
+                f"    {branch['orb_lands_on']} ({branch['probability']:.0%}) "
+                f"{branch['then']} (+{branch['cleanup_cost_exalted']:.2f} Ex)"
+            )
     for jp in data.get("jackpots") or []:
         console.print(
             f"  [magenta]Jackpot:[/magenta] {jp['label']} "
@@ -588,6 +605,12 @@ def craft_plan_cmd(
         bool,
         typer.Option("--offline-prices", help="Use the last downloaded market snapshot."),
     ] = False,
+    exploit_mode: Annotated[
+        bool,
+        typer.Option(
+            "--exploit-mode", help="Include BV16hCDzKET9 transfer (未修复前可用, hotfix risk)."
+        ),
+    ] = False,
     json_output: JsonOpt = False,
 ) -> None:
     """Solve PoE2 crafting policy (v1 MDP or Hypergraph SSP v2 with --flex/--jackpot)."""
@@ -597,6 +620,7 @@ def craft_plan_cmd(
         from poe2brain.mcp.crafting_tools import execute_craft_plan
 
         return execute_craft_plan(
+            exploit_mode=exploit_mode,
             base=base,
             ilvl=ilvl,
             target=target,
@@ -694,6 +718,12 @@ def craft_plan_v2_cmd(
         bool,
         typer.Option("--offline-prices", help="Use the last downloaded market snapshot."),
     ] = False,
+    exploit_mode: Annotated[
+        bool,
+        typer.Option(
+            "--exploit-mode", help="Include BV16hCDzKET9 transfer (未修复前可用, hotfix risk)."
+        ),
+    ] = False,
     json_output: JsonOpt = False,
 ) -> None:
     """Hypergraph SSP v2 crafting planner: --want, --flex M-of-N, --jackpot, and 3 risk profiles."""
@@ -703,6 +733,7 @@ def craft_plan_v2_cmd(
         from poe2brain.mcp.crafting_tools import execute_craft_plan
 
         return execute_craft_plan(
+            exploit_mode=exploit_mode,
             base=base,
             ilvl=ilvl,
             target=target,
@@ -873,6 +904,9 @@ def craft_next_cmd(
         bool,
         typer.Option("--offline-prices", help="Use the last downloaded market snapshot."),
     ] = False,
+    exploit_mode: Annotated[
+        bool, typer.Option("--exploit-mode", help="Include mark transfer (未修复前可用).")
+    ] = False,
     json_output: JsonOpt = False,
 ) -> None:
     """Recommend optimal next orb/omen and exact continue-vs-restart stop-loss EV."""
@@ -890,6 +924,7 @@ def craft_next_cmd(
             base_cost_exalted=base_cost_exalted,
             protect_existing=protect_existing,
             max_options=max_options,
+            exploit_mode=exploit_mode,
             league=league,
             offline_prices=offline_prices,
         )
@@ -925,6 +960,8 @@ def craft_next_cmd(
                 f"(cost={rec['action_cost_ex']:.2f} Ex, p={rec['hit_probability'] * 100:.2f}%, "
                 f"brick={rec['collateral_brick_prob'] * 100:.1f}%)"
             )
+            for branch in rec.get("transfer_branches") or []:
+                console.print(branch["orb_lands_on"], branch["then"])
         if data.get("stop_loss_rationale"):
             console.print(f"  Rationale: {data['stop_loss_rationale']}")
 
@@ -1095,8 +1132,16 @@ def _render_practice(report: dict[str, Any]) -> None:
     )
     for i, step in enumerate(report["history"]):
         console.print(i, step["action"], *step["omens"])
-    for mod in report["mods"]:
-        console.print(mod["side"], f"T{mod['tier']}", mod["text"])
+    for warning in report["warnings"]:
+        console.print(warning)
+    for i, mod in enumerate(report["mods"], 1):
+        console.print(
+            i,
+            mod["side"],
+            "pending" if mod["pending_mark"] else f"T{mod['tier']}" if mod["tier"] else "?",
+            mod["text"],
+            "locked" if mod["fractured"] else "",
+        )
     table = Table("Side", f"Possible mods ({report['pool_rarity']})", "Weight")
     for group in report["pool"]:
         table.add_row(group["side"], group["family"], str(group["weight"]))
@@ -1139,6 +1184,15 @@ def practice_apply_cmd(
     session: str,
     currency: str,
     omen: Annotated[list[str] | None, typer.Option("--omen")] = None,
+    mod_index: Annotated[
+        int | None,
+        typer.Option(
+            "--mod-index", min=1, help="Mark this modifier (1-based). Use reforge to reveal."
+        ),
+    ] = None,
+    exploit_mode: Annotated[
+        bool, typer.Option("--exploit-mode", help="Allow locked mark transfer (未修复前可用).")
+    ] = False,
     json_output: JsonOpt = False,
 ) -> None:
     """Roll one currency and save the result."""
@@ -1150,6 +1204,8 @@ def practice_apply_cmd(
             _get_engine(),
             session=session,
             apply=currency,
+            mod_index=mod_index,
+            exploit_mode=exploit_mode,
             omens=omen,
         ),
         _render_practice,

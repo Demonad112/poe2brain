@@ -405,6 +405,8 @@ async def poe2_module(
     """List modules and tools, describe one module's schemas, or call its exact tool with args."""
     from poe2brain.mcp.catalog import MODULE_TOOLS, SUMMARIES
 
+    if module == "craft":
+        module = "crafting"
     if action == "list":
         if module is not None or tool is not None or args is not None:
             raise ValueError("list accepts only action")
