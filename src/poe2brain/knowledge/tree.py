@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from poe2brain.config import BUNDLED_DATA_DIR, get_gamedata_db_path, get_pob2_paths
+from poe2brain.i18n.slang import ASCENDANCY_ZH_ALIASES
 
 _GGG_TAG_BRACE_RE = re.compile(r"<[A-Za-z0-9_]+>\{([^}]*)\}")
 _GGG_LINK_RE = re.compile(r"\[([^\]|]+)\|([^\]]+)\]")
@@ -1435,18 +1436,19 @@ class PassiveTree:
         return self.classes.get(class_name)
 
     def get_ascendancy(self, ascendancy_name: str) -> TreeAscendancyInfo | None:
-        return self.ascendancies.get(ascendancy_name)
+        name = ASCENDANCY_ZH_ALIASES.get(ascendancy_name, ascendancy_name)
+        return self.ascendancies.get(name)
 
     def free_entry_nodes(self, ascendancy_name: str) -> frozenset[int]:
         """Return 0-pt free entry notables for `ascendancy_name` (e.g. Blood Mage Sanguimancy)."""
-        asc = self.ascendancies.get(ascendancy_name)
+        asc = self.get_ascendancy(ascendancy_name)
         return asc.free_entry_node_ids if asc is not None else frozenset()
 
     def parallel_entry_bridges(
         self, ascendancy_name: str
     ) -> tuple[dict[int, list[str]], dict[int, str]]:
         """Return `(entry_choices_by_notable_id, exclusive_entry_notable_by_small_id)`."""
-        asc = self.ascendancies.get(ascendancy_name)
+        asc = self.get_ascendancy(ascendancy_name)
         if asc is None:
             return {}, {}
         return (
@@ -1458,7 +1460,7 @@ class PassiveTree:
         self, ascendancy_name: str, *, max_paths: int = 6
     ) -> dict[str, list[list[int]]]:
         """Enumerate all shortest paths from start to each notable (up to `max_paths`)."""
-        asc = self.ascendancies.get(ascendancy_name)
+        asc = self.get_ascendancy(ascendancy_name)
         if asc is None or asc.start_node_id is None:
             return {}
         start_nid = asc.start_node_id
@@ -1512,7 +1514,7 @@ class PassiveTree:
           passives and redundant dual parallel bridges like two Ritualist penalty bridges).
         - Admissible branch-and-bound pruning when `notable_scores` and `top_k` are provided.
         """
-        asc = self.ascendancies.get(ascendancy_name)
+        asc = self.get_ascendancy(ascendancy_name)
         if asc is None or asc.start_node_id is None or max_points < 0:
             return []
 

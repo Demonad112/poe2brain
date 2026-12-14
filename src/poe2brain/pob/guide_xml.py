@@ -14,6 +14,8 @@ from itertools import chain
 from xml.sax.saxutils import escape as xml_escape
 from xml.sax.saxutils import quoteattr as xml_quoteattr
 
+from poe2brain.i18n import translate_zh_query
+from poe2brain.i18n.slang import ASCENDANCY_ZH_ALIASES
 from poe2brain.knowledge.db import GamedataDB
 from poe2brain.knowledge.tree import PassiveTree, try_load_passive_tree
 from poe2brain.pob.slots import SLOT_ALIASES as _SLOT_NAME_MAP
@@ -200,8 +202,11 @@ def _resolve_class_and_ascendancy(
 ) -> tuple[str, str | None, int, int, str, str, str | None]:
     """Resolve class, ascendancy, tree IDs, internal IDs, and tree version."""
     tree = try_load_passive_tree()
-    cls_norm = _norm_key(re.sub(r"^The\s+", "", (raw_class or "").strip(), flags=re.I))
-    asc_norm = _norm_key(re.sub(r"^The\s+", "", (raw_ascendancy or "").strip(), flags=re.I))
+    raw_class = translate_zh_query(raw_class or "")
+    raw_ascendancy = (raw_ascendancy or "").strip()
+    raw_ascendancy = ASCENDANCY_ZH_ALIASES.get(raw_ascendancy, raw_ascendancy)
+    cls_norm = _norm_key(re.sub(r"^The\s+", "", raw_class.strip(), flags=re.I))
+    asc_norm = _norm_key(re.sub(r"^The\s+", "", raw_ascendancy, flags=re.I))
 
     resolved_cls: str | None = None
     resolved_asc: str | None = None
@@ -244,7 +249,7 @@ def _resolve_class_and_ascendancy(
             resolved_cls = _FALLBACK_CLASSES[cls_norm]
 
     if resolved_cls is None:
-        resolved_cls = (raw_class or "").strip() or "Ranger"
+        resolved_cls = raw_class.strip() or "Ranger"
     if resolved_asc is None and raw_ascendancy and raw_ascendancy.strip().lower() != "none":
         resolved_asc = raw_ascendancy.strip()
 

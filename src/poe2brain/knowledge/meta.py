@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import re
 import time
 from collections import defaultdict
 from collections.abc import Callable, Mapping
@@ -21,6 +22,8 @@ from poe2brain.config import (
     get_pob2_paths,
 )
 from poe2brain.http import Poe2HttpClient, get_cached_json
+from poe2brain.i18n import translate_zh_query
+from poe2brain.i18n.slang import ASCENDANCY_ZH_ALIASES
 from poe2brain.knowledge.db import GamedataDB
 from poe2brain.knowledge.meta_catalog import (
     _ASCENDANCY_PROFILES as _ASCENDANCY_PROFILES,
@@ -524,6 +527,9 @@ class MetaService:
         self._asc_details_by_name = details_out
         self._asc_to_class = asc_to_class
         self._norm_to_asc = {_norm_key(k): k for k in details_out}
+        for detail in details_out.values():
+            if detail.internal_id:
+                self._norm_to_asc[_norm_key(detail.internal_id)] = detail.name
         stripped_to_live = {_norm_key(k.removeprefix("The ")): k for k in details_out}
         for norm_s, live_name in stripped_to_live.items():
             self._norm_to_asc.setdefault(norm_s, live_name)
@@ -536,6 +542,11 @@ class MetaService:
             if live_target is not None:
                 self._norm_to_asc[_norm_key(alias)] = live_target
         self._norm_to_class = {_norm_key(k): k for k in classes_out}
+        # Longer names consume overlapping terms such as Lich in Abyssal Lich.
+        names = sorted((k.removeprefix("The ") for k in details_out), key=len, reverse=True)
+        self._asc_names = re.compile(
+            r"\b(?:" + "|".join(map(re.escape, names)) + r")\b(?!['’]s\b)", re.I
+        )
         self._loaded_tree = True
 
     _SKIP_CONST_STATS: frozenset[str] = _SKIP_CONST_STATS
@@ -768,8 +779,6 @@ class MetaService:
         blind: bool = False,
     ) -> list[AscendancySummary]:
         """List all playable PoE2 Ascendancies (or filter by base class name)."""
-        from poe2brain.knowledge.zh_aliases import translate_zh_query
-
         self._ensure_tree_loaded()
         if class_name:
             q_cls = translate_zh_query(class_name.strip())
@@ -802,6 +811,15 @@ class MetaService:
             out.extend(cls_summary.ascendancies)
         return [self._strip_blind_summary(a) for a in out] if blind else out
 
+    def match_ascendancy(self, translated_query: str) -> str | None:
+        """Match a live tree name, shorthand, or a single ascendancy in a build question."""
+        self._ensure_tree_loaded()
+        exact = self._norm_to_asc.get(_norm_key(translated_query))
+        if exact:
+            return exact
+        names = {_norm_key(m) for m in self._asc_names.findall(translated_query)}
+        return self._norm_to_asc.get(names.pop()) if len(names) == 1 else None
+
     def inspect_ascendancy(
         self,
         name_or_class: str,
@@ -810,10 +828,9 @@ class MetaService:
         diff_from: str | None = None,
     ) -> AscendancyInspection:
         """Inspect a PoE2 Ascendancy (or all Ascendancies of a base Class) with full notables."""
-        from poe2brain.knowledge.zh_aliases import translate_zh_query
-
         self._ensure_tree_loaded()
-        q_clean = translate_zh_query(name_or_class.strip())
+        raw = name_or_class.strip()
+        q_clean = ASCENDANCY_ZH_ALIASES.get(raw) or translate_zh_query(raw)
         if not q_clean:
             raise ValueError("Ascendancy or class query cannot be empty.")
 
@@ -845,7 +862,7 @@ class MetaService:
             )
 
         # Exact or alias match on Ascendancy (live PassiveTree always wins over trap list)
-        asc_match = self._norm_to_asc.get(norm)
+        asc_match = self.match_ascendancy(q_clean)
         if asc_match is not None:
             detail = self._asc_details_by_name[asc_match]
             return _finalize("ascendancy", detail.class_name, [detail])
@@ -919,7 +936,7 @@ class MetaService:
     ) -> tuple[str, str | None] | None:
         """Map ladder `class` string to `(base_class, ascendancy | None)`, rejecting PoE1."""
         self._ensure_tree_loaded()
-        norm = _norm_key(raw_class)
+        norm = _norm_key(translate_zh_query(raw_class))
         if not norm:
             return None
         if norm in self._norm_to_asc:

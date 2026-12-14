@@ -177,7 +177,6 @@ from poe2brain.knowledge.mechanics import (
     verify_mechanics as _verify_mechanics_fn,
 )
 from poe2brain.knowledge.meta import (
-    ASCENDANCY_SHORTHAND_ALIASES,
     AscendancyInspection,
     AscendancySummary,
     ClassSummary,
@@ -629,8 +628,7 @@ class KnowledgeService:
                 search_terms = [
                     t.lower() for t in tokens if t.lower() not in FTS_STOPWORDS and len(t) >= 2
                 ]
-                compact_q = re.sub(r"[^a-z0-9]+", "", q_norm)
-                alias_asc = ASCENDANCY_SHORTHAND_ALIASES.get(compact_q)
+                alias_asc = meta_svc.match_ascendancy(q_raw)
 
                 if doc_type_filter in (None, "class"):
                     for cls_obj in meta_svc.list_classes():
@@ -645,7 +643,7 @@ class KnowledgeService:
                         a_low = POSSESSIVE_RE.sub("", asc_name).lower()
                         cls_low = detail.class_name.lower()
                         pts_asc = 0.0
-                        if a_low == q_norm or asc_name == alias_asc:
+                        if asc_name == alias_asc:
                             pts_asc = 62.0
                         elif len(q_norm) >= 3 and a_low.startswith(q_norm):
                             pts_asc = 38.0
@@ -712,7 +710,9 @@ class KnowledgeService:
         seen_titles_by_type: set[tuple[str, str]] = set()
         for (dtype, did), (pts, title, _cat) in scored.items():
             t_clean = POSSESSIVE_RE.sub("", title.replace("\u2019", "'")).lower()
-            if t_clean == q_norm:
+            if t_clean == q_norm or (
+                dtype == "ascendancy" and t_clean == q_norm.removeprefix("the ")
+            ):
                 pts += 30.0
             elif q_norm and t_clean.startswith(q_norm):
                 pts += 12.0

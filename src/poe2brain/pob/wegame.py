@@ -195,13 +195,6 @@ def fetch_wegame_bundle(
             http.close()
 
 
-_CLASS_ALIASES = {
-    "骑士": "Knight",
-    "武器大师": "Master at Arms",
-    "暗影": "Shadow",
-    "渗透者": "Infiltrator",
-}
-
 _FALLBACK_1_0_GEM_RENAMES: dict[str, str] = {
     "shockburst shards": "Galvanic Shards",
     "galvanic rounds": "Shockburst Rounds",
@@ -263,7 +256,6 @@ def _resolve_class_and_ascendancy(
     en_candidate = (
         catalog.zh_to_en_by_category["ascendancy"].get(cleaned)
         or catalog.zh_to_en_by_category["class"].get(cleaned)
-        or _CLASS_ALIASES.get(cleaned)
         or ZH_TO_EN_ALIASES.get(cleaned)
         or cleaned
     )

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.1](https://github.com/lifan-builds/poe2brain/compare/v0.6.0...v0.6.1)
+
+- Resolve all 27 ascendancies by their Simplified and Traditional Chinese names in build
+  questions. 万兵之主, 萬兵之主 and 武器大师 lead to Master at Arms and its passive nodes.
+- Keep the requested Duelist or Shadow ascendancy when selecting a loot filter preset.
+
 ## [0.6.0](https://github.com/lifan-builds/poe2brain/compare/v0.5.1...v0.6.0)
 
 - Improve PoB2 imports and correct Ward and Blood Price calculations after checking

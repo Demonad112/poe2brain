@@ -15,6 +15,9 @@ from poe2brain.filters.grammar import (
     get_filter_gamedata_index,
     to_filter_class,
 )
+from poe2brain.i18n import translate_zh_query
+from poe2brain.i18n.slang import ASCENDANCY_ZH_ALIASES
+from poe2brain.knowledge.tree import load_passive_tree_from_sqlite
 from poe2brain.models.filters import BuildFilterContext, SoundPackManifest, VisualThemeSpec
 from poe2brain.ninja.xml_inspector import decode_pob2_code_to_xml, inspect_pob2_xml_or_code
 from poe2brain.pob.local_sync import build_input_file
@@ -119,7 +122,7 @@ def merge_build_filter_contexts(contexts: Sequence[BuildFilterContext]) -> Build
 
 
 def _infer_class_weapon_and_offhand_defaults(hint: str) -> tuple[list[str], list[str]]:
-    low = hint.lower()
+    low = translate_zh_query(hint).lower()
     if "crossbow" in low:
         return (["Crossbows"], [])
     if any(k in low for k in ("ranger", "deadeye", "pathfinder", "arrow", "bow")):
@@ -203,7 +206,7 @@ def _infer_class_weapon_and_offhand_defaults(hint: str) -> tuple[list[str], list
 
 
 def _infer_class_armour_tags(hint: str) -> list[str]:
-    low = hint.lower()
+    low = translate_zh_query(hint).lower()
     if any(
         k in low
         for k in (
@@ -335,28 +338,17 @@ _DAY0_ARCHETYPE_ALIASES: dict[str, str] = {
     "duelist": "duelist_endgame",
     "duelist_sword": "duelist_endgame",
     "duelist_sword_targe": "duelist_endgame",
-    "knight": "duelist_endgame",
-    "the knight": "duelist_endgame",
-    "master_at_arms": "duelist_endgame",
-    "master-at-arms": "duelist_endgame",
     "duelist_campaign": "duelist_leveling",
     "duelist_acts": "duelist_leveling",
-    "决斗者": "duelist_endgame",
     "决斗者开荒": "duelist_leveling",
     "剑盾": "duelist_endgame",
     "shadow": "shadow_endgame",
     "shadow_dagger": "shadow_endgame",
     "shadow_trap": "shadow_endgame",
     "shadow_dagger_trap": "shadow_endgame",
-    "assassin": "shadow_endgame",
-    "the assassin": "shadow_endgame",
-    "infiltrator": "shadow_endgame",
-    "the infiltrator": "shadow_endgame",
     "shadow_campaign": "shadow_leveling",
     "shadow_acts": "shadow_leveling",
-    "暗影": "shadow_endgame",
     "暗影开荒": "shadow_leveling",
-    "暗影刺客": "shadow_endgame",
     "匕首陷阱": "shadow_endgame",
 }
 
@@ -373,7 +365,12 @@ def get_archetype_filter_context(
 ) -> BuildFilterContext:
     """Resolve a 1.0 archetype without loading PoB2."""
     raw = archetype.strip()
-    key = raw.lower().replace("-", "_").replace(" ", "_")
+    raw = (
+        _DAY0_ARCHETYPE_ALIASES.get(raw)
+        or ASCENDANCY_ZH_ALIASES.get(raw)
+        or translate_zh_query(raw)
+    )
+    key = raw.lower().removeprefix("the ").replace("-", "_").replace(" ", "_")
     rangers = {
         "poison_pathfinder": ("Pathfinder", "Poisonburst Arrow"),
         "ice_shot_deadeye": ("Deadeye", "Ice Shot"),
@@ -390,15 +387,26 @@ def get_archetype_filter_context(
             preferred_armour_tags=["dex_armour", "dex_int_armour"],
         )
 
-    canon = (
-        key
-        if key in DAY0_FILTER_ARCHETYPES
-        else (
-            _DAY0_ARCHETYPE_ALIASES.get(raw)
-            or _DAY0_ARCHETYPE_ALIASES.get(raw.lower())
-            or _DAY0_ARCHETYPE_ALIASES.get(key)
+    canon = key if key in DAY0_FILTER_ARCHETYPES else _DAY0_ARCHETYPE_ALIASES.get(key)
+    requested = None
+    if canon is None:
+        tree = load_passive_tree_from_sqlite()
+        requested = next(
+            (a for name, a in tree.ascendancies.items() if name.lower().replace(" ", "_") == key),
+            None,
         )
-    )
+        if requested:
+            canon = f"{requested.class_name.lower()}_{stage or 'endgame'}"
+            if canon not in DAY0_FILTER_ARCHETYPES:
+                weapons, offhands = _infer_class_weapon_and_offhand_defaults(requested.name)
+                return BuildFilterContext(
+                    class_name=requested.class_name,
+                    ascendancy_name=requested.name,
+                    level=35 if stage == "leveling" else 85,
+                    weapon_filter_classes=weapons,
+                    offhand_filter_classes=offhands,
+                    preferred_armour_tags=_infer_class_armour_tags(requested.name),
+                )
     if canon is None:
         valid = ", ".join(sorted([*DAY0_FILTER_ARCHETYPES, *rangers]))
         raise ValueError(f"Unknown 1.0 filter archetype {archetype!r}. Valid: {valid}.")
@@ -411,7 +419,7 @@ def get_archetype_filter_context(
     a_tags = list(spec["preferred_armour_tags"])  # type: ignore[arg-type]
     resists = list(spec["uncapped_resists"])  # type: ignore[arg-type]
     cls_nm = str(spec["class_name"])
-    asc_nm = str(spec["ascendancy_name"])
+    asc_nm = requested.name if requested else str(spec["ascendancy_name"])
     skill = str(spec["main_skill"])
     return BuildFilterContext(
         class_name=cls_nm,

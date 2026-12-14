@@ -7,7 +7,9 @@
       "entity_type": "ascendancy",
       "name": "Abyssal Lich",
       "aliases": [
-        "深渊巫妖"
+        "深渊巫妖",
+        "深淵妖巫",
+        "深渊妖巫"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -33,7 +35,9 @@
       "aliases": [
         "Chayula",
         "夏乌拉追随者",
-        "夏乌拉"
+        "夏乌拉",
+        "夏烏拉侍僧",
+        "夏乌拉侍僧"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -59,7 +63,9 @@
       "name": "Blood Mage",
       "aliases": [
         "血法",
-        "命源法师"
+        "命源法师",
+        "血法師",
+        "血法师"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -78,7 +84,8 @@
       "entity_type": "ascendancy",
       "name": "Deadeye",
       "aliases": [
-        "锐眼"
+        "锐眼",
+        "銳眼"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -95,7 +102,9 @@
       "name": "Disciple of Varashta",
       "aliases": [
         "Varashta",
-        "瓦拉煞的门徒"
+        "瓦拉煞的门徒",
+        "瓦拉什塔門徒",
+        "瓦拉什塔门徒"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -115,7 +124,9 @@
       "aliases": [
         "Gemling",
         "古灵使徒斗士",
-        "古灵"
+        "古灵",
+        "古靈軍團",
+        "古灵军团"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -135,7 +146,9 @@
       "entity_type": "ascendancy",
       "name": "Infernalist",
       "aliases": [
-        "驱炎使"
+        "驱炎使",
+        "獄火師",
+        "狱火师"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -161,7 +174,9 @@
       "entity_type": "ascendancy",
       "name": "Invoker",
       "aliases": [
-        "祈求者"
+        "祈求者",
+        "祈靈者",
+        "祈灵者"
       ],
       "change_type": "buffed",
       "renamed_from": null,
@@ -197,7 +212,8 @@
       "entity_type": "ascendancy",
       "name": "Martial Artist",
       "aliases": [
-        "武圣"
+        "武圣",
+        "武聖"
       ],
       "change_type": "nerfed",
       "renamed_from": null,
@@ -219,7 +235,9 @@
       "entity_type": "ascendancy",
       "name": "Oracle",
       "aliases": [
-        "神谕者"
+        "神谕者",
+        "天啟先知",
+        "天启先知"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -237,7 +255,8 @@
       "entity_type": "ascendancy",
       "name": "Pathfinder",
       "aliases": [
-        "追猎者"
+        "追猎者",
+        "追獵者"
       ],
       "change_type": "buffed",
       "renamed_from": null,
@@ -269,7 +288,9 @@
       "entity_type": "ascendancy",
       "name": "Ritualist",
       "aliases": [
-        "仪祭师"
+        "仪祭师",
+        "儀式行者",
+        "仪式行者"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -287,7 +308,8 @@
       "entity_type": "ascendancy",
       "name": "Smith of Kitava",
       "aliases": [
-        "奇塔弗匠师"
+        "奇塔弗匠师",
+        "奇塔弗工匠"
       ],
       "change_type": "buffed",
       "renamed_from": null,
@@ -304,7 +326,9 @@
       "entity_type": "ascendancy",
       "name": "Spirit Walker",
       "aliases": [
-        "灵魂行者"
+        "灵魂行者",
+        "魂靈行者",
+        "魂灵行者"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -330,7 +354,8 @@
       "name": "Stormweaver",
       "aliases": [
         "风暴编织者",
-        "风暴使者"
+        "风暴使者",
+        "風暴編織者"
       ],
       "change_type": "buffed",
       "renamed_from": null,
@@ -346,7 +371,9 @@
       "entity_type": "ascendancy",
       "name": "Tactician",
       "aliases": [
-        "战术家"
+        "战术家",
+        "智勇軍師",
+        "智勇军师"
       ],
       "change_type": "reworked",
       "renamed_from": null,
@@ -383,7 +410,11 @@
       "aliases": [
         "Infiltrator",
         "渗透者",
-        "潜行者"
+        "潜行者",
+        "潜伏者",
+        "潛伏者",
+        "滲透者",
+        "潛行者"
       ],
       "change_type": "added",
       "renamed_from": null,
@@ -403,7 +434,10 @@
       "aliases": [
         "Knight",
         "骑士",
-        "决斗者骑士"
+        "决斗者骑士",
+        "断罪骁骑",
+        "斷罪驍騎",
+        "騎士"
       ],
       "change_type": "added",
       "renamed_from": null,
@@ -421,7 +455,11 @@
       "aliases": [
         "Master at Arms",
         "武器大师",
-        "兵器大师"
+        "兵器大师",
+        "万兵之主",
+        "萬兵之主",
+        "武器大師",
+        "兵器大師"
       ],
       "change_type": "added",
       "renamed_from": null,
@@ -459,7 +497,8 @@
       "entity_type": "ascendancy",
       "name": "Warbringer",
       "aliases": [
-        "战争使者"
+        "战争使者",
+        "戰爭使者"
       ],
       "change_type": "buffed",
       "renamed_from": null,
@@ -483,7 +522,9 @@
       "name": "Witchhunter",
       "aliases": [
         "Witch Hunter",
-        "猎巫人"
+        "猎巫人",
+        "女巫獵人",
+        "女巫猎人"
       ],
       "change_type": "nerfed",
       "renamed_from": null,

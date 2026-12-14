@@ -8,7 +8,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
+from poe2brain.config import normalize_language_code
+from poe2brain.i18n import get_locale_catalog
 from poe2brain.i18n.resolver import is_zh_language
+from poe2brain.i18n.slang import ASCENDANCY_ZH_ALIASES
 from poe2brain.models.builds import (
     ActiveSkillTelemetry,
     BuildStats,
@@ -193,7 +196,13 @@ def _detect_pob2_1_0_calc_drift(
         float(raw_stats_map.get("sharedAegis") or 0.0),
     )
 
+    asc_name = (sust_stats.ascendancy_name or "").strip()
+    asc_name = ASCENDANCY_ZH_ALIASES.get(asc_name, asc_name)
+    asc_low = asc_name.lower().removeprefix("the ")
     zh = is_zh_language(lang)
+    labels = get_locale_catalog().en_to_locale[normalize_language_code(lang)] if zh else {}
+    asc = labels.get("ascendancy", {})
+    classes = labels.get("class", {})
 
     def _loc(en_text: str, zh_text: str) -> str:
         note = _OFFICIAL_1_0_SOURCE_NOTE_ZH if zh else _OFFICIAL_1_0_SOURCE_NOTE_EN
@@ -328,7 +337,7 @@ def _detect_pob2_1_0_calc_drift(
             wither_stacks is not None
             or any(sig in s for s in observed_skills_low for sig in chaos_hit_signals)
             or any(sig in comb for _, _, comb in item_labels for sig in ("original sin", "ming's"))
-            or "chayula" in (sust_stats.ascendancy_name or "").lower()
+            or "chayula" in asc_low
         )
     )
     if (
@@ -467,14 +476,13 @@ def _detect_pob2_1_0_calc_drift(
             break
 
     # 6. Witchhunter Sorcery Ward (32,000 -> 5,000 Elemental/Shared Aegis cap; NOT Runic Ward)
-    asc_wh_low = (sust_stats.ascendancy_name or "").strip().lower()
     if (
         "sorcery ward" in all_nodes_low
         or "obsessive rituals" in all_nodes_low
         or any("sorcery ward" in s for s in observed_skills_low)
         or (
             sorcery_aegis_val > 5000.0
-            and ("witchhunter" in asc_wh_low or "witch hunter" in asc_wh_low)
+            and ("witchhunter" in asc_low or "witch hunter" in asc_low)
         )
     ):
         _emit(
@@ -484,7 +492,8 @@ def _detect_pob2_1_0_calc_drift(
             "Witch Hunter Sorcery Ward max Elemental Barrier (sharedElementalAegis — distinct "
             "from Runic Ward) is slashed from 32,000 -> 5,000 (-84%) in 1.0 — PoB2 0.5.5 EHP "
             "severely overstates Sorcery Ward tankiness.",
-            "猎巫人「法术结界」最大元素屏障上限（sharedElementalAegis，不同于符文护卫 Runic Ward）"
+            f"{asc.get('Witchhunter')}「法术结界」最大元素屏障上限"
+            "（sharedElementalAegis，不同于符文护卫 Runic Ward）"
             "在 1.0 由 32,000 砍至 5,000（-84%），PoB2 0.5.5 面板有效生命严重高估。",
             modeled_by_overlay=True,
         )
@@ -504,7 +513,8 @@ def _detect_pob2_1_0_calc_drift(
             sev_b,
             f"Infernalist Beidat's Gaze/Hand/Will Life Reservation increases from 25% -> 33% each "
             f"in 1.0 ({cnt} allocated = {cnt * 25}% -> {cnt * 33}% Life Reserved; all 3 = 99%!).",
-            f"狱术士贝达特三连节点生命保留由各 25% 上调至各 33%（当前已点 {cnt} 个："
+            f"{asc.get('Infernalist')}贝达特三连节点生命保留由各 25% 上调至各 33%"
+            f"（当前已点 {cnt} 个："
             f"{cnt * 25}% -> {cnt * 33}% 生命保留；三连合计 99% 生命保留！）。",
             modeled_by_overlay=True,
         )
@@ -528,7 +538,7 @@ def _detect_pob2_1_0_calc_drift(
             "medium",
             "Infernalist Altered Flesh changes from 20% Physical taken as Chaos to 15% Physical "
             "taken as Fire in 1.0 (Chayula's Gift gains 20% Phys as Chaos).",
-            "狱术士「异化血肉」在 1.0 由 20% 物转混沌改为 15% 物转火焰"
+            f"{asc.get('Infernalist')}「异化血肉」在 1.0 由 20% 物转混沌改为 15% 物转火焰"
             "（夏乌拉之赐获得 20% 物转混沌）。",
         )
 
@@ -653,7 +663,8 @@ def _detect_pob2_1_0_calc_drift(
                     zh_msg = (
                         f"拉基亚塔的流光（Rakiata's Flow）链接在未检测到强化来源的"
                         f"「{linked_active}」上——1.0 锁死仅辅助强化法术或攻击"
-                        "（请改用强化循环、祈求者暴击无视抗或 The Pandemonius 冰冻反抗；"
+                        f"（请改用强化循环、{asc.get('Invoker')}暴击无视抗"
+                        "或 The Pandemonius 冰冻反抗；"
                         "PoB2 0.5.5 仍会对非强化技能生效）。"
                     )
             _emit(code, matched_lbl, sev_s, en_msg, zh_msg)
@@ -724,7 +735,8 @@ def _detect_pob2_1_0_calc_drift(
                 f"Artist Runic Meridian Tattoos):{same_name_hint} Legacy of Runeseeker's Call "
                 "75% -> 65% (Runeseeker's Call Wand 200% -> 100%), Legacy of Hoghunt +5% -> +3% "
                 "crit, Legacy of Wanderlust -> 66% reduced Slowing Potency.",
-                "1.0 调整奥尔杜遗产（Aldur's Legacy）符文（新增插槽绑定，禁止镶入武道家经脉纹身）："
+                f"1.0 调整奥尔杜遗产（Aldur's Legacy）符文"
+                f"（新增插槽绑定，禁止镶入{asc.get('Martial Artist')}经脉纹身）："
                 "禁止再镶嵌回原传奇装备，符文追寻者召唤魔杖 200%->100%（遗产符文 75%->65%），"
                 "猪猎遗产暴击 +5%->+3%，旅途遗产改为减速效能降低 66%。",
             )
@@ -990,7 +1002,8 @@ def _detect_pob2_1_0_calc_drift(
                 "gain Fox Idol's own Bonded Modifier (+5% to Quality of all Skills) when socketed "
                 "into Body Armour (other Idols in the same Body Armour still receive their Bonded "
                 "modifiers).",
-                "1.0 修改狐狸雕像镶入胸甲时对非萨满构筑（未点出马吉之智）不再触发自身的羁绊词缀"
+                f"1.0 修改狐狸雕像镶入胸甲时对非{asc.get('Shaman')}构筑"
+                "（未点出马吉之智）不再触发自身的羁绊词缀"
                 "（全技能品质 +5%），但同件胸甲中其余雕像仍可正常触发羁绊词缀。",
                 modeled_by_overlay=True,
             )
@@ -1026,7 +1039,7 @@ def _detect_pob2_1_0_calc_drift(
                 "（0.5.5 曾错误限制在 80%–120%）。",
             )
         if any(r == "astrid's creativity" or r.startswith("legacy of ") for r in runes_low) and (
-            "martial artist" in (sust_stats.ascendancy_name or "").lower()
+            "martial artist" in asc_low
             or "runic meridian" in " ".join(all_nodes_low)
         ):
             _emit(
@@ -1037,7 +1050,7 @@ def _detect_pob2_1_0_calc_drift(
                 "CANNOT be socketed into Martial Artist Runic Meridian Tattoos "
                 "(reclaim via /reclaimsocketboundtattooedrunes).",
                 "1.0 将奥尔杜遗产符文与 Astrid's Creativity 设为「插槽绑定（Socket-Bound）」，"
-                "不可再镶入武道家经脉纹身槽位。",
+                f"不可再镶入{asc.get('Martial Artist')}经脉纹身槽位。",
                 modeled_by_overlay=True,
             )
 
@@ -1087,7 +1100,7 @@ def _detect_pob2_1_0_calc_drift(
             "Pain Attunement.",
             "专家模式暴毙警报：懦夫之遗（常驻濒血 + 自挂绝望降混抗）搭配 1.0 重做苦痛灵曲"
             "（「敌人对你的击中拥有 50% 总增暴击伤害加成」）且缺少暴击免疫极易瞬间暴毙！"
-            "请补充暴击免疫（黄铜穹顶、古灵红辅、奇塔弗工匠）或洗掉苦痛灵曲。",
+            f"请补充暴击免疫（黄铜穹顶、古灵红辅、{asc.get('Smith of Kitava')}）或洗掉苦痛灵曲。",
         )
 
     has_pragmatism_item = any(
@@ -1307,7 +1320,6 @@ def _detect_pob2_1_0_calc_drift(
         )
 
     # 15. Key 1.0 Ascendancy Reworks & Rebalances across the 19 changed existing ascendancies
-    asc_low = (sust_stats.ascendancy_name or "").strip().lower()
     if asc_low == "blood mage" or any(
         nd in all_nodes_low for nd in ("gore spike", "blood barbs", "sanguine tides")
     ):
@@ -1318,7 +1330,7 @@ def _detect_pob2_1_0_calc_drift(
             "Blood Mage is heavily reworked in 1.0: Gore Spike is REMOVED; Blood Barbs loses "
             "Elemental Bleed and grants Exsanguinate (Phys/CB); Sanguine Tides reworked into "
             "Blood Reservoir (requires Vitality Siphon); new Dominion of Blood node.",
-            "血法师在 1.0 大幅重做：移除「血棘（Gore Spike）」，"
+            f"{asc.get('Blood Mage')}在 1.0 大幅重做：移除「血棘（Gore Spike）」，"
             "「血刺」失去元素流血改为赋予放血术，「血潮」重做为血库储存回复。",
         )
     elif asc_low == "infernalist" and any(
@@ -1338,7 +1350,8 @@ def _detect_pob2_1_0_calc_drift(
             "Infernalist 1.0 removes Bringer of Flame, Grinning Immolation & Seething Body; "
             "reworks Pyromantic Pact (+5% Extra Fire + Mana-cost/High-Mana Fire skill); Loyal "
             "Hellhound is no longer a Companion; adds Infernal Covenant (Beidat / Ghorr / K'Tash).",
-            "狱术士在 1.0 移除烈焰使者、狞笑献祭与沸腾之躯，重做焰魔契约，地狱猎犬不再占用伙伴栏，"
+            f"{asc.get('Infernalist')}在 1.0 移除烈焰使者、狞笑献祭与沸腾之躯，"
+            "重做焰魔契约，地狱猎犬不再占用伙伴栏，"
             "新增三选一狱火盟约（贝达特/戈尔/克塔什）。",
         )
     elif asc_low == "abyssal lich" or "umbral well" in all_nodes_low:
@@ -1350,7 +1363,8 @@ def _detect_pob2_1_0_calc_drift(
             "-> 10% Extra Cold, Storm Mages 25% Spell Dmg -> 20% Mana Regen, Reavers 6% Skill "
             "Speed -> 20% Impale Mag, Clerics -> 15% max ES, Warriors -> 10% increased Block "
             "chance) — PoB2 0.5.5 stats are invalid without the 1.0 overlay.",
-            "深渊巫妖在 1.0 重写了全部 8 项「暗影之井」灵魂加成（冰法 35% 护盾改为 10% 额外冰、"
+            f"{asc.get('Abyssal Lich')}在 1.0 重写了全部 8 项「暗影之井」灵魂加成"
+            "（冰法 35% 护盾改为 10% 额外冰、"
             "电法法伤改为回蓝、收割者技能速度改为穿刺幅度、牧师 15% 护盾等），"
             "未开 1.0 叠加层时 PoB2 0.5.5 面板已失效。",
             modeled_by_overlay=True,
@@ -1363,7 +1377,8 @@ def _detect_pob2_1_0_calc_drift(
             "1.0 bugfix applies Disciple of Varashta's Instruments of Power ('50% reduced bonuses "
             "gained from Equipped Focus') to socketed Focus Augments (Runes/Soul Cores/Idols) and "
             "Focus Energy Shield (same rule applies to Arcane Archery Wand augments).",
-            "1.0 修复法拉什塔门徒「力量之器（装备法器提供的加成降低 50%）」现同步减半法器插槽符文/"
+            f"1.0 修复{asc.get('Disciple of Varashta')}「力量之器（装备法器提供的加成降低 50%）」"
+            "现同步减半法器插槽符文/"
             "灵魂核心与法器基础护盾（奥术箭术对魔杖插槽符文同理）。",
             modeled_by_overlay=True,
         )
@@ -1375,7 +1390,8 @@ def _detect_pob2_1_0_calc_drift(
             "Acolyte of Chayula removes Inner Turmoil & Volatility completely in 1.0; Chayula's "
             "Gift gains 20% Phys taken as Chaos; Unravelling becomes 4-choice (Chaos Freeze/"
             "Ignite/Shock); adds Order of the Keepers & Shared Teachings.",
-            "夏乌拉侍僧在 1.0 彻底移除「内心动荡」与「动荡（Volatility）」机制，"
+            f"{asc.get('Acolyte of Chayula')}在 1.0 彻底移除「内心动荡」"
+            "与「动荡（Volatility）」机制，"
             "夏乌拉之赐新增 20% 物转混沌。",
         )
     elif asc_low == "martial artist" or "way of the stone" in all_nodes_low:
@@ -1387,7 +1403,8 @@ def _detect_pob2_1_0_calc_drift(
             "Crit +3% -> +2%, Attack AoE 32% -> 22%, Faster ES Recharge 55% -> 33%, and ALL "
             "per-1-level mods cut in half to per-2-levels "
             "(plus Hollow Form cannot gain Power Charges).",
-            "武道家「磐石之道」在 1.0 遭重砍：基础暴击 +3%->+2%、范围 32%->22%、护盾充能 55%->33%，"
+            f"{asc.get('Martial Artist')}「磐石之道」在 1.0 遭重砍："
+            "基础暴击 +3%->+2%、范围 32%->22%、护盾充能 55%->33%，"
             "且全部每级缩放减半为每 2 级生效。",
         )
     elif asc_low == "oracle" and (
@@ -1400,7 +1417,7 @@ def _detect_pob2_1_0_calc_drift(
             "Oracle 'Forced Outcome' Inevitable Crits penalty deepens from 30% -> 50% less Crit "
             "Damage Bonus per missed crit (big PoB2 0.5.5 DPS overstatement on non-capped crit!); "
             "'First Sting' Poison Mag drops 80% -> 30% (chance 30% -> 50%).",
-            "神谕者「必然结果」每次未暴击损失暴伤由 30% 加重至 50%"
+            f"{asc.get('Oracle')}「必然结果」每次未暴击损失暴伤由 30% 加重至 50%"
             "（非满暴构筑 PoB2 0.5.5 严重虚高）。",
         )
     elif "gemling" in asc_low and "advanced thaumaturgy" in all_nodes_low:
@@ -1413,7 +1430,8 @@ def _detect_pob2_1_0_calc_drift(
             "Cast on Critical 20% -> 10% Crit, Snap 100% CDR -> 20% more AoE, "
             "Projected Mirage/Feral Invocation 40% -> 20% Reservation Efficiency, Barrage/Charged "
             "Staff charge-keep 20% -> 10%).",
-            "宝石林军团「高阶奇术」在 1.0 重写了 78 个技能的品质加成（电弧每剩余连锁 3%->2%、"
+            f"{asc.get('Gemling Legionnaire')}「高阶奇术」在 1.0 重写了 78 个技能的品质加成"
+            "（电弧每剩余连锁 3%->2%、"
             "冰墙血量 400%->100%、暴击施法暴击 20%->10%、激变改为 20% 总增范围、"
             "精魂保留效率 40%->20% 等）。",
         )
@@ -1427,7 +1445,8 @@ def _detect_pob2_1_0_calc_drift(
             "more Elemental Damage while Unbound + all damage contributes to Shock/Ignite/Chill/"
             "Freeze (removed old more ailment chance/buildup; modeled by 1.0 Lua overlay), and "
             "reduces '...and Protect me from Harm' Evasion penalty 35% -> 25%.",
-            "祈祷者在 1.0 将「元素显现」由法术改为攻击，冰/雷节点 10%->15% 额外，无羁化身加强至 "
+            f"{asc.get('Invoker')}在 1.0 将「元素显现」由法术改为攻击，"
+            "冰/雷节点 10%->15% 额外，无羁化身加强至 "
             "50% 总增元素伤且全部伤害可触发感电/点燃/冰缓/冰冻（移除旧异常几率/累积加成，"
             "已由 1.0 Lua 叠加层建模），并减轻护甲闪避节点惩罚 35%->25%。",
         )
@@ -1472,24 +1491,25 @@ def _detect_pob2_1_0_calc_drift(
         }
         asc_notes_zh = {
             "warbringer": (
-                "战乱使者 1.0 加强龟甲护符（15%）、木墙（30%）、"
+                f"{asc.get('Warbringer')} 1.0 加强龟甲护符（15%）、木墙（30%）、"
                 "小点格挡（8%）与先祖之魂。"
             ),
             "smith of kitava": (
-                "奇塔弗铁匠 1.0 大幅加强熔炉之热（最高 400% 增伤）"
+                f"{asc.get('Smith of Kitava')} 1.0 大幅加强熔炉之热（最高 400% 增伤）"
                 "与具现武器（50% 总增）。"
             ),
-            "titan": "泰坦 1.0 将大地粉碎者余震几率由 25% 提升至 35% 超越几率。",
+            "titan": f"{asc.get('Titan')} 1.0 将大地粉碎者余震几率由 25% 提升至 35% 超越几率。",
             "pathfinder": (
-                "追猎者 1.0 加强疾走突袭（40%）、可持续策略"
+                f"{asc.get('Pathfinder')} 1.0 加强疾走突袭（40%）、可持续策略"
                 "（60% 闪避转元素减伤）与全部 4 种药剂。"
             ),
             "tactician": (
-                "战术家 1.0 将「谁给钱多」改为双倍最大荣耀上限"
+                f"{asc.get('Tactician')} 1.0 将「谁给钱多」改为双倍最大荣耀上限"
                 "（各类型 1 旗帜现为基础规则）。"
             ),
-            "spirit walker": "灵行者 1.0 调整传奇驯服野兽并重平衡原始恩赐（新增 5–8% 额外冰伤）。",
-            "ritualist": "仪式师 1.0 围绕新版储存腐化之血重做「血沸」。",
+            "spirit walker": f"{asc.get('Spirit Walker')} 1.0 调整传奇驯服野兽并重平衡原始恩赐"
+            "（新增 5–8% 额外冰伤）。",
+            "ritualist": f"{asc.get('Ritualist')} 1.0 围绕新版储存腐化之血重做「血沸」。",
         }
         _emit(
             f"pob2_1_0_drift_ascendancy_{asc_low.replace(' ', '_')}",
@@ -1539,7 +1559,8 @@ def _detect_pob2_1_0_calc_drift(
                     "parse normally)."
                 ),
                 (
-                    "武器大师（1.0 决斗者）包含上游 PoB2 `.datc64` 暂未建模的红字核心天赋"
+                    f"{asc.get('Master at Arms')}（1.0 {classes.get('Duelist')}）"
+                    "包含上游 PoB2 `.datc64` 暂未建模的红字核心天赋"
                     "（PoB2 v0.25.0 已原生支持 Manifold Master 第 3 武器组，但免费武器专精选择、"
                     "投掷武器 30% 附加火/冰/电伤以及战帮导管/风暴/打击触发机制暂未建模——基础"
                     "数值词缀如 +15% 格挡、10% 精魂、20% 冷却恢复可正常计算）。"
@@ -1563,7 +1584,8 @@ def _detect_pob2_1_0_calc_drift(
                     "DPS/EHP omits those granted skills and Guard buffer."
                 ),
                 (
-                    "骑士（1.0 决斗者）依赖上游 PoB2 `.datc64` 未收录的 1.0 技能与勇武/护卫机制："
+                    f"{asc.get('Knight')}（1.0 {classes.get('Duelist')}）"
+                    "依赖 PoB2 `.datc64` 未收录的 1.0 技能与勇武/护卫机制："
                     "Honourbound（勇武与 Honourbound Blade）、Summon Squire、Liberator's Chariot、"
                     "Oathsworn（圣坛增益）、Righteous Bastion（格挡伤害 25% 转 4 秒护卫）与 "
                     "Lead the Crusade（每 2 秒 3 荣耀）——面板秒伤/有效生命未计入这些技能与护卫。"
@@ -1591,7 +1613,8 @@ def _detect_pob2_1_0_calc_drift(
                     "are unmodeled)."
                 ),
                 (
-                    "刺客（1.0 暗影刺客）包含上游 PoB2 `.datc64` 暂未建模的 1.0 机制：Prospero's "
+                    f"{asc.get('Assassin')}（1.0 {classes.get('Shadow')}）"
+                    "包含上游 PoB2 `.datc64` 暂未建模的 1.0 机制：Prospero's "
                     "Blade（灵魂契约与最多 2 枚金币）、赐予技能（Into the Shadows / Bloodstalker / "
                     "Assassin's Mark）、Dark Fortune（暗影斗篷）、Soul Collector（连杀层数）以及 "
                     "Lethal Venom（中毒伤害加快 30% 且 50% 复发为 16 秒不可缩放死灵中毒；Reaper's "
@@ -1620,7 +1643,8 @@ def _detect_pob2_1_0_calc_drift(
                     "parses while Non-Instant Cooldown Skills +1 Cooldown Use is unmodeled)."
                 ),
                 (
-                    "渗透者（1.0 暗影刺客）包含上游 PoB2 `.datc64` 暂未建模的劫盗目标红字天赋："
+                    f"{asc.get('Infiltrator')}（1.0 {classes.get('Shadow')}）"
+                    "包含上游 PoB2 `.datc64` 暂未建模的劫盗目标红字天赋："
                     "Target: Cadigan's Forge（胸甲每 5 护甲/闪避 +1、每 5 护盾 +2 最大符文结界，"
                     "所选技能 100% 结界消耗效率且无保留）、Target: Maligaro's Workshop（幽灵穿刺"
                     "与神经毒素）、Target: The Lord's Labyrinth（危险引爆触发飞镖陷阱）、Perfect "

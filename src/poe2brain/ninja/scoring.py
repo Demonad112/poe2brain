@@ -291,7 +291,7 @@ def resolve_ascendancy_alias(query: str) -> str:
 
     translated = translate_zh_query(query.strip())
     norm = _norm_token(translated)
-    return ASCENDANCY_SHORTHAND_ALIASES.get(norm, translated)
+    return ASCENDANCY_SHORTHAND_ALIASES.get(norm, translated).removeprefix("The ")
 
 
 def matches_term_in_list(

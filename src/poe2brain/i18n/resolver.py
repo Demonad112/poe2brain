@@ -50,6 +50,7 @@ _CATEGORY_ALIASES: dict[str, str] = {
     "uniques": "unique",
     "augments": "augment",
     "passives": "passive",
+    "passive_node": "passive",
     "skills": "skill",
 }
 

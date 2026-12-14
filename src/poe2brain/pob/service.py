@@ -14,6 +14,8 @@ import httpx
 
 from poe2brain.config import DEFAULT_LEAGUE
 from poe2brain.http import Poe2HttpClient
+from poe2brain.i18n import translate_zh_query
+from poe2brain.i18n.slang import ASCENDANCY_ZH_ALIASES
 from poe2brain.models.builds import (
     BuildSlotComparison,
     BuildStats,
@@ -296,9 +298,10 @@ class BuildService:
     ) -> BuildStats:
         params: dict[str, Any] = {"slot": slot}
         if class_name is not None:
-            params["className"] = class_name
+            params["className"] = translate_zh_query(class_name.strip())
         if ascendancy is not None:
-            params["ascendancy"] = ascendancy
+            asc = ascendancy.strip().removeprefix("The ")
+            params["ascendancy"] = ASCENDANCY_ZH_ALIASES.get(asc, asc)
         if level is not None:
             params["level"] = level
         if name is not None:
