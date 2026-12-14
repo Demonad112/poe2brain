@@ -92,7 +92,8 @@ EXPECTED_SUBMODULES: tuple[str, ...] = (
 )
 
 
-def test_mcp_tool_registry_exact_count_and_names() -> None:
+def test_mcp_tool_registry_exact_count_and_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("POE2BRAIN_MCP_PROFILE", raising=False)
     registered_names = [fn.__name__ for fn in mcp_server._MCP_TOOL_REGISTRY]
     assert len(registered_names) == 61
     assert registered_names == EXPECTED_MCP_TOOL_NAMES
@@ -100,12 +101,12 @@ def test_mcp_tool_registry_exact_count_and_names() -> None:
 
     full_tools = [t.name for t in mcp_server.get_mcp_server("full")._tool_manager.list_tools()]
     assert full_tools == EXPECTED_MCP_TOOL_NAMES
-    assert mcp_server.mcp is mcp_server.get_mcp_server("full")
+    assert mcp_server.mcp is mcp_server.get_mcp_server("core")
 
 
 def test_core_mcp_tool_names_subset_and_profile() -> None:
     registered_set = {fn.__name__ for fn in mcp_server._MCP_TOOL_REGISTRY}
-    assert CORE_MCP_TOOL_NAMES <= registered_set
+    assert CORE_MCP_TOOL_NAMES - {"poe2_module"} <= registered_set
 
     core_tools = {t.name for t in mcp_server.get_mcp_server("core")._tool_manager.list_tools()}
     assert core_tools == CORE_MCP_TOOL_NAMES

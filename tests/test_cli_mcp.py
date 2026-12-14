@@ -85,7 +85,7 @@ def test_skill_readme_mcp_and_cli_catalogs() -> None:
     cn_free_setup_zh = (REPO_ROOT / "docs" / "zh" / "CN_FREE_SETUP.md").read_text(encoding="utf-8")
 
     readme_tools = set(re.findall(r"\|\s*`?(poe2_[a-z0-9_]+)`?\s*\|", readme_text))
-    registered_tools = {t.name for t in mcp_mod.mcp._tool_manager.list_tools()}
+    registered_tools = {t.name for t in mcp_mod.get_mcp_server("full")._tool_manager.list_tools()}
     full_count = len(mcp_mod._MCP_TOOL_REGISTRY)
     core_count = len(CORE_MCP_TOOL_NAMES)
     assert len(registered_tools) == full_count >= 55
@@ -316,7 +316,9 @@ async def test_budget_plan_live_cli_and_supplied_stdio(
         )
     )
     params = StdioServerParameters(
-        command=sys.executable, args=["-m", "poe2brain.mcp_server"], env=isolated_cli_env
+        command=sys.executable,
+        args=["-m", "poe2brain.mcp_server", "--profile", "full"],
+        env=isolated_cli_env,
     )
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
         await session.initialize()
@@ -1541,7 +1543,7 @@ def test_cross_process_ninja_character_to_pob_and_filter_generate(
 async def test_mcp_server_stdio_roundtrip(isolated_cli_env: dict[str, str], tmp_path: Path) -> None:
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "poe2brain.mcp_server"],
+        args=["-m", "poe2brain.mcp_server", "--profile", "full"],
         cwd=str(REPO_ROOT),
         env=isolated_cli_env,
     )

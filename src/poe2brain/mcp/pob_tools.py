@@ -9,6 +9,7 @@ from typing import Any, Literal
 from poe2brain.config import CN_IMPORT_HELP, DEFAULT_LEAGUE, GameRealm, get_game_realm
 from poe2brain.knowledge.zh_aliases import BuildLanguage
 from poe2brain.mcp import common
+from poe2brain.mcp.core_tools import poe2_pob_audit as poe2_pob_audit
 from poe2brain.models.builds import GemEdit
 from poe2brain.pob.build_state import (
     execute_pob_checkpoint,
@@ -18,7 +19,6 @@ from poe2brain.pob.build_state import (
 from poe2brain.pob.slot_state import sync_local_save
 
 
-@common._mcp_tool
 def poe2_pob_load(
     source: str,
     slot: str = "main",
@@ -40,7 +40,6 @@ def poe2_pob_load(
     return common._safe_tool_call(_run, lang=lang, open_browser=open_browser or None)
 
 
-@common._mcp_tool
 def poe2_pob_stats(
     slot: str = "main",
     lang: BuildLanguage | None = None,
@@ -68,42 +67,6 @@ def poe2_pob_stats(
     return common._safe_tool_call(_run, lang=lang)
 
 
-@common._mcp_tool
-def poe2_pob_audit(
-    source: str | None = None,
-    slot: str = "main",
-    apply_dewater: bool = False,
-    lang: BuildLanguage | None = None,
-    open_browser: bool = False,
-    skill_group: int | None = None,
-    overcap_target: int = 30,
-    full: bool = False,
-) -> dict[str, Any]:
-    """Raw vs sustainable Pinnacle stats."""
-
-    def _run() -> dict[str, Any]:
-        from poe2brain.pob.slim import project_pob_audit
-
-        svc = common.get_build_service()
-        if source:
-            svc.load_build(source, slot=slot, skill_group=skill_group)
-            common.save_pob_slot_snapshot(svc, slot, new_build=True)
-        else:
-            common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
-        audit = svc.audit_build(
-            slot=slot,
-            apply_dewater=apply_dewater,
-            skill_group=skill_group,
-            overcap_target=overcap_target,
-            lang=lang,
-        )
-        if apply_dewater:
-            common.save_pob_slot_snapshot(svc, slot)
-        return project_pob_audit(audit.model_dump(mode="json"), full=full)
-
-    return common._safe_tool_call(_run, lang=lang, open_browser=open_browser or None)
-
-
 def _normalize_pob2_item_text(item_text: str) -> str:
     from poe2brain.pob.cn import normalize_item_text_for_pob2 as normalize_cn_item_text
 
@@ -111,7 +74,6 @@ def _normalize_pob2_item_text(item_text: str) -> str:
     return common.normalize_item_text_for_pob2(translated)
 
 
-@common._mcp_tool
 def poe2_pob_eval_item(
     equip_slot: str | None = None,
     item_text: str | None = None,
@@ -169,7 +131,6 @@ def poe2_pob_eval_item(
     return common._safe_tool_call(_run)
 
 
-@common._mcp_tool
 def poe2_pob_stat_weights(
     equip_slot: str,
     objective: str = "balanced",
@@ -197,7 +158,6 @@ def poe2_pob_stat_weights(
     return common._safe_tool_call(_run)
 
 
-@common._mcp_tool
 def poe2_pob_suggest_nodes(
     mode: Literal["perPoint", "total", "anoint", "megalomaniac", "search"] = "perPoint",
     slot: str = "main",
@@ -288,7 +248,6 @@ def poe2_pob_suggest_nodes(
     return common._safe_tool_call(_run, lang=lang)
 
 
-@common._mcp_tool
 def poe2_pob_optimize_runes(
     slot: str = "main",
     objective: Literal["balanced", "dps", "ehp", "spirit", "rarity"] = "balanced",
@@ -439,7 +398,6 @@ def execute_pob_hc_audit(
     return out
 
 
-@common._mcp_tool
 def poe2_pob_compare(
     slot_a: str | None = None,
     slot_b: str = "main",
@@ -467,7 +425,6 @@ def poe2_pob_compare(
     )
 
 
-@common._mcp_tool
 def poe2_pob_hc_audit(
     source: str | None = None,
     slot: str = "main",
@@ -703,7 +660,6 @@ def execute_pob_what_if(
     return report.model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_pob_calc_breakdown(
     query: str = "FullDPS",
     slot: str = "main",
@@ -723,7 +679,6 @@ def poe2_pob_calc_breakdown(
     )
 
 
-@common._mcp_tool
 def poe2_pob_supports(
     slot: str = "main",
     group_index: int | None = None,
@@ -763,7 +718,6 @@ def poe2_pob_supports(
     )
 
 
-@common._mcp_tool
 def poe2_pob_radius_jewels(
     jewel_name: str = "Controlled Metamorphosis",
     slot: str = "main",
@@ -783,7 +737,6 @@ def poe2_pob_radius_jewels(
     )
 
 
-@common._mcp_tool
 def poe2_pob_what_if(
     slot: str = "main",
     equip_items: dict[str, str] | list[str] | None = None,
@@ -939,7 +892,6 @@ def execute_pob_import_character(
     }
 
 
-@common._mcp_tool
 def poe2_pob_import_local(
     name_or_path: str | None = None,
     builds_dir: str | None = None,
@@ -967,7 +919,6 @@ def poe2_pob_import_local(
     )
 
 
-@common._mcp_tool
 def poe2_pob_import_character(
     character_name: str | None = None,
     realm: str = "poe2",
@@ -1016,7 +967,6 @@ def execute_guide(
     return read_guide(action, name, revision=revision, diff=diff, out=out)
 
 
-@common._mcp_tool
 def poe2_pob_export(
     slot: str = "main",
     fmt: Literal[
@@ -1081,7 +1031,6 @@ def execute_pob_fix_gaps(
     return report.model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_pob_fix_gaps(
     slot: str = "main",
     target_ele_resist: float = 75.0,
@@ -1139,7 +1088,6 @@ def execute_pob_spirit(
     return report.model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_pob_spirit(
     slot: str = "main",
     weapon_set: int | None = None,
@@ -1225,7 +1173,6 @@ def execute_pob_tree(
     ).model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_pob_tree(
     mode: TreeMode = "rank-wheels",
     slot: str = "main",
@@ -1284,7 +1231,6 @@ def execute_pob_ablate(
     ).model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_pob_ablate(
     slot: str = "main",
     kind: Literal["all", "node", "gem", "item", "config", "affix"] = "all",
@@ -1328,7 +1274,6 @@ def execute_pob_redo(*, slot: str = "main") -> dict[str, Any]:
     return res
 
 
-@common._mcp_tool
 def poe2_pob_undo(
     slot: str = "main",
     lang: BuildLanguage | None = None,
@@ -1347,7 +1292,6 @@ def poe2_pob_undo(
     return common._safe_tool_call(lambda: execute_pob_undo(slot=slot), lang=lang)
 
 
-@common._mcp_tool
 def poe2_pob_redo(
     slot: str = "main",
     lang: BuildLanguage | None = None,
@@ -1430,7 +1374,6 @@ def execute_pob_verify(
     return report.model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_pob_verify(
     expect: Literal["up", "down", "flat"],
     metric: Literal["dps", "ehp"] = "dps",

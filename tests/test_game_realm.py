@@ -29,7 +29,7 @@ def test_cli_mcp_share_realm_and_keep_historical_slots(tmp_path, monkeypatch):
     assert server.poe2_init(GameRealm.INTERNATIONAL)["game_realm"] == "international"
     assert runner.invoke(app, ["pob", "slots", "--json"]).exit_code == 0
     assert server.get_pob_slot_snapshot_path().read_text() == "international"
-    assert {"poe2_status", "poe2_init"} <= {
+    assert {"poe2_status", "poe2_module"} <= {
         tool.name for tool in server.get_mcp_server("core")._tool_manager.list_tools()
     }
 

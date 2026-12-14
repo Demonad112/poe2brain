@@ -38,7 +38,7 @@ from poe2brain.setup_tools import (
 
 def test_core_mcp_profile_tool_subset_is_valid() -> None:
     registered_names = {fn.__name__ for fn in _MCP_TOOL_REGISTRY}
-    assert CORE_MCP_TOOL_NAMES.issubset(registered_names)
+    assert CORE_MCP_TOOL_NAMES - {"poe2_module"} <= registered_names
 
     full_server = get_mcp_server("full")
     core_server = get_mcp_server("core")
@@ -46,7 +46,7 @@ def test_core_mcp_profile_tool_subset_is_valid() -> None:
     core_tools = set(core_server._tool_manager._tools.keys())
     assert len(full_tools) >= 44
     assert core_tools == CORE_MCP_TOOL_NAMES
-    assert {"poe2_filter_restyle", "poe2_filter_generate", "poe2_plan_upgrades"} <= core_tools
+    assert {"poe2_pob_audit", "poe2_search_knowledge", "poe2_module"} <= core_tools
 
 
 def test_candidate_github_urls_ordering(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -124,7 +124,7 @@ def test_setup_mcp_clients_and_uninstall_roundtrip(tmp_path: Path) -> None:
     )
     codex_full = codex_cfg.read_text(encoding="utf-8")
     assert codex_full.count("[mcp_servers.poe2brain]") == 1
-    assert "--profile" not in codex_full
+    assert '"--profile", "full"' in codex_full
 
     un = run_uninstall(remove_cache=False, remove_mcp=True, repo_dir=fake_repo, home=fake_home)
     assert un["ok"] is True
@@ -138,7 +138,7 @@ def test_setup_mcp_clients_and_uninstall_roundtrip(tmp_path: Path) -> None:
 def test_build_entry_and_doctor_smoke(tmp_path: Path) -> None:
     entry = build_mcp_server_entry(repo_dir=tmp_path, profile="full", uv_path="uv")
     assert entry["args"][0] == "--directory"
-    assert entry["args"][-1] == "poe2brain-mcp"
+    assert entry["args"][-3:] == ["poe2brain-mcp", "--profile", "full"]
 
     from poe2brain.config import POE2_PATCH
 
@@ -1013,6 +1013,7 @@ def test_mcp_and_cli_auto_update_notices_and_hooks(
     # Verify build_mcp_server_entry remains offline-safe (no @latest)
     entry = build_mcp_server_entry(repo_dir=tmp_path, uv_path="uv")
     assert all("@latest" not in arg for arg in entry["args"])
+    assert entry["args"][-2:] == ["--profile", "core"]
 
 
 def test_setup_mcp_clients_and_uninstall_via_submodules(tmp_path: Path) -> None:

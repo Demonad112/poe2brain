@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from poe2brain.config import DEFAULT_LEAGUE, normalize_league_name, require_international
 from poe2brain.knowledge.zh_aliases import require_text_for_socket_query
 from poe2brain.mcp import common
+from poe2brain.mcp.core_tools import poe2_trade_link as poe2_trade_link
 from poe2brain.models.trade import BudgetObjective, BudgetOffer
 
 if TYPE_CHECKING:
@@ -194,7 +195,6 @@ def execute_price_history(
     )
 
 
-@common._mcp_tool
 def poe2_currency_price(
     query: str,
     league: str = DEFAULT_LEAGUE,
@@ -264,7 +264,6 @@ def execute_market_replay(
     )
 
 
-@common._mcp_tool
 def poe2_market_scan(
     category: str | None = None,
     min_volume_divine: float = 5.0,
@@ -316,7 +315,6 @@ def poe2_market_scan(
     return common._safe_tool_call(_run)
 
 
-@common._mcp_tool
 def poe2_boss_ev(
     league: str = DEFAULT_LEAGUE,
     encounter: str | None = None,
@@ -396,7 +394,6 @@ def execute_farming_strategy(
     )
 
 
-@common._mcp_tool
 def poe2_farming_strategy(
     stage: Literal["day1", "early", "mid", "endgame"] = "early",
     budget: str | float | int | None = None,
@@ -515,7 +512,6 @@ def execute_scan_arbitrage(
     return report.model_dump(mode="json")
 
 
-@common._mcp_tool
 def poe2_scan_arbitrage(
     budget: str | float | None = None,
     gold: int | None = None,
@@ -557,7 +553,6 @@ def poe2_scan_arbitrage(
     )
 
 
-@common._mcp_tool
 def poe2_parse_item(item_text: str) -> dict[str, Any]:
     """Clipboard to PoB item text."""
 
@@ -617,7 +612,6 @@ def execute_price_check(
     return out
 
 
-@common._mcp_tool
 def poe2_price_check(
     item_text: str,
     securable_only: bool = True,
@@ -639,7 +633,6 @@ def poe2_price_check(
     )
 
 
-@common._mcp_tool
 def poe2_find_upgrades(
     equip_slot: str,
     max_exalted: float | None = 50.0,
@@ -677,7 +670,6 @@ def poe2_find_upgrades(
     )
 
 
-@common._mcp_tool
 def poe2_plan_upgrades(
     budgets: list[float | str] | str | None = None,
     offers: list[BudgetOffer] | None = None,
@@ -748,7 +740,6 @@ def execute_triage_dump(
     return result
 
 
-@common._mcp_tool
 def poe2_triage_dump(
     items: list[str] | str,
     min_exalted: float = 5.0,
@@ -1016,221 +1007,3 @@ def execute_trade_link(
         trade2_client=common.get_trade2_client() if live else None,
     )
     return res.model_dump(mode="json")
-
-
-@common._mcp_tool
-def poe2_trade_link(
-    preset: str | None = None,
-    category: str | None = None,
-    base_type: str | None = None,
-    unique_name: str | None = None,
-    rarity: str | None = None,
-    stats: list[Any] | dict[str, Any] | str | None = None,
-    any_stats: list[Any] | str | None = None,
-    min_any_match: int | None = None,
-    max_any_match: int | None = None,
-    count_groups: list[dict[str, Any]] | None = None,
-    weighted_stats: dict[str, float] | list[Any] | None = None,
-    min_weight: float | None = None,
-    max_weight: float | None = None,
-    exclude_stats: list[Any] | str | None = None,
-    min_ilvl: int | None = None,
-    max_ilvl: int | None = None,
-    min_quality: int | None = None,
-    max_quality: int | None = None,
-    min_dps: float | None = None,
-    max_dps: float | None = None,
-    min_pdps: float | None = None,
-    min_edps: float | None = None,
-    min_aps: float | None = None,
-    min_crit: float | None = None,
-    max_reload_time: float | None = None,
-    min_ar: int | None = None,
-    min_ev: int | None = None,
-    min_es: int | None = None,
-    min_ward: int | None = None,
-    min_block: int | None = None,
-    min_spirit: int | None = None,
-    min_sockets: int | None = None,
-    max_sockets: int | None = None,
-    min_empty_sockets: int | None = None,
-    max_level: int | None = None,
-    max_str: int | None = None,
-    max_dex: int | None = None,
-    max_int: int | None = None,
-    min_map_tier: int | None = None,
-    max_map_tier: int | None = None,
-    min_revives: int | None = None,
-    min_pack_size: int | None = None,
-    min_map_bonus: int | None = None,
-    min_map_iir: int | None = None,
-    min_map_gold: int | None = None,
-    min_map_exp: int | None = None,
-    ultimatum_hint: str | None = None,
-    min_gem_level: int | None = None,
-    max_gem_level: int | None = None,
-    min_gem_sockets: int | None = None,
-    min_area_level: int | None = None,
-    min_stack_size: int | None = None,
-    min_unidentified_tier: int | None = None,
-    corrupted: bool | Literal["yes", "no", "any"] | None = None,
-    twice_corrupted: bool | None = None,
-    identified: bool | None = None,
-    fractured: bool | None = None,
-    desecrated: bool | None = None,
-    veiled: bool | None = None,
-    sanctified: bool | None = None,
-    mirrored: bool | None = None,
-    crafted: bool | None = None,
-    mutated: bool | None = None,
-    foreseeing: bool | None = None,
-    min_price: float | int | str | None = None,
-    max_price: float | int | str | None = None,
-    price_currency: str | None = None,
-    max_gold_fee: int | None = None,
-    indexed: str | None = None,
-    collapse_by_account: bool = False,
-    sale_type: str | None = None,
-    seller_account: str | None = None,
-    status: str = "securable",
-    sort: str | dict[str, str] | None = None,
-    league: str = DEFAULT_LEAGUE,
-    live: bool = True,
-    fetch_sample: int = 0,
-    exchange_want: list[str] | str | None = None,
-    exchange_have: list[str] | str | None = None,
-    min_stock: int | None = None,
-    list_presets: bool = False,
-    search_stats: str | None = None,
-    search_domain: str = "explicit",
-    search_limit: int = 10,
-    open_browser: bool = False,
-    buyout_only: bool | None = None,
-    securable: bool | None = None,
-    online: bool | None = None,
-    from_build: str | None = None,
-    max_pdps: float | None = None,
-    max_edps: float | None = None,
-    max_aps: float | None = None,
-    max_crit: float | None = None,
-    max_ar: int | None = None,
-    max_ev: int | None = None,
-    max_es: int | None = None,
-    max_block: int | None = None,
-    max_spirit: int | None = None,
-    max_rune_sockets: int | None = None,
-    min_rune_sockets: int | None = None,
-    min_level: int | None = None,
-    max_gem_sockets: int | None = None,
-    gem_level: int | None = None,
-    gem_sockets: int | None = None,
-) -> dict[str, Any]:
-    """Trade2 URL. stats=query:min[:max], weighted_stats=query:weight. Open prefilled_url."""
-    return common._safe_tool_call(
-        lambda: execute_trade_link(
-            preset=preset,
-            buyout_only=buyout_only,
-            securable=securable,
-            online=online,
-            from_build=from_build,
-            league=league,
-            status=status,
-            sort=sort,
-            live=live,
-            fetch_sample=fetch_sample,
-            category=category,
-            base_type=base_type,
-            unique_name=unique_name,
-            rarity=rarity,
-            min_ilvl=min_ilvl,
-            max_ilvl=max_ilvl,
-            min_quality=min_quality,
-            max_quality=max_quality,
-            stats=stats,
-            any_stats=any_stats,
-            min_any_match=min_any_match,
-            max_any_match=max_any_match,
-            count_groups=count_groups,
-            weighted_stats=weighted_stats,
-            min_weight=min_weight,
-            max_weight=max_weight,
-            exclude_stats=exclude_stats,
-            min_dps=min_dps,
-            max_dps=max_dps,
-            min_pdps=min_pdps,
-            max_pdps=max_pdps,
-            min_edps=min_edps,
-            max_edps=max_edps,
-            min_aps=min_aps,
-            max_aps=max_aps,
-            min_crit=min_crit,
-            max_crit=max_crit,
-            max_reload_time=max_reload_time,
-            min_ar=min_ar,
-            max_ar=max_ar,
-            min_ev=min_ev,
-            max_ev=max_ev,
-            min_es=min_es,
-            max_es=max_es,
-            min_ward=min_ward,
-            min_block=min_block,
-            max_block=max_block,
-            min_spirit=min_spirit,
-            max_spirit=max_spirit,
-            min_sockets=min_sockets,
-            max_rune_sockets=max_rune_sockets,
-            min_rune_sockets=min_rune_sockets,
-            max_sockets=max_sockets,
-            min_empty_sockets=min_empty_sockets,
-            max_level=max_level,
-            min_level=min_level,
-            max_str=max_str,
-            max_dex=max_dex,
-            max_int=max_int,
-            min_map_tier=min_map_tier,
-            max_map_tier=max_map_tier,
-            min_revives=min_revives,
-            min_pack_size=min_pack_size,
-            min_map_bonus=min_map_bonus,
-            min_map_iir=min_map_iir,
-            min_map_gold=min_map_gold,
-            min_map_exp=min_map_exp,
-            ultimatum_hint=ultimatum_hint,
-            gem_level=gem_level,
-            gem_sockets=gem_sockets,
-            min_gem_level=min_gem_level,
-            max_gem_level=max_gem_level,
-            min_gem_sockets=min_gem_sockets,
-            max_gem_sockets=max_gem_sockets,
-            min_area_level=min_area_level,
-            min_stack_size=min_stack_size,
-            min_unidentified_tier=min_unidentified_tier,
-            corrupted=corrupted,
-            twice_corrupted=twice_corrupted,
-            identified=identified,
-            fractured=fractured,
-            desecrated=desecrated,
-            veiled=veiled,
-            sanctified=sanctified,
-            mirrored=mirrored,
-            crafted=crafted,
-            mutated=mutated,
-            foreseeing=foreseeing,
-            min_price=min_price,
-            max_price=max_price,
-            price_currency=price_currency,
-            max_gold_fee=max_gold_fee,
-            indexed=indexed,
-            collapse_by_account=collapse_by_account,
-            sale_type=sale_type,
-            seller_account=seller_account,
-            exchange_want=exchange_want,
-            exchange_have=exchange_have,
-            min_stock=min_stock,
-            list_presets=list_presets,
-            search_stats=search_stats,
-            search_domain=search_domain,
-            search_limit=search_limit,
-        ),
-        open_browser=open_browser or None,
-    )
