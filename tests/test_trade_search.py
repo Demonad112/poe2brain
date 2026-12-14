@@ -170,6 +170,16 @@ def test_all_four_groups_keep_exact_link_and_hard_public_constraints():
         live=False,
     )
     assert mcp["trade2_query"] == body
+    for link in (result, mcp):
+        assert any("click Sum" in note for note in link["warnings"])
+
+
+def test_weighted_link_respects_explicit_price_sort():
+    link = build_trade_link(
+        category="ring", weighted_stats=["total res:2"], sort="price_asc", live=False
+    )
+    assert link.trade2_query["sort"] == {"price": "asc"}
+    assert not any("click Sum" in note for note in link.warnings)
 
 
 @pytest.mark.parametrize(

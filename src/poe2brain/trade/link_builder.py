@@ -2490,6 +2490,12 @@ def build_trade_link(
             if owns_client:
                 client.close()
 
+    if not is_cn and resolved_sort == {"statgroup.0": "desc"}:
+        warnings.append(
+            "If Trade2 opens sorted by price, click Sum on a result to rank "
+            "the highest weighted scores first."
+        )
+
     # Build human-readable summary
     parts: list[str] = []
     if unique_name:
