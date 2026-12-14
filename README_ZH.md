@@ -35,7 +35,7 @@
 
 直接拿通用大模型问《流放之路 2》配装、做装或市集捡漏，90% 会翻车：AI 会用流放 1 的老黄历告诉你「75% 格挡上限」「改造石洗词缀」「用工艺台」「用已删除的同质化预兆」，甚至把 PoB 战神勾选的虚高面板当成真实伤害。
 
-**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **132 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
+**`poe2brain`** 是一套 **完全免费开源、跨平台（Windows 零编译）** 的 PoE2 专属智能引擎：同一套核心同时提供 **133 个 CLI 命令**（`poe2`）与 **61 个 MCP 工具**（`poe2brain-mcp`），把本地后台真跑的 **Path of Building 2**、离线同步的 PoE2 真值数据库、实时市集按 PoB2 权重找提升、做装期望求解器和防崩过滤器工坊直接交给你的 AI 助手。
 
 | 玩家 / AI 常见痛点 | 直接问普通 AI / 手工查表 | 用 `poe2brain` (PoE2) |
 | :--- | :--- | :--- |
@@ -118,7 +118,7 @@ uv run poe2 ninja search --preset sleeper --limit 5
 ```mermaid
 flowchart TB
     A["玩家 & AI 助手<br/>Claude Code · Cursor · Antigravity · Codex · Cherry Studio"]
-    A -->|JSON 命令行| CLI["poe2 (132 个命令)"]
+    A -->|JSON 命令行| CLI["poe2 (133 个命令)"]
     A -->|MCP 协议| MCP["poe2brain-mcp (默认 6 个 / 全量 61 个)"]
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
@@ -307,7 +307,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 ## 完整工具与命令速查
 
-61 个 MCP 工具与 132 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
+61 个 MCP 工具与 133 个 CLI 命令共用同一套引擎。CLI 还提供 `filter simulate`、`craft mods`、`pob equip`、`pob slots` 和 `translate` 等本地工具。
 
 三种优化均在已载入存档的临时副本上预览，保留原存档。`max_evals`（`--max-evals`）包含基线、候选方案和复核次数。天赋点数预算按退点和加点之和计算，始终检查属性需求。
 
@@ -360,7 +360,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 | **自有装备** | `poe2_plan_upgrades` | `poe2 trade plan --offers owned.json --floor Life=4000 --floor FireResist=75 --json` | 自有装备填 `slot`、`listing_id`、`item_text`，省略价格及预算。`floors={"Life":4000,"FireResist":75}` 替代默认抗性和 EHP 不降低限制。`floor_checks` 列出未达标属性和最少换装方案。 |
 | **经济搬砖 (5)** | `poe2_currency_price`, `poe2_market_scan`, `poe2_boss_ev`, `poe2_farming_strategy`, `poe2_scan_arbitrage` | `poe2 econ price/scan/bosses/farming/arbitrage`<br>`poe2 econ replay [--since DATE] [item]` | 赛季回放用 `since`、`date`（UTC，YYYY-MM-DD）和可选 `item` 比较崇高价格，默认从首个存档日到最新日。每个赛季每日最多收录 40 种通货和 40 件暗金，缺价为 null，省略物品按涨跌幅绝对值排名。 崇高本位实时物价（含 `fetched_at` / `data_age_seconds` 时效戳）、赛季初/终局异界搬砖与大师策略（`poe2 econ farming --atlas-points 8` 或 `poe2_farming_strategy(atlas_points=8)` 为每种异界策略规划天赋）、门票收益比、精确金币税感知套利与复利阶梯 |
 | **兑换链** | `poe2_scan_arbitrage(chain=["ex","div","c","ex"])` | `poe2 econ chain Exalted Divine Chaos Exalted --budget 1d --json` | 用同一行情快照及逐笔带时间戳的 Trade2 报价计算崇高净收益，金币税单列。默认投入一个起始通货，注意库存提示。 |
-| **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/check/triage/link/search/upgrades/plan`<br>`poe2 trade stash track --file dump.txt`<br>`poe2 trade stash history`<br>`poe2 trade stash diff [--compare-to TIMESTAMP]` | 仅 `track=True` 或 `stash track` 将粘贴原文和报价按赛季存入本地 `POE2BRAIN_CACHE_DIR/stash.sqlite`。用 `compare_to="previous"` 或历史时间戳对比，新增按现价、移出按原价、保留部分计算价差，缺价时总值为 null。 中英文 `Ctrl+C` 解析（支持俄、韩、日文物品名和基底名）、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。国际服实时 `upgrades` 和 `plan` 加 `--include-unfinished`（`include_unfinished=True`），比较成品价与缺一条词缀的底价加崇高石或精髓期望花费（单价除以命中率）。失败可能占用空位，不计换底和补救费用。各部位估价单列，不计入配装方案。[自选报价文件示例](.agents/skills/poe2brain/references/trade.md#multi-slot-budget-plans) |
+| **市集估价 (6)** | `poe2_parse_item`, `poe2_price_check`, `poe2_triage_dump`, `poe2_trade_link`, `poe2_find_upgrades`, `poe2_plan_upgrades` | `poe2 trade parse/import-text/check/triage/link/search/upgrades/plan`<br>`poe2 trade stash track --file dump.txt`<br>`poe2 trade stash history`<br>`poe2 trade stash diff [--compare-to TIMESTAMP]` | 仅 `track=True` 或 `stash track` 将粘贴原文和报价按赛季存入本地 `POE2BRAIN_CACHE_DIR/stash.sqlite`。用 `compare_to="previous"` 或历史时间戳对比，新增按现价、移出按原价、保留部分计算价差，缺价时总值为 null。 中英文 `Ctrl+C` 解析（支持俄、韩、日文物品名和基底名）、实时估价与异常压价检测、四倍仓分拣、全场景市集链接自动生成（支持 AND/COUNT/WEIGHT/NOT 与三点伤等预设）、PoB2 真实提升捡漏、多档预算整套配装。国际服实时 `upgrades` 和 `plan` 加 `--include-unfinished`（`include_unfinished=True`），比较成品价与缺一条词缀的底价加崇高石或精髓期望花费（单价除以命中率）。失败可能占用空位，不计换底和补救费用。各部位估价单列，不计入配装方案。[自选报价文件示例](.agents/skills/poe2brain/references/trade.md#multi-slot-budget-plans) |
 | **历史价格** | `poe2_currency_price("Divine Orb", history=True, days=7)` | `poe2 econ history "<物品>" [--days 7] [--league "<赛季>"] --json` | 查看 poe2scout 物品或通货小时价格、来源、赛季和时间戳，崇高石 = 1.0 |
 | **做装求解 (6)** | `poe2_craft_odds`, `poe2_craft_plan`, `poe2_craft_omens`, `poe2_scan_craft_profit`, `poe2_craft_next`, `poe2_craft_sweetspot` | `poe2 craft odds/plan/plan-v2/omens/profit/next/sweetspot` | 精确 MDP / Hypergraph SSP v2 做装求解（支持 `--auto-target-slot`、`--flex`、`--jackpot`）、预兆覆盖表、半成品下一步与止损、最佳物等甜点、高利润榜 |
 | **通货收益** | `poe2_pob_eval_item(orb="Chaos Orb", equip_slot="Ring 1", item_text=...)` | `poe2 craft orb-value --file ring.txt --equip-slot "Ring 1" --orb "Chaos Orb" [--omen "Omen of Whittling"] --slot main --json` | 以已加载角色穿上粘贴装备为基准，按权重评估最多 60 种词缀档位中值。DPS/EHP 变化期望与 P10/P50/P90、提升概率及抗性、属性或精魂缺口恶化风险均按已测概率计算，未覆盖部分见 `unmodeled_mass`。 |

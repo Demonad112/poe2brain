@@ -50,6 +50,7 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(common, "get_trade_advisor", forbidden)
     monkeypatch.setattr(common, "get_economy_service", forbidden)
     monkeypatch.setattr("poe2brain.pob.bootstrap.bootstrap_pob2_runtime", forbidden)
+    monkeypatch.setattr("poe2brain.knowledge.db.GamedataDB._run_sync", forbidden)
     monkeypatch.setattr("poe2brain.cli.common._background_check_and_auto_update", forbidden)
 
 
@@ -59,6 +60,7 @@ def offline(monkeypatch, tmp_path):
         ("Note: ~price 2.5 divine", 2.5, "divine"),
         ("~b/o 3 chaos", 3, "chaos"),
         ("Buyout Price:\n4 × Exalted Orbs", 4, "exalted"),
+        ("Instant Buyout: 5 Divine Orb", 5, "divine"),
         ("标价：3神圣石", 3, "divine"),
         ("20 ex", 20, "exalted"),
         ("", None, None),
@@ -80,6 +82,7 @@ def test_flat_and_malformed_offers():
     rows = parse_trade_text(f"garbage\n{flat}\n{EN}\nPrice: 0 ex\n{EN}\nPrice: 2\n{EN}\n1d\n2d")
     assert len(rows) == 5
     assert rows[1]["base_type"] == "Ruby Ring"
+    assert "火焰抗性 +30%" in rows[1]["raw_text"]
     assert rows[1]["mod_lines"] == ["+80 to maximum Life", "+30% to Fire Resistance"]
     assert rows[1]["error"] is None
     for row in (rows[0], *rows[2:]):
@@ -96,6 +99,12 @@ def test_missing_runtime_and_malformed_input(monkeypatch, tmp_path):
     bad = EN.replace("+80 to maximum Life", "+88 to Invented Stat")
     (row,) = poe2_parse_item(bad, slot="main")["offers"]
     assert "Invented Stat" in row["error"] and row["rank"] is None
+
+
+def test_missing_database_cannot_sync(monkeypatch, tmp_path):
+    monkeypatch.setattr("poe2brain.knowledge.db.get_gamedata_db_path", lambda: tmp_path / "db")
+    with pytest.raises(FileNotFoundError, match="SQLite DB"):
+        parse_trade_text(CN)
 
 
 async def test_real_batch_offline_cli_and_mcp(build_service, monkeypatch):

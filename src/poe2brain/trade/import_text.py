@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from poe2brain.i18n.modifiers import contains_cjk, normalize_zh_item_clipboard
+from poe2brain.knowledge.db import GamedataDB
 from poe2brain.trade.item_parser import (
     parse_clipboard_item,
     parsed_item_to_pob2_text,
@@ -18,11 +19,11 @@ from poe2brain.trade.link_builder import _COMMON_EXCHANGE_SLUGS
 
 _PRICE_LABEL = re.compile(
     r"^(?:(?:Note|备注|備註)\s*[:：]\s*)?"
-    r"(?:~(?:price|b/o)\b|(?:asking |exact )?price\b|buyout(?: price)?\b|"
+    r"(?:~(?:price|b/o)\b|(?:asking |exact )?price\b|(?:instant )?buyout(?: price)?\b|"
     r"售价|价格|标价|一口价|直购价格?|定价|要价)\s*[:：]?\s*",
     re.I,
 )
-_AMOUNT = re.compile(r"(\d+(?:\.\d+)?)\s*[×x]?\s*(.+?)", re.I)
+_AMOUNT = re.compile(r"(\d+(?:\.\d+)?)\s*[×x]?\s*([^\d\s].*)", re.I)
 
 
 def _extract_price(lines: list[str], row: dict[str, Any]) -> list[str]:
@@ -55,10 +56,13 @@ def _extract_price(lines: list[str], row: dict[str, Any]) -> list[str]:
 
 
 def parse_trade_text(text: str) -> list[dict[str, Any]]:
+    # CN normalization uses the local catalog. Never let it start a database sync.
+    GamedataDB(auto_sync=False).ensure_db()
     rows = []
-    for index, block in enumerate(split_multi_item_clipboard_dump(text), 1):
+    for index, block in enumerate(split_multi_item_clipboard_dump(text.lstrip("\ufeff")), 1):
         row: dict[str, Any] = dict(
             index=index,
+            raw_text=block,
             price_amount=None,
             price_currency=None,
             rank=None,
@@ -83,7 +87,7 @@ def parse_trade_text(text: str) -> list[dict[str, Any]]:
             end = start + (3 if rarity in ("rare", "unique") else 2)
             if len(lines) < end or "--------" in lines[:end]:
                 raise ValueError("Incomplete name or base type")
-            if "--------" not in lines[end : end + 1]:
+            if len(lines) > end and lines[end] != "--------":
                 lines = lines[:end] + [s for line in lines[end:] for s in ("--------", line)]
             item = parse_clipboard_item("\n".join(lines))
             row.update(

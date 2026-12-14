@@ -688,9 +688,14 @@ def execute_import_text(item_text: str, slot: str) -> dict[str, Any]:
         row["equipment_slot"] = result["targetSlot"]
         row["warnings"] = result["warnings"]
         delta = result["delta"]
-        if all(result[k].get("EffectiveDPSSource") != "none" for k in ("before", "after")):
+        stats = (result["before"], result["after"])
+        if all(
+            s.get("EffectiveDPSSource") != "none" and s.get("EffectiveDPS") is not None
+            for s in stats
+        ):
             row["dps_delta"] = delta.get("EffectiveDPS")
-        row["ehp_delta"] = delta.get("TotalEHP")
+        if all(s.get("TotalEHP") is not None for s in stats):
+            row["ehp_delta"] = delta.get("TotalEHP")
         if row["dps_delta"] is None or row["ehp_delta"] is None:
             row["error"] = "Incomplete PoB2 comparison"
         elif any(w.startswith(("Unmet ", "Insufficient Spirit")) for w in result["warnings"]):
