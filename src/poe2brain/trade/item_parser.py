@@ -221,6 +221,20 @@ SLOT_ALIASES_TO_TRADE: dict[str, str] = {
     "card": "card",
     "divination card": "card",
     # Chinese category/slot aliases
+    "任何武器": "weapon",
+    "任意单手近战武器": "weapon.onemelee",
+    "任意双手近战武器": "weapon.twomelee",
+    "任意远程武器": "weapon.ranged",
+    "任意施法者武器": "weapon.caster",
+    "任何护甲": "armour",
+    "任何配件": "accessory",
+    "任何宝石": "gem",
+    "任何珠宝": "jewel",
+    "任意药剂": "flask",
+    "任意终局物品": "map",
+    "任何通货": "currency",
+    "任何增幅器": "currency.socketable",
+    "徒手": "weapon.unarmed",
     "戒指": "accessory.ring",
     "项链": "accessory.amulet",
     "腰带": "accessory.belt",
@@ -477,6 +491,12 @@ def resolve_slot_or_category(slot_or_category: str | None) -> str | None:
     low = raw.lower()
     if low in SLOT_ALIASES_TO_TRADE:
         return SLOT_ALIASES_TO_TRADE[low]
+    if not raw.isascii():
+        from poe2brain.i18n.slang import ZH_ITEM_CLASS_MAP
+
+        item_class = ZH_ITEM_CLASS_MAP.get(raw)
+        if item_class in ITEM_CLASS_TO_CATEGORY:
+            return ITEM_CLASS_TO_CATEGORY[item_class][1]
     if low in _EE2_CATEGORY_TO_TRADE_CI:
         return _EE2_CATEGORY_TO_TRADE_CI[low]
     if low in _ITEM_CLASS_TO_CATEGORY_CI:

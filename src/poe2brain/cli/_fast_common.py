@@ -93,6 +93,8 @@ def _fast_cache_dir() -> str:
 
 
 def _fast_game_realm() -> str | None:
+    if value := os.environ.get("POE2_REALM", "").strip():
+        return value.lower()
     path = os.path.join(_fast_cache_dir(), "realm")
     try:
         with open(path, encoding="utf-8") as fh:

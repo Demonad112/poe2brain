@@ -568,6 +568,14 @@ def format_domain_error(
             "error": str(exc),
             "hint": exc.hint,
         }
+        if exc.trade_url:
+            payload.update(
+                league=exc.league,
+                browser_url=exc.trade_url,
+                trade_url=exc.trade_url,
+                prefilled_url=exc.trade_url,
+                verified=False,
+            )
     elif isinstance(exc, SocketedItemTextRequired):
         payload = {
             "ok": False,

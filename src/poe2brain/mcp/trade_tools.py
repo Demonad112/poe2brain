@@ -5,7 +5,15 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
-from poe2brain.config import DEFAULT_LEAGUE, normalize_league_name, require_international
+from poe2brain.config import (
+    CN_MARKET_URL,
+    DEFAULT_LEAGUE,
+    GameRealm,
+    RealmUnavailableError,
+    get_game_realm,
+    normalize_league_name,
+    trade_league,
+)
 from poe2brain.knowledge.zh_aliases import require_text_for_socket_query
 from poe2brain.mcp import common
 from poe2brain.mcp.core_tools import poe2_trade_link as poe2_trade_link
@@ -21,6 +29,81 @@ def __getattr__(name: str) -> Any:
 
         return split_multi_item_clipboard_dump
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def require_live_market(
+    league: str,
+    *,
+    query: str = "",
+    category: str | None = None,
+    item_text: str | None = None,
+    roll_tolerance: float = 0.9,
+    equip_slot: str | None = None,
+    max_price: float | None = None,
+    min_spirit: int = 0,
+    stats: list[str] | None = None,
+    planning: bool = False,
+) -> None:
+    """Give CLI and MCP a browser search for the requested item without fetching prices."""
+    if get_game_realm() != GameRealm.CN:
+        return
+    from poe2brain.i18n.resolver import resolve_entity
+    from poe2brain.trade.item_parser import parse_clipboard_item
+    from poe2brain.trade.link_builder import (
+        CN_LOGIN_GUIDE,
+        build_prefilled_trade_url,
+        build_trade_link,
+        cn_exchange_name,
+    )
+    from poe2brain.trade.stat_matcher import build_item_trade_query
+
+    hint = CN_LOGIN_GUIDE
+    if item_text and "\n" in item_text:
+        item = parse_clipboard_item(item_text)
+        payload = build_item_trade_query(item, roll_tolerance=roll_tolerance)
+        url = build_prefilled_trade_url(league, payload)
+        hint += " 这是相似装备的立即购买搜索，可用 poe2 pob eval-item 本地对比。"
+        if "无法交易" in item_text:
+            hint += " 原物品无法交易。"
+    else:
+        options: dict[str, Any] = {}
+        name = (item_text or query).strip()
+        if name.lower() in {"rates", "reference", "all"}:
+            options.update(exchange_want="divine", exchange_have="exalted")
+            hint += " 查看神圣石兑崇高石，其他通货请在网页切换。"
+        elif name:
+            unique = resolve_entity(name, category="unique")
+            if category == "unique" or (unique and category != "base"):
+                options["unique_name"] = unique or name
+            elif category != "base" and (currency := cn_exchange_name(name)):
+                payment = "神圣石" if currency == "崇高石" else "崇高石"
+                options.update(exchange_want=currency, exchange_have=payment)
+                hint += f" 用{payment}兑换{currency}，可在网页切换支付通货。"
+            else:
+                options["base_type"] = name
+                if category == "base":
+                    options.update(rarity="normal", min_ilvl=80)
+        else:
+            options.update(
+                category=equip_slot, max_price=max_price, stats=stats, min_spirit=min_spirit or None
+            )
+        link = build_trade_link(league=league, live=False, **options)
+        url = link.trade_url
+        if link.mode == "search":
+            hint += " 请核对立即购买挂单。"
+    if planning:
+        if equip_slot:
+            hint += f" 此链接仅筛选首个部位 {equip_slot}。"
+        hint += (
+            " 请将候选装备与国服崇高石价格填入 poe2 trade plan --offers"
+            " 或 poe2_plan_upgrades 的 offers，预算用崇高石。"
+        )
+    raise RealmUnavailableError(
+        "Live trade",
+        f"{hint} 市集入口 {CN_MARKET_URL}",
+        trade_url=url,
+        league=trade_league(league),
+    )
 
 
 def execute_find_upgrades(
@@ -39,7 +122,13 @@ def execute_find_upgrades(
     limit: int = 10,
     league: str = DEFAULT_LEAGUE,
 ) -> dict[str, Any]:
-    require_international("Live trade upgrades")
+    require_live_market(
+        league,
+        equip_slot=equip_slot,
+        max_price=max_exalted,
+        min_spirit=min_spirit,
+        stats=stat_filters,
+    )
     svc = common.get_build_service()
     if build_source:
         svc.load_build(build_source, slot=slot)
@@ -123,6 +212,7 @@ def _resolve_plan_budgets_exalted(
         amt, unit = parsed
         if unit == "div":
             if div_rate is None:
+                require_live_market(league, query="rates", planning=True)
                 div_rate = common.get_economy_service().get_reference_rates(league).divine_exalted
                 if div_rate is None or div_rate <= 0:
                     raise ValueError(
@@ -146,18 +236,20 @@ def execute_plan_upgrades(
     league: str = DEFAULT_LEAGUE,
 ) -> dict[str, Any]:
     from poe2brain.pob.budget import plan_budget_upgrades
-    from poe2brain.trade.budget_offers import CN_PLAN_HINT, discover_budget_offers
+    from poe2brain.trade.budget_offers import discover_budget_offers
 
     if budgets is None and (not offers or any(o.price_exalted is not None for o in offers)):
         raise ValueError("A budget is required for priced items and live searches")
+    if offers is None:
+        require_live_market(
+            league, equip_slot=equip_slots[0] if equip_slots else None, planning=True
+        )
     ex_budgets = (
         _resolve_plan_budgets_exalted(budgets, league=league) if budgets is not None else []
     )
-    if offers is None:
-        require_international("Live budget upgrade listings", CN_PLAN_HINT)
-    elif include_unfinished:
+    if offers is not None and include_unfinished:
         raise ValueError("Unfinished comparisons require live equipment slots.")
-    elif equip_slots:
+    elif offers is not None and equip_slots:
         raise ValueError("Choose one candidate source: offers or equip_slots.")
     svc = common.get_build_service()
     common.ensure_pob_slot_loaded(svc, slot=slot)
@@ -190,6 +282,7 @@ def execute_price_history(
     query: str, *, league: str, days: int, category: str | None = None
 ) -> dict[str, Any]:
     require_text_for_socket_query(query)
+    require_live_market(league, query=query, category=category)
     return common.get_economy_service().get_price_history(
         query, league=league, days=days, category=category
     )
@@ -208,6 +301,7 @@ def poe2_currency_price(
         if history:
             return execute_price_history(query, league=league, days=days, category=category)
         require_text_for_socket_query(query)
+        require_live_market(league, query=query, category=category)
         econ = common.get_economy_service()
         rates = econ.get_reference_rates(league)
         freshness = (
@@ -571,6 +665,7 @@ def execute_price_check(
     item_text: str, *, league: str, roll_tolerance: float, securable_only: bool, slot: str | None
 ) -> dict[str, Any]:
     require_text_for_socket_query(item_text)
+    require_live_market(league, item_text=item_text, roll_tolerance=roll_tolerance)
     res = common.get_trade_advisor().price_check_item(
         item_text,
         league=league,
@@ -711,7 +806,7 @@ def execute_triage_dump(
     from poe2brain.trade.advisor import TradeAdvisor
     from poe2brain.trade.item_parser import split_multi_item_clipboard_dump
 
-    league = normalize_league_name(league)
+    league = trade_league(league)
     advisor = common.get_trade_advisor() if live_trade else TradeAdvisor()
     split_list = split_multi_item_clipboard_dump(items)
     report = advisor.triage_clipboard_dump(
@@ -1004,6 +1099,8 @@ def execute_trade_link(
         exchange_want=exchange_want,
         exchange_have=exchange_have,
         min_stock=min_stock,
-        trade2_client=common.get_trade2_client() if live else None,
+        trade2_client=common.get_trade2_client()
+        if live and get_game_realm() != GameRealm.CN
+        else None,
     )
     return res.model_dump(mode="json")

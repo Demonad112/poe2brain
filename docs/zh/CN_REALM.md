@@ -33,6 +33,19 @@ uv run poe2 filter validate my-guofu.filter --json
 
 在 WeGame「助手设置 → 游戏辅助」关闭「物品掉落过滤」，再从**国服客户端**的设置打开过滤器目录。把自己的 `.filter` 放到该目录顶层，按原相对路径放好自定义音效，在游戏里选择并重载副本。WeGame 会还原其管理的 `WeGameFilters` 目录；使用个人副本可以保留改动。命令行校验后，还需要在实际国服客户端确认载入和声音。[《流放之路：降临》官方过滤器助手说明（17173 转载）](https://news.17173.com/content/09122025/104535435.shtml)
 
+## 在腾讯市集查装备和通货
+
+只想这次查国服时，用 `--realm cn`。也可以给 CLI 或 MCP 进程设置 `POE2_REALM=cn`。下面两条命令分别查找生命上限至少 80、火焰抗性至少 30%、价格不超过 2 神圣石的蓝玉戒指，以及用崇高石换神圣石的挂单。
+
+```sh
+poe2 --realm cn trade link --base 蓝玉戒指 --stat '生命上限:80' --stat '火焰抗性:30' --sort price_asc --max-price 2神圣石 --offline --json
+poe2 --realm cn trade link --want 神圣石 --have 崇高石 --json
+```
+
+在浏览器打开 `trade_url`。如果登录后筛选条件丢失，请重新打开链接，按 `cn_filter_guide` 核对。国服装备搜索使用「立即购买」。两种链接都在本地生成，`verified=false` 表示没有读取挂单。无需向工具提供登录信息。
+
+`trade check`、`trade upgrades`、`trade plan`、`econ price` 和 `econ rates` 无法自动获取国服报价时会返回 `RealmUnavailableError`。使用 JSON 中的 `browser_url` 去市集核价。已有报价时可按下方示例用 `--offers` 在本地试穿。
+
 ## 国服物价能接到什么程度
 
 | 来源 | 可用范围 | 产品接入建议 |
@@ -42,6 +55,6 @@ uv run poe2 filter validate my-guofu.filter --json
 
 目前 poe2brain 的内置实时市集、经济数据和 poe.ninja 榜单来自国际服。国服玩家可以在本地解析中文装备、比较 PoB2 配装、编辑过滤器；价格建议应显示来源、赛季与时间。
 
-想按预算比较多件装备时，先在腾讯市集确认每件的标价，再把 PoB2 可读取的装备文本（英文底材与词缀）、部位、挂单标识和折合崇高的价格放入 JSON 数组，运行 `poe2 trade plan --slot main --offers offers.json --budget 25 --budget 100 --json`。规划器在本地 PoB2 中试穿整套装备，每个预算分别给出选择。国服使用玩家提供的报价。[报价文件示例](../../.agents/skills/poe2brain/references/trade-economy.md#multi-slot-budget-plans)
+想按预算比较多件装备时，先在腾讯市集确认每件的标价，再把 PoB2 可读取的装备文本（英文底材与词缀）、部位、挂单标识和折合崇高的价格放入 JSON 数组，运行 `poe2 trade plan --slot main --offers offers.json --budget 25 --budget 100 --json`。规划器在本地 PoB2 中试穿整套装备，每个预算分别给出选择。国服使用玩家提供的报价。[报价文件示例](../../.agents/skills/poe2brain/references/trade.md#multi-slot-budget-plans)
 
 如需托管国服行情，先向数据提供方确认可用字段、刷新频率、缓存期限与公开展示权。若要直接对接腾讯，可通过 WeGame 开发者联络渠道请求转介《流放之路：降临》团队，分别询问玩家主动分享的角色数据和只读市集数据授权。[数据提供方](https://poecurrency.top/) · [WeGame 开发者联系方式](https://developer.wegame.com/developer/static/faq_cn.html)

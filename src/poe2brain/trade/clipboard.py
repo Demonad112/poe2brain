@@ -156,6 +156,6 @@ def _split_sections(clipboard: str) -> list[list[str]]:
         if line == "--------":
             if sections[-1]:
                 sections.append([])
-        elif line:
+        elif line and line not in ("无法交易", "不可交易", "無法交易"):
             sections[-1].append(line)
     return [s for s in sections if s]

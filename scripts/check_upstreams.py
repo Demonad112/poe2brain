@@ -353,8 +353,8 @@ def apply_upstream_updates(
     detected_lg = str(report.get("detected_active_league") or "").strip()
     if apply_league and detected_lg and detected_lg != DEFAULT_LEAGUE:
         cfg_text = re.sub(
-            r'DEFAULT_LEAGUE:\s*str\s*=\s*os\.environ\.get\("POE2BRAIN_LEAGUE",\s*"[^"]+"\)',
-            f'DEFAULT_LEAGUE: str = os.environ.get("POE2BRAIN_LEAGUE", "{detected_lg}")',
+            r'CURRENT_LEAGUE\s*=\s*"[^"]+"',
+            f'CURRENT_LEAGUE = "{detected_lg}"',
             cfg_text,
             count=1,
         )

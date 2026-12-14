@@ -8,7 +8,7 @@ from typing import Annotated, Any
 import typer
 
 from poe2brain.cli.common import JsonOpt, _read_item_input, _run_cli, console
-from poe2brain.config import DEFAULT_LEAGUE, normalize_league_name
+from poe2brain.config import DEFAULT_LEAGUE, trade_league
 from poe2brain.models.trade import BudgetObjective, BudgetOffer
 
 
@@ -103,7 +103,10 @@ def econ_price_cmd(
     """Look up live PoE2 CurrencyQuote normalized to {exalted, chaos, divine} (Exalted = 1.0)."""
 
     def _compute() -> dict[str, Any]:
+        from poe2brain.mcp.trade_tools import require_live_market
+
         require_text_for_socket_query(query)
+        require_live_market(league, query=query, category=category)
         econ = get_economy_service()
         rates = econ.get_reference_rates(league)
         quote = econ.get_price(query, league=league, category=category)
@@ -183,6 +186,9 @@ def econ_rates_cmd(
     """Show live Exalted / Chaos / Divine reference ratios and active PoE2 leagues."""
 
     def _compute() -> dict[str, Any]:
+        from poe2brain.mcp.trade_tools import require_live_market
+
+        require_live_market(league, query="rates")
         econ = get_economy_service()
         rates = econ.get_reference_rates(league)
         leagues = econ.list_leagues()
@@ -1107,7 +1113,7 @@ def stash_history_cmd(league: str = DEFAULT_LEAGUE, json_output: JsonOpt = False
             )
         console.print(table)
 
-    _run_cli(json_output, lambda: stash_history(normalize_league_name(league)), _render)
+    _run_cli(json_output, lambda: stash_history(trade_league(league)), _render)
 
 
 @stash_app.command("diff")
@@ -1121,7 +1127,7 @@ def stash_diff_cmd(
 
     _run_cli(
         json_output,
-        lambda: stash_history(normalize_league_name(league), compare_to),
+        lambda: stash_history(trade_league(league), compare_to),
         lambda data: _render_stash_diff(data["diff"]),
     )
 

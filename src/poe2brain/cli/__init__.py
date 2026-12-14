@@ -224,6 +224,7 @@ def _build_typer_app() -> Any:
         _run_cli,
         set_open_browser,
     )
+    from poe2brain.config import GameRealm, realm_override
     from poe2brain.output_guard import (
         OutputControls,
         parse_fields_spec,
@@ -236,6 +237,7 @@ def _build_typer_app() -> Any:
     globals().update(
         {
             "Annotated": Annotated,
+            "GameRealm": GameRealm,
             "JsonOpt": JsonOpt,
             "typer": typer,
         }
@@ -399,6 +401,15 @@ def _build_typer_app() -> Any:
                 pos = cleaned.index("--corrupted") + 1
                 if pos == len(cleaned) or cleaned[pos].startswith("-"):
                     cleaned.insert(pos, "yes")
+            # Trade and economy accept the one-shot realm after the command too.
+            if cleaned[:1] in (["trade"], ["econ"]):
+                for pos, arg in enumerate(cleaned):
+                    if arg == "--":
+                        break
+                    if arg == "--realm" or arg.startswith("--realm="):
+                        end = pos + (2 if arg == "--realm" else 1)
+                        cleaned = cleaned[pos:end] + cleaned[:pos] + cleaned[end:]
+                        break
             ctx.meta["poe2_output_controls"] = controls
             if controls.full or controls.compact:
                 leaf = self._resolve_target_command(ctx, cleaned)
@@ -522,6 +533,9 @@ def _build_typer_app() -> Any:
 
     def _root_callback(
         ctx: typer.Context,
+        realm: Annotated[
+            GameRealm | None, typer.Option("--realm", help="Override the realm for this command.")
+        ] = None,
         version: Annotated[
             bool,
             typer.Option(
@@ -544,6 +558,9 @@ def _build_typer_app() -> Any:
         ] = False,
     ) -> None:
         """Path of Exile 2 intelligence engine for AI agents and power users."""
+        if realm is not None:
+            token = realm_override.set(realm)
+            ctx.call_on_close(lambda: realm_override.reset(token))
         set_open_browser(open_browser)
         if ctx.invoked_subcommand is None:
             _choose_first_realm()
