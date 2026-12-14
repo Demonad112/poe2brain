@@ -1,9 +1,9 @@
 class Poe2brain < Formula
   desc "Path of Exile 2 game data, headless PoB2 calculations and MCP server"
   homepage "https://github.com/lifan-builds/poe2brain"
-  url "https://files.pythonhosted.org/packages/a3/09/eb971a65a9d2b6a8c408059ae7afc8ce77d8c4602773b976816d4ce40c27/poe2brain-0.7.0-py3-none-any.whl", using: :nounzip
-  version "0.7.0"
-  sha256 "03430686f1af57887c7efd2f69d2c7cdcec5f3fb6e4cc2149dba27af133acd1d"
+  url "https://files.pythonhosted.org/packages/a2/d4/2ee06dea9f39849a737aa1fe4092ef5400477e34bb8a60cc39bb7ccfe9cd/poe2brain-0.7.1-py3-none-any.whl", using: :nounzip
+  version "0.7.1"
+  sha256 "b1e10636936c68d460982f6a6700fa8610de230ba98dc55f9940f9f991ff3f7b"
   license "GPL-3.0-only"
 
   depends_on "python@3.13"
