@@ -119,6 +119,11 @@ def run_doctor(
             }
         )
     if not pob_paths.is_ready:
+        pob_fix = (
+            "uv run poe2 bootstrap pob2 --cn"
+            if realm == GameRealm.CN
+            else "uv run poe2 bootstrap pob2"
+        )
         issues.append(
             {
                 "code": "pob2_missing",
@@ -127,7 +132,7 @@ def run_doctor(
                     "(one-time auto-download of MIT PathOfBuilding-PoE2, or pass "
                     "--pob2-app-dir to reuse a custom desktop PoB2 install)."
                 ),
-                "fix": "uv run poe2 bootstrap pob2 --cn",
+                "fix": pob_fix,
             }
         )
     elif pob_commit_ok is False:

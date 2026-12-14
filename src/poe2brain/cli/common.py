@@ -230,6 +230,7 @@ def _run_cli(
     suppress_update_notice: bool = False,
     include_runtime_notices: bool = True,
     full_output: bool = False,
+    prompt_realm: bool = True,
 ) -> None:
     from poe2brain.i18n.resolver import localize_report
     from poe2brain.models.common import Poe2Model
@@ -259,7 +260,7 @@ def _run_cli(
     token = slot_events.set(events)
     try:
         try:
-            if not json_output:
+            if not json_output and prompt_realm:
                 _choose_first_realm()
             result = compute_fn()
             if events:

@@ -363,6 +363,7 @@ return function(ctx)
 				confirmed = self.confirmed and "true" or nil,
 				preserveQuestRewards = self.preserveQuestRewards and "true" or nil,
 				unresolvedEquipment = joinPipeList(self.unresolvedEquipment),
+				unresolvedSkills = joinPipeList(self.unresolvedSkills),
 				unplacedChakraRunes = joinPipeList(self.unplacedChakraRunes),
 				ambiguousGrantedSkills = joinPipeList(self.ambiguousGrantedSkills),
 				unmodeled10Elements = joinPipeList(self.unmodeled10Elements),
@@ -370,7 +371,7 @@ return function(ctx)
 			}
 		end
 		if cur.sourceSocketGroup or cur.confirmed or cur.preserveQuestRewards
-			or cur.unresolvedEquipment or cur.unplacedChakraRunes or cur.ambiguousGrantedSkills
+			or cur.unresolvedEquipment or cur.unresolvedSkills or cur.unplacedChakraRunes or cur.ambiguousGrantedSkills
 			or cur.unmodeled10Elements or cur.renamedGems10 then
 			build.savers.Poe2Brain = cur
 		else
@@ -399,13 +400,14 @@ return function(ctx)
 		build.viewMode = "NOTES"
 		local remap = ctx.bindImportedGrantedSkills()
 		local unmodeled, renamed
-		local sourceGroup, confirmed, unresolvedEq, unplacedChakra, ambiguousGrants, preserveQuestRewards
+		local sourceGroup, confirmed, unresolvedEq, unresolvedSk, unplacedChakra, ambiguousGrants, preserveQuestRewards
 		for _, node in ipairs(build.xmlSectionList) do
 			if node.elem == "Poe2Brain" then
 				sourceGroup = tonumber(node.attrib.sourceSocketGroup)
 				confirmed = node.attrib.confirmed == "true"
 				preserveQuestRewards = node.attrib.preserveQuestRewards == "true"
 				unresolvedEq = splitPipeList(node.attrib.unresolvedEquipment)
+				unresolvedSk = splitPipeList(node.attrib.unresolvedSkills)
 				unplacedChakra = splitPipeList(node.attrib.unplacedChakraRunes)
 				ambiguousGrants = splitPipeList(node.attrib.ambiguousGrantedSkills)
 				unmodeled = splitPipeList(node.attrib.unmodeled10Elements)
@@ -415,13 +417,14 @@ return function(ctx)
 		-- PoB has already remapped the saved index when it merged grant groups.
 		if remap and sourceGroup then sourceGroup = remap[sourceGroup] end
 		local keepSource = (sourceGroup and (confirmed or sourceGroup ~= build.mainSocketGroup)) and sourceGroup or nil
-		if keepSource or unresolvedEq or unplacedChakra or ambiguousGrants or preserveQuestRewards or unmodeled or renamed then
+		if keepSource or unresolvedEq or unresolvedSk or unplacedChakra or ambiguousGrants or preserveQuestRewards or unmodeled or renamed then
 			local cur = build.savers.Poe2Brain or {}
 			ctx.setPoe2BrainMeta({
 				sourceSocketGroup = keepSource,
 				confirmed = confirmed or nil,
 				preserveQuestRewards = preserveQuestRewards,
 				unresolvedEquipment = unresolvedEq or cur.unresolvedEquipment,
+				unresolvedSkills = unresolvedSk or cur.unresolvedSkills,
 				unplacedChakraRunes = unplacedChakra or cur.unplacedChakraRunes,
 				ambiguousGrantedSkills = ambiguousGrants or cur.ambiguousGrantedSkills,
 				unmodeled10Elements = unmodeled or cur.unmodeled10Elements,
@@ -611,12 +614,12 @@ return function(ctx)
 		local rarity = "RARE"
 		local firstTag = noteText:match("^<([^>]+)>")
 		if firstTag then
-			local low = firstTag:lower()
+			local low = firstTag:lower():gsub("%s+", "")
 			if low:find("unique") or low:find("af6025") or low:find("175,96,37") then
 				rarity = "UNIQUE"
 			elseif low:find("magic") or low:find("8888ff") or low:find("136,136,255") then
 				rarity = "MAGIC"
-			elseif low:find("normal") or low:find("c8c8c8") then
+			elseif low:find("normal") or low:find("c8c8c8") or low:find("200,200,200") then
 				rarity = "NORMAL"
 			end
 		end
@@ -642,12 +645,33 @@ return function(ctx)
 			return nil
 		end
 		-- Check whether line 1 or line 2 is a known PoE2 base item
+		local baseTable = ctx.build.data.itemBasesByName or ctx.build.data.itemBases
 		local baseIdx = nil
 		for i = 1, math.min(3, #lines) do
 			if (ctx.build.data.itemBasesByName and ctx.build.data.itemBasesByName[lines[i]])
 				or (ctx.build.data.itemBases and ctx.build.data.itemBases[lines[i]]) then
 				baseIdx = i
 				break
+			end
+		end
+		if not baseIdx and baseTable then
+			-- Magic items (including Flasks and Charms) carry Prefix + BaseType + Suffix on line 1.
+			local line1 = lines[1]
+			local bestLen = 0
+			for bName in pairs(baseTable) do
+				if type(bName) == "string" and #bName > bestLen and #bName <= #line1 then
+					local s, e = line1:find(bName, 1, true)
+					if s then
+						local leftOk = (s == 1) or line1:sub(s - 1, s - 1):match("%s")
+						local rightOk = (e == #line1) or line1:sub(e + 1, e + 1):match("%s")
+						if leftOk and rightOk then
+							bestLen = #bName
+						end
+					end
+				end
+			end
+			if bestLen > 0 then
+				baseIdx = 1
 			end
 		end
 		if not baseIdx then

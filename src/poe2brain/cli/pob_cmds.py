@@ -1689,14 +1689,17 @@ def pob_export_cmd(
     """Export PoB2 code, XML, GGG .build JSON, leveling milestones or an offline HTML guide."""
 
     def _compute() -> dict[str, Any]:
-        if fmt not in (
+        fmt_aliases = {"build": "ggg_json", ".build": "ggg_json", "ggg_build": "ggg_json"}
+        norm_fmt = fmt_aliases.get(fmt.strip().lower(), fmt)
+        if norm_fmt not in (
             "code", "xml", "ggg_json", "ggg_build_pack", "leveling_order", "learning_html"
         ):
             raise ValueError(
                 f"Unsupported --format {fmt!r}; "
-                "expected code, xml, ggg_json, ggg_build_pack, leveling_order, learning_html."
+                "expected code, xml, ggg_json (alias: ggg_build/build), ggg_build_pack, "
+                "leveling_order, learning_html."
             )
-        res = execute_pob_export(get_build_service(), slot, fmt)
+        res = execute_pob_export(get_build_service(), slot, norm_fmt)
         if out_file is not None:
             out_file.parent.mkdir(parents=True, exist_ok=True)
             out_file.write_text(res["exported"], encoding="utf-8")

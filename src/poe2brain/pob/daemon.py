@@ -289,22 +289,41 @@ def _daemon_format_error(exc: Exception) -> dict[str, Any]:
     err_type = type(exc).__name__
     msg = str(exc)
     if isinstance(exc, Pob2BridgeError):
-        hint = (
-            "Check build share code or item base name (avoid PoE1 or 0.1 'Expert ' bases) "
-            "or run './scripts/bootstrap_pob2.sh' if the PoB2 runtime is missing."
-        )
+        msg_low = msg.lower()
+        if any(
+            tok in msg_low
+            for tok in ("no element found", "invalid pob2 xml", "not well-formed", "syntax error")
+        ):
+            hint = (
+                "Check that the build XML / share code is complete and well-formed "
+                "(<PathOfBuilding2> root), or re-export from Path of Building 2."
+            )
+        else:
+            hint = (
+                "Check build share code or item base name (avoid PoE1 or 0.1 'Expert ' bases) "
+                "or run 'poe2 bootstrap pob2' if the PoB2 runtime is missing."
+            )
+    elif isinstance(exc, FileNotFoundError):
+        hint = "Verify the file path exists and is readable."
     elif isinstance(exc, LookupError) and not isinstance(exc, KeyError):
         msg_low = msg.lower()
-        hint = (
-            "Use 'poe2 ninja search' / poe2_ninja_search() or "
-            "'poe2 ninja snapshots' / poe2_ninja_snapshots() to verify account tag "
-            "(Account-1234), character name, and overview snapshot."
-            if ("poe.ninja" in msg_low or "overview" in msg_low)
-            else (
+        if "poe.ninja" in msg_low or "overview" in msg_low:
+            hint = (
+                "Use 'poe2 ninja search' / poe2_ninja_search() or "
+                "'poe2 ninja snapshots' / poe2_ninja_snapshots() to verify account tag "
+                "(Account-1234), character name, and overview snapshot."
+            )
+        elif "ascendancy" in msg_low or "class" in msg_low:
+            hint = (
                 "Run 'poe2 wiki ascendancy' / poe2_inspect_ascendancy() with no arguments to list "
                 "all playable PoE2 classes and Ascendancies."
             )
-        )
+        else:
+            hint = "Run 'poe2 wiki search <query>' to locate matching PoE2 entities."
+    elif isinstance(exc, KeyError):
+        if len(exc.args) == 1 and isinstance(exc.args[0], str):
+            msg = exc.args[0]
+        hint = "Verify input parameters against 'poe2 wiki' or SKILL.md."
     else:
         hint = "Verify input parameters against 'poe2 wiki' or SKILL.md."
     return {
@@ -1337,6 +1356,10 @@ class Pob2SocketDaemon:
                 raw_text = cand.read_text(encoding="utf-8").strip()
                 inferred_name = inferred_name or cand.stem
             else:
+                from poe2brain.pob.local_sync import looks_like_build_file_path
+
+                if looks_like_build_file_path(source):
+                    raise FileNotFoundError(f"Build file not found: {source}")
                 raw_text = source
             xml = normalize_export_item_modifiers(_daemon_decode_pob2_xml(raw_text))
             load_params: dict[str, Any] = {

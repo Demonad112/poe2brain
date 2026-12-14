@@ -1061,13 +1061,27 @@ def rank_support_gems(
         "topN": top_n if top_n and top_n >= 1 else 15,
     }
     if check_support is not None:
-        params["checkSupport"] = check_support.strip()
+        raw_check = check_support.strip()
+        if raw_check and not raw_check.isascii():
+            from poe2brain.i18n.resolver import resolve_entity
+
+            resolved_check = resolve_entity(raw_check, category="skill")
+            if resolved_check:
+                raw_check = resolved_check
+        params["checkSupport"] = raw_check
     if norm_group_index is not None:
         params["groupIndex"] = norm_group_index
     if norm_replace_slot is not None:
         params["gemSlot"] = norm_replace_slot
     if replace_gem and str(replace_gem).strip():
-        params["replaceGem"] = str(replace_gem).strip()
+        raw_replace = str(replace_gem).strip()
+        if not raw_replace.isascii():
+            from poe2brain.i18n.resolver import resolve_entity
+
+            resolved_replace = resolve_entity(raw_replace, category="skill")
+            if resolved_replace:
+                raw_replace = resolved_replace
+        params["replaceGem"] = raw_replace
     if norm_max_tier is not None:
         params["maxTier"] = norm_max_tier
 

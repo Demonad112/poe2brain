@@ -64,6 +64,10 @@ class _LightPobService(PobOperations):
                 text = cand.read_text(encoding="utf-8")
                 inferred_name = inferred_name or cand.stem
             else:
+                from poe2brain.pob.local_sync import looks_like_build_file_path
+
+                if looks_like_build_file_path(raw_str):
+                    raise FileNotFoundError(f"Build file not found: {raw_str}")
                 text = raw_str
         stripped = text.strip()
         if stripped.startswith("{"):

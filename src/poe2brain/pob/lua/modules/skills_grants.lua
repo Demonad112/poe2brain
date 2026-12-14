@@ -582,6 +582,7 @@ return function(ctx)
 			skillGroupConfirmed = meta.confirmed or false,
 			sourceSocketGroup = meta.sourceSocketGroup or build.mainSocketGroup,
 			unresolvedEquipment = meta.unresolvedEquipment or {},
+			unresolvedSkills = meta.unresolvedSkills or {},
 			unplacedChakraRunes = meta.unplacedChakraRunes or {},
 			filledChakraSlots = filledChakra,
 			emptyChakraSlots = emptyChakra,

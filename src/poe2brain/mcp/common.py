@@ -591,32 +591,72 @@ def format_domain_error(
             ),
         }
     elif isinstance(exc, Pob2BridgeError):
+        msg_low = str(exc).lower()
+        xml_tokens = ("no element found", "invalid pob2 xml", "not well-formed", "syntax error")
+        if any(tok in msg_low for tok in xml_tokens):
+            pob_hint = (
+                "Check that the build XML / share code is complete and well-formed "
+                "(<PathOfBuilding2> root), or re-export from Path of Building 2."
+            )
+        else:
+            pob_hint = (
+                "Check build share code or item base name (avoid PoE1 or 0.1 'Expert ' bases) "
+                "or run 'poe2 bootstrap pob2' if the PoB2 runtime is missing."
+            )
         payload = {
             "ok": False,
             "error": str(exc),
             "error_type": "Pob2BridgeError",
-            "hint": (
-                "Check build share code or item base name (avoid PoE1 or 0.1 'Expert ' bases) "
-                "or run './scripts/bootstrap_pob2.sh' if the PoB2 runtime is missing."
-            ),
+            "hint": pob_hint,
+        }
+    elif isinstance(exc, FileNotFoundError):
+        payload = {
+            "ok": False,
+            "error": str(exc),
+            "error_type": "FileNotFoundError",
+            "hint": "Verify the file path exists and is readable.",
         }
     elif isinstance(exc, LookupError) and not isinstance(exc, KeyError):
         msg_low = str(exc).lower()
-        hint = (
-            "Use 'poe2 ninja search' / poe2_ninja_search() or "
-            "'poe2 ninja snapshots' / poe2_ninja_snapshots() to verify account tag "
-            "(Account-1234), character name, and overview snapshot."
-            if ("poe.ninja" in msg_low or "overview" in msg_low)
-            else (
+        if "poe.ninja" in msg_low or "overview" in msg_low:
+            hint = (
+                "Use 'poe2 ninja search' / poe2_ninja_search() or "
+                "'poe2 ninja snapshots' / poe2_ninja_snapshots() to verify account tag "
+                "(Account-1234), character name, and overview snapshot."
+            )
+        elif "ascendancy" in msg_low or "class" in msg_low:
+            hint = (
                 "Run 'poe2 wiki ascendancy' / poe2_inspect_ascendancy() with no arguments to list "
                 "all playable PoE2 classes and Ascendancies."
             )
-        )
+        elif "boss" in msg_low:
+            hint = "Run 'poe2 wiki boss' with no arguments to list all PoE2 pinnacle bosses."
+        elif "anoint" in msg_low or "notable" in msg_low:
+            hint = (
+                "Use 'poe2 wiki search <query>' to find the exact Notable name, "
+                "or pass 3 Liquid Emotions via --emotions 'E1,E2,E3'."
+            )
+        elif "gem" in msg_low or "unique" in msg_low or "base" in msg_low:
+            hint = "Run 'poe2 wiki search <query>' to search live PoE2 gems, uniques, and bases."
+        else:
+            hint = "Run 'poe2 wiki search <query>' to locate matching PoE2 entities."
         payload = {
             "ok": False,
             "error": str(exc),
             "error_type": type(exc).__name__,
             "hint": hint,
+        }
+    elif isinstance(exc, KeyError):
+        clean_msg = (
+            exc.args[0]
+            if len(exc.args) == 1 and isinstance(exc.args[0], str)
+            else str(exc)
+        )
+        payload = {
+            "ok": False,
+            "error": clean_msg,
+            "error_type": "KeyError",
+            "hint": "Verify input parameters against 'poe2 wiki' or SKILL.md.",
         }
     elif isinstance(exc, httpx.HTTPError):
         payload = {
