@@ -2,7 +2,7 @@
 
 ## First run
 
-Use `uvx --from poe2brain poe2 doctor` with the published 0.6.1 wheel.
+Use `uvx --from poe2brain poe2 doctor` with the published 0.7.0 wheel.
 For repeated use, install with `uv tool install poe2brain` and run `poe2 doctor`.
 The package includes SQLite. Only calculation workflows need the PoB2 runtime.
 Run `poe2 bootstrap pob2` once while online. Add `--cn` for the China mirrors.
@@ -44,7 +44,7 @@ uv run poe2 craft odds --base "Attuned Wand" --ilvl 82 --target "T1 Spell Damage
 
 ## 中文速查
 
-已发布的 0.6.1 可用 `uvx --from poe2brain poe2 doctor` 自检。离线查资料无需下载 PoB2。要算伤害，联网运行一次 `poe2 bootstrap pob2 --cn`。
+已发布的 0.7.0 可用 `uvx --from poe2brain poe2 doctor` 自检。离线查资料无需下载 PoB2。要算伤害，联网运行一次 `poe2 bootstrap pob2 --cn`。
 
 以下命令使用本分支源码。切到仓库目录运行 `uv sync`。用 `uv run poe2 setup-mcp --client opencode --dry-run` 预览路径和配置，去掉 `--dry-run` 写入，重启客户端。Claude 桌面版选 `claude-desktop`，Claude Code 选 `claude`。
 

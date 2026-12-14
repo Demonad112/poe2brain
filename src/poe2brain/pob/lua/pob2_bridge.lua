@@ -228,20 +228,14 @@ do
 					end
 					local consumed = false
 					return {
-						read = function(_, fmt)
+						read = function()
 							if consumed then
 								return nil
-							end
-							if fmt == "*a" or fmt == "a" or fmt == nil then
-								consumed = true
-								return cachedTree10Lua
 							end
 							consumed = true
 							return cachedTree10Lua
 						end,
-						close = function()
-							return true
-						end,
+						close = function() return true end,
 					}
 				end
 				return origIoOpen(path, mode)
@@ -268,7 +262,16 @@ do
 			.. "appliedSockets = appliedSockets or {}\n"
 			.. "appliedSockets[rad.nodeId] = true\n%2\ncache = %3%4\nend"
 	)
-	if count == 1 then
+	-- PoB2 #2761 now supplies wildcard attacks. When both an equipment
+	-- default and a separate active group have supports, keep both links.
+	local attacks
+	patched, attacks = patched:gsub("if group and legacyGroup then", [[
+		if group and legacyGroup and group.source == "Default Attack" and not legacyGroup.source
+			and #group.gemList > 1 and #legacyGroup.gemList > 1 then
+			legacyGroup = nil
+		end
+		if group and legacyGroup then]])
+	if count == 1 or attacks == 1 then
 		package.preload["Modules.CalcSetup"] = assert(loadstring(patched, "@" .. path))
 	end
 end

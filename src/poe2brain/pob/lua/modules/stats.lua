@@ -980,6 +980,13 @@ return function(ctx)
 			items = extractItemsInfo(params and params.includeItemRaw == true),
 			config = extractConfigInfo(),
 		}
+		if params and params.includeLockedNodes then
+			local locked = {}
+			for id, node in pairs(ctx.build.spec.nodes) do
+				if ctx.lockedReason(ctx.build.spec, node) then locked[#locked + 1] = id end
+			end
+			out.tree.lockedNodeIds = locked
+		end
 		if params and params.includeWeaponSwap == true then
 			out.weaponSwap = computeWeaponSwapInfo(statsOut)
 		end

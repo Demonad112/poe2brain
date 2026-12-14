@@ -15,6 +15,65 @@ return function(ctx)
 	local stripPobColorCodes = ctx.stripPobColorCodes
 	local checkParentAlive = ctx.checkParentAlive
 
+	-- Native pathfinding checks access, but direct calculator overrides and
+	-- disconnected allocations bypass it. Use the loaded spec for both.
+	local function lockedReason(spec, node, changed)
+		local function allocated(id)
+			if changed and changed[id] ~= nil then return changed[id] end
+			return spec.allocNodes[id] ~= nil
+		end
+		local rule = node.unlockConstraint
+		if rule then
+			if rule.ascendancy and rule.ascendancy ~= spec.curAscendClassName then
+				return "requires " .. rule.ascendancy .. " ascendancy"
+			end
+			for _, id in ipairs(rule.nodes) do
+				if not allocated(id) then return "requires passive " .. id end
+			end
+		end
+		local variant = node.variantRequirement
+		if variant then
+			local override = spec.hashOverrides[variant.nodeId]
+			if not variant.effectId or not allocated(variant.nodeId) or not override
+				or override.variantEffectId ~= variant.effectId then
+				return "requires matching variant of passive " .. variant.nodeId
+			end
+		end
+	end
+	ctx.lockedReason = lockedReason
+
+	-- Validate the whole request before touching the slot or its undo stack.
+	function ctx.orderPassives(spec, additions, removals)
+		local changed, pending, ordered = {}, {}, {}
+		for _, id in ipairs(removals or {}) do changed[tonumber(id)] = false end
+		for _, raw in ipairs(additions) do
+			local id = tonumber(raw)
+			if not id or not spec.nodes[id] then error("Unknown passive nodeId " .. tostring(raw), 0) end
+			pending[id] = true
+		end
+		local function visit(id)
+			local node = spec.nodes[id]
+			pending[id] = nil
+			local rule = node.unlockConstraint
+			if rule then
+				for _, parent in ipairs(rule.nodes) do
+					if pending[parent] then visit(parent) end
+				end
+			end
+			local variant = node.variantRequirement
+			if variant and pending[variant.nodeId] then visit(variant.nodeId) end
+			local reason = lockedReason(spec, node, changed)
+			if reason then error("Passive " .. id .. " " .. reason, 0) end
+			ordered[#ordered + 1] = id
+			changed[id] = true
+		end
+		for _, raw in ipairs(additions) do
+			local id = tonumber(raw)
+			if pending[id] then visit(id) end
+		end
+		return ordered
+	end
+
 	local function buildStatComparisonFromBefore(baseOut, before, newOut)
 		local after = ctx.extractStatsTable(newOut)
 
@@ -2194,7 +2253,7 @@ return function(ctx)
 					local nid = tonumber(rawId)
 					local node = nid and nodesTbl[nid] or nil
 					outResults[idx] = { nodeId = nid or rawId, ok = false }
-					if node then
+					if node and not lockedReason(build.spec, node) then
 						if nodeNeedsExactPerform(node, false) then
 							exactSeen[idx] = true
 							exactIndices[#exactIndices + 1] = idx
@@ -2232,7 +2291,7 @@ return function(ctx)
 					checkParentAlive()
 					local nid = tonumber(rawIds[idx])
 					local node = nid and nodesTbl[nid] or nil
-					if node then
+					if node and not lockedReason(build.spec, node) then
 						local okE, afterVal, delta, pct = evalNodeExact(node)
 						if okE then
 							outResults[idx] = {
@@ -2250,7 +2309,7 @@ return function(ctx)
 					if idx % 16 == 0 then checkParentAlive() end
 					local nid = tonumber(rawId)
 					local node = nid and nodesTbl[nid] or nil
-					if node then
+					if node and not lockedReason(build.spec, node) then
 						local okE, afterVal, delta, pct = evalNodeExact(node)
 						if okE then
 							outResults[idx] = {
@@ -2325,7 +2384,7 @@ return function(ctx)
 		local addedDetails = {}
 		local removedDetails = {}
 
-		for _, rawId in ipairs((params and params.addNodeIds) or {}) do
+		for _, rawId in ipairs(ctx.orderPassives(build.spec, params.addNodeIds or {}, params.removeNodeIds)) do
 			local nid = tonumber(rawId)
 			local node = nid and build.spec.nodes[nid]
 			if not node then
@@ -2514,7 +2573,7 @@ return function(ctx)
 				if loopCounter % 32 == 0 then checkParentAlive() end
 				local isTargetType = (node.type == "Notable") or (includeKeystones and node.type == "Keystone")
 				local canAnoint = (sortBy ~= "anoint") or (type(node.recipe) == "table" and #node.recipe > 0 and not grantedPassives[nodeId])
-				if isTargetType and canAnoint and not node.ascendancyName and not node.alloc and node.modKey and node.modKey ~= "" then
+				if isTargetType and canAnoint and not lockedReason(build.spec, node) and not node.ascendancyName and not node.alloc and node.modKey and node.modKey ~= "" then
 					local dist = tonumber(node.pathDist) or 1000
 					if sortBy == "anoint" or dist <= maxPathDist then
 						if not singleCache[node.modKey] then
@@ -2657,15 +2716,11 @@ return function(ctx)
 		local slotName = ctx.normalizeSlotName(params, "slot")
 		local entry = ctx.ensureSlot(slotName, true)
 		local build = ctx.build
+		local allocated = ctx.orderPassives(build.spec, params.nodeIds)
 		ctx.pushUndoSnapshot(entry)
 		build.spec:BuildAllDependsAndPaths()
-		local allocated = {}
-		for _, rawId in ipairs(params.nodeIds) do
-			local nid = tonumber(rawId)
-			local node = nid and build.spec.nodes[nid]
-			if not node then
-				error("Unknown passive nodeId " .. tostring(rawId), 0)
-			end
+		for _, nid in ipairs(allocated) do
+			local node = build.spec.nodes[nid]
 			if params.connectPath ~= false and node.path and #node.path > 0 then
 				build.spec:AllocNode(node)
 			else
@@ -2673,7 +2728,6 @@ return function(ctx)
 				build.spec.allocNodes[nid] = node
 				build.spec:BuildAllDependsAndPaths()
 			end
-			allocated[#allocated + 1] = nid
 		end
 		ctx.finalizeSlotMutation(entry)
 		return {
@@ -2725,7 +2779,7 @@ return function(ctx)
 		local matches = {}
 		for nodeId, node in pairs(build.spec.nodes or {}) do
 			if type(nodeId) == "number" and node.dn and node.dn ~= "" then
-				if (not onlyType or node.type == onlyType)
+				if not lockedReason(build.spec, node) and (not onlyType or node.type == onlyType)
 					and (not anointableOnly or (not node.alloc and not node.ascendancyName and type(node.recipe) == "table" and #node.recipe > 0)) then
 					local hit = (q == "") or (node.dn:lower():find(q, 1, true) ~= nil)
 					if not hit and node.sd then
@@ -2979,6 +3033,18 @@ return function(ctx)
 		{ radiusIndex = 12, ringIndex = 8, label = "Massive Ring (1800-2100)" },
 	}
 
+	-- Equal gains are common for overlapping rings. Prefer saving travel points,
+	-- then use the same stable socket and ring order before and after refinement.
+	local function betterRadiusCandidate(a, b)
+		if math.abs(a.perPointDelta - b.perPointDelta) > 1e-4 then
+			return a.perPointDelta > b.perPointDelta
+		end
+		if a.delta ~= b.delta then return a.delta > b.delta end
+		if a.normalPointsSaved ~= b.normalPointsSaved then return a.normalPointsSaved > b.normalPointsSaved end
+		if a.socketNodeId ~= b.socketNodeId then return a.socketNodeId < b.socketNodeId end
+		return a.ringIndex < b.ringIndex
+	end
+
 	methods.rank_radius_jewel_sockets = function(params)
 		local slotName = ctx.normalizeSlotName(params, "slot")
 		ctx.ensureSlot(slotName, false)
@@ -3082,7 +3148,7 @@ return function(ctx)
 		local qualifyingSockets = {}
 		for nodeId, sockNode in pairs(specNodes) do
 			local isSocket = (sockNode.type == "Socket" or sockNode.isJewelSocket == true) and not sockNode.ascendancyName
-			if isSocket and type(sockNode.nodesInRadius) == "table" then
+			if isSocket and not lockedReason(build.spec, sockNode) and type(sockNode.nodesInRadius) == "table" then
 				local sockAlloc = sockNode.alloc == true
 				local sockDist = sockAlloc and 0 or (tonumber(sockNode.pathDist) or 1000)
 				if sockDist <= maxSocketDist then
@@ -3131,7 +3197,7 @@ return function(ctx)
 				local nearUnallocNotables = {}
 				for rId, rawNode in pairs(inRadius) do
 					local rNode = specNodes[rId] or rawNode
-					if not rNode.ascendancyName then
+					if not rNode.ascendancyName and not lockedReason(build.spec, rNode) then
 						if rNode.alloc then
 							if rNode.type == "Notable" then
 								allocNotables[#allocNotables + 1] = stripPobColorCodes(rNode.dn or tostring(rNode.id))
@@ -3209,7 +3275,7 @@ return function(ctx)
 				local allocSmalls = 0
 				for rId, rawNode in pairs(inRadius) do
 					local rNode = specNodes[rId] or rawNode
-					if not rNode.ascendancyName then
+					if not rNode.ascendancyName and not lockedReason(build.spec, rNode) then
 						if rNode.type == "Keystone" then
 							keystonesInRad[#keystonesInRad + 1] = rNode
 						elseif rNode.alloc then
@@ -3292,7 +3358,7 @@ return function(ctx)
 						local savedTravelPts = 0
 						for rId, rawNode in pairs(inRing) do
 							local rNode = specNodes[rId] or rawNode
-							if rNode.type == "Notable" and not rNode.ascendancyName and not rNode.alloc and rNode.modKey and rNode.modKey ~= "" then
+							if rNode.type == "Notable" and not rNode.ascendancyName and not lockedReason(build.spec, rNode) and not rNode.alloc and rNode.modKey and rNode.modKey ~= "" then
 								local sDelta = singleDeltaCache[rNode.modKey]
 								if sDelta == nil then
 									nodeEvalCount = nodeEvalCount + 1
@@ -3358,12 +3424,7 @@ return function(ctx)
 			end
 		end
 
-		table.sort(candidates, function(a, b)
-			if math.abs(a.perPointDelta - b.perPointDelta) > 1e-4 then
-				return a.perPointDelta > b.perPointDelta
-			end
-			return a.delta > b.delta
-		end)
+		table.sort(candidates, betterRadiusCandidate)
 
 		local refineCount = math.min(#candidates, topN)
 		for i = 1, refineCount do
@@ -3415,12 +3476,7 @@ return function(ctx)
 					c.perPointDelta, c.perPointPct = c.delta, c.pct
 				end
 			end
-			table.sort(candidates, function(a, b)
-				if math.abs(a.perPointDelta - b.perPointDelta) > 1e-4 then
-					return a.perPointDelta > b.perPointDelta
-				end
-				return a.delta > b.delta
-			end)
+			table.sort(candidates, betterRadiusCandidate)
 		end
 
 		local trimmed = {}
@@ -3431,12 +3487,7 @@ return function(ctx)
 			trimmed[i] = c
 		end
 
-		table.sort(trimmed, function(a, b)
-			if math.abs(a.perPointDelta - b.perPointDelta) > 1e-4 then
-				return a.perPointDelta > b.perPointDelta
-			end
-			return a.delta > b.delta
-		end)
+		table.sort(trimmed, betterRadiusCandidate)
 
 		collectgarbage("collect")
 
@@ -3490,7 +3541,7 @@ return function(ctx)
 
 		local matches = {}
 		for nodeId, node in pairs(build.spec.nodes or {}) do
-			if (node.type == "Notable" or node.type == "Keystone") and not node.ascendancyName and not node.alloc then
+			if (node.type == "Notable" or node.type == "Keystone") and not node.ascendancyName and not node.alloc and not lockedReason(build.spec, node) then
 				local dist = tonumber(node.pathDist) or 1000
 				if dist <= maxDist then
 					local hay = ((node.dn or "") .. "\n" .. table.concat(node.sd or {}, "\n")):lower()

@@ -96,7 +96,7 @@ def test_skill_readme_mcp_and_cli_catalogs() -> None:
     assert "CN_REALM.md" not in skill_text
     assert (REPO_ROOT / "docs" / "zh" / "CN_REALM.md").is_file()
 
-    assert f"{full_count} MCP tools" in skill_text
+    assert "tools/list" in skill_text and "poe2_module" in skill_text
 
     def count_commands(cmd):
         if not isinstance(cmd, TyperGroup):
@@ -105,7 +105,7 @@ def test_skill_readme_mcp_and_cli_catalogs() -> None:
         return sum(count_commands(cmd.get_command(ctx, name)) for name in cmd.list_commands(ctx))
 
     cli_count = count_commands(get_command(app))
-    assert f"{cli_count} CLI commands" in skill_text
+    assert "poe2 --help" in skill_text
     assert f"{cli_count} CLI commands" in readme_text
     assert f"{cli_count} 个 CLI 命令" in readme_zh_text
     assert f"{full_count} MCP tools" in readme_text

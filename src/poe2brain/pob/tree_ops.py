@@ -8,6 +8,7 @@ import json
 import re
 from collections import deque
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -282,7 +283,9 @@ def load_passive_tree_graph(
 def _build_passives(
     service: BuildService, slot: str, tree_path: Path | str | None
 ) -> tuple[PassiveTree, set[int], dict[str, Any]]:
-    summary = service.bridge.call("get_build_summary", {"slot": slot, "includeItemRaw": False})
+    summary = service.bridge.call(
+        "get_build_summary", {"slot": slot, "includeItemRaw": False, "includeLockedNodes": True}
+    )
     tree = summary["tree"]
     graph = load_passive_tree_graph(tree_path, version=tree.get("treeVersion"))
     if graph is None:
@@ -293,6 +296,10 @@ def _build_passives(
     for ws in (1, 2, 3):
         if ws != active:
             allocated.difference_update(map(int, tree.get(f"weaponSet{ws}NodeIds", ())))
+    # Keep the cached graph shared across builds immutable.
+    if locked := tree.get("lockedNodeIds"):
+        graph = replace(graph, passive_ids=graph.passive_ids.difference(locked))
+        allocated.difference_update(locked)
     return graph, allocated, summary
 
 

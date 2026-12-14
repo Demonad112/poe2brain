@@ -612,6 +612,20 @@ return function(ctx, catalog, core)
 				self.craftedQuality = nil
 			end
 
+			-- PoB2 #2761 resolves the default skill from the implicit display line
+			-- separately from explicit item grants. Preserve the original for toggles.
+			local isTarge = self.base and self.base.tags and self.base.tags.str_dex_shield
+			if isTarge then
+				for _, mod in ipairs(self.implicitModLines) do
+					if overlayOn and mod.line:lower() == "grants skill: raise shield" then
+						mod._p10OriginalGrant = mod.line
+						mod.line = "Grants Skill: Parry"
+					elseif not overlayOn and mod._p10OriginalGrant then
+						mod.line, mod._p10OriginalGrant = mod._p10OriginalGrant, nil
+					end
+				end
+			end
+
 			local savedModLines = nil
 			if (overlayOn or useUniqueFixes10()) and (self.rarity == "UNIQUE" or self.rarity == "RELIC") then
 				local titleLow = normKey(self.title or self.name or "")
@@ -653,7 +667,7 @@ return function(ctx, catalog, core)
 			end
 
 			-- Targe Parry skill grant
-			if self.base and self.base.tags and self.base.tags.str_dex_shield == true and type(self.grantedSkills) == "table" then
+			if isTarge then
 				for _, granted in ipairs(self.grantedSkills) do
 					if granted.skillId == "ShieldBlockPlayer" then
 						granted.skillId = "ParryPlayer"

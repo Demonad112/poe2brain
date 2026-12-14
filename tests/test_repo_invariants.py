@@ -136,3 +136,27 @@ def test_fast_common_fallbacks_stay_synced_with_config() -> None:
 
     assert _fast_common._POB2_PINNED_COMMIT_FALLBACK == POB2_PINNED_COMMIT
     assert _fast_common._DEFAULT_LEAGUE_FALLBACK == "Conquerors of Wraeclast"
+
+
+def test_legal_header_requires_both_canonical_lines_at_start(tmp_path: Path) -> None:
+    from runpy import run_path
+
+    has_header = run_path(str(REPO_ROOT / "scripts/check_legal.py"))["has_legal_header"]
+    source = tmp_path / "example.py"
+    spdx = "# SPDX-License-Identifier: GPL-3.0-only"
+    notice = (
+        "# Copyright (C) 2026 lifan-builds. poe2brain; "
+        "Section 7 attribution terms in ATTRIBUTION.md."
+    )
+    for text in (
+        "",
+        spdx,
+        f"{notice}\n{spdx}",
+        f"\n{spdx}\n{notice}",
+        f"{spdx} OR MIT\n{notice}",
+        f"{spdx}\n# See ATTRIBUTION.md",
+    ):
+        source.write_text(text, encoding="utf-8")
+        assert not has_header(source)
+    source.write_bytes(f"{spdx}\r\n{notice}\r\npass\r\n".encode())
+    assert has_header(source)

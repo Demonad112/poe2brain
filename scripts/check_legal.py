@@ -27,6 +27,15 @@ REQUIRED_LEGAL_FILES = (
 )
 
 EXPECTED_SPDX = "SPDX-License-Identifier: GPL-3.0-only"
+HEADER = [
+    f"# {EXPECTED_SPDX}",
+    "# Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.",
+]
+
+
+def has_legal_header(path: Path) -> bool:
+    with path.open(encoding="utf-8") as source:
+        return [source.readline().rstrip("\n") for _ in HEADER] == HEADER
 
 
 def _tracked_source_py_files() -> list[Path]:
@@ -85,12 +94,9 @@ def main() -> int:
     if not tracked_src:
         errors.append("No tracked Python source files found under src/ or poe2brain/")
     for path in tracked_src:
-        head = path.read_text(encoding="utf-8")[:320]
-        rel = path.relative_to(REPO_ROOT).as_posix()
-        if EXPECTED_SPDX not in head:
-            errors.append(f"Missing '{EXPECTED_SPDX}' header: {rel}")
-        if "ATTRIBUTION.md" not in head:
-            errors.append(f"Missing Section 7 ATTRIBUTION.md notice: {rel}")
+        if not has_legal_header(path):
+            rel = path.relative_to(REPO_ROOT).as_posix()
+            errors.append(f"Expected canonical SPDX and Section 7 header on lines 1-2: {rel}")
 
     if errors:
         for err in errors:

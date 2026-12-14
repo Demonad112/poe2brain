@@ -10,7 +10,7 @@ Start with `poe2_status`. Honor `_runtime_notices` and relay upgrade and reload 
 
 Search data, wiki or campaign with `poe2_search_knowledge`. Audit a build with `poe2_pob_audit(source=...)`, find builds with `poe2_ninja_search`, and create links with `poe2_trade_link`. Keep missing values null. Stay out of game. No POESESSID, memory inspection or input automation.
 
-For other tools use `poe2_module(action="list")`, then `action="describe", module="pob"` for parameters. Try `poe2_module(action="call", module="pob", tool="poe2_pob_stats", args={"slot":"main"})`. In `full` call all 61 MCP tools directly. Read only the matching workflow.
+For other tools use `poe2_module(action="list")`, then `action="describe", module="pob"` for parameters. Try `poe2_module(action="call", module="pob", tool="poe2_pob_stats", args={"slot":"main"})`. In `full`, discover tools with MCP `tools/list` and call them directly. Read only the matching workflow.
 
 | Module | When to read |
 |---|---|
@@ -21,4 +21,4 @@ For other tools use `poe2_module(action="list")`, then `action="describe", modul
 | [ninja](references/ninja.md) | Snapshots and character imports |
 | [filter](references/filter.md) | Generate, restyle, validate or repair loot filters |
 
-Find 132 CLI commands via `poe2 --help`. Use `--json` with wiki, campaign, pob, econ, trade, craft, ninja, filter, auth, sync and bootstrap.
+Discover CLI commands via `poe2 --help`. Use `--json` with wiki, campaign, pob, econ, trade, craft, ninja, filter, auth, sync and bootstrap.

@@ -1,6 +1,6 @@
 # Headless PoB2
 
-Check `poe2 version --json` for PoB2 `3b3aea72` with additional base attack time for Bloodied Blade and Sand Scour. Local patches apply Umbral Well’s 1.0 effects and preserve all six charms through GGG export and reimport.
+Check `poe2 version --json` for PoB2 v0.26.0 (`3d6df1a6`) with additional base attack time for Bloodied Blade and Sand Scour. Local patches apply Umbral Well’s 1.0 effects and preserve all six charms through GGG export and reimport.
 
 ## Load and compare
 

@@ -113,6 +113,9 @@ async def test_every_module_matches_flat_schemas_and_invokes_exact_handler(monke
 
         directory = (await dispatch(action="list"))["modules"]
         assert {m["name"] for m in directory} == MODULE_TOOLS.keys()
+        assert await dispatch(action="describe", module="craft") == await dispatch(
+            action="describe", module="crafting"
+        )
         seen = set(CORE_MCP_TOOL_NAMES) - {"poe2_module"}
         for entry in directory:
             module = entry["name"]

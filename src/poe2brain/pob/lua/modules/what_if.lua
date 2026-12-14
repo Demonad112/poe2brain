@@ -429,6 +429,10 @@ return function(ctx)
 	methods.mutate_tree = function(params)
 		local slotName = ctx.normalizeSlotName(params, "slot")
 		local res = nil
+		if params and params.addNodeIds and params.removeNodeIds then
+			ctx.ensureSlot(slotName, false)
+			ctx.orderPassives(ctx.build.spec, params.addNodeIds, params.removeNodeIds)
+		end
 		if params and type(params.removeNodeIds) == "table" and #params.removeNodeIds > 0 then
 			res = methods.dealloc_nodes({ slot = slotName, nodeIds = params.removeNodeIds })
 		end
@@ -784,7 +788,7 @@ return function(ctx)
 		end
 		if type(allocIds) == "table" and #allocIds > 0 then
 			spec:BuildAllDependsAndPaths()
-			for _, rawId in ipairs(allocIds) do
+			for _, rawId in ipairs(ctx.orderPassives(spec, allocIds)) do
 				local nid = tonumber(rawId)
 				local node = nid and spec.nodes[nid]
 				if not node then
@@ -1105,7 +1109,7 @@ return function(ctx)
 
 		-- Validate tree nodes up front & check for MAIN-only weapon-flag keystones
 		if hasTree then
-			for _, rawId in ipairs(allocNodeIds or {}) do
+			for _, rawId in ipairs(ctx.orderPassives(build.spec, allocNodeIds or {}, deallocNodeIds)) do
 				local nid = tonumber(rawId)
 				local node = nid and build.spec.nodes[nid]
 				if not node then

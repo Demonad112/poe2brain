@@ -1070,7 +1070,7 @@ def test_pob2_additional_attack_time_pin() -> None:
     paths = get_pob2_paths()
     if not paths.src_dir.is_dir():
         pytest.skip("Native PoB2 runtime unavailable")
-    assert POB2_PINNED_COMMIT == "3b3aea72588a3af1ebd07ab7dcd9264c2744dcde"
+    assert POB2_PINNED_COMMIT == "3d6df1a6600976d50131baa5698e606f31e51db5"
     skills = (paths.src_dir / "Data/Skills/act_str.lua").read_text()
     for name, seconds in (("Bloodied Blade", 0.5), ("Sand Scour", 0.25)):
         skill = skills.split(f'name = "{name}"', 1)[1].split("\n}", 1)[0]

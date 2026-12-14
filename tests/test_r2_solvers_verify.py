@@ -138,6 +138,11 @@ def test_slot_summary_cache_lru_eviction_and_scratch_exclusion() -> None:
         "v": 2,
     }
 
+    assert cache.get("slot_2", {"includeLockedNodes": True}) is None
+    cache.bind_slot_tag("slot_2", "changed", rekey_existing=True)
+    assert cache.get("slot_2", {})["v"] == 2
+    assert cache.get("slot_2", {"includeLockedNodes": True}) is None
+
     # Epoch bump clears all entries cleanly
     assert cache.get("slot_2", {"slot": "slot_2", "includeItemRaw": False}, epoch=1) is None
 

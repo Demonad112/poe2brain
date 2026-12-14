@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.7.0](https://github.com/lifan-builds/poe2brain/compare/v0.6.1...v0.7.0)
+
+- **Lazy MCP discovery** cuts the default tool list by 83%. Start with six tools and use `poe2_module` to discover the rest.
+- **PoE2 1.0** runs on PoB2 v0.26.0 (`3d6df1a`). Passive search, ranking and what-if calculations respect Oracle’s `unlockConstraint` and active variants.
+- **Crafting** gains a dynamic programming planner and optional Rust `craft_core` acceleration for source installs.
+- **Trade upgrades** prioritize power within budget. Multi-category searches default to offline links and Trade2 requests respect shared cooldowns.
+- **CN Trade2** parses Chinese item text and generates pre-filled Tencent search links without querying international prices.
+- **Campaign rewards** cover Acts 5 and 6, bringing the total to 28 rewards, 100 Spirit and 24 weapon set passive points.
+- **Support checks** use `poe2 pob supports --check-support "Rapid Casting II" --check-only` to skip full rankings, with a sub-50 ms median on a warm local daemon.
+
 ## [0.6.1](https://github.com/lifan-builds/poe2brain/compare/v0.6.0...v0.6.1)
 
 - Resolve all 27 ascendancies by their Simplified and Traditional Chinese names in build
