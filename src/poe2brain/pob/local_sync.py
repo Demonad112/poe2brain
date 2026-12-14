@@ -26,6 +26,24 @@ from poe2brain.pob.bootstrap import windows_registry_pob2_dirs
 POB2_BUILDS_DIR_ENV = "POE2BRAIN_POB2_BUILDS_DIR"
 
 
+_BUILD_FILE_SUFFIXES = (".xml", ".build", ".json", ".txt", ".pob")
+
+
+def looks_like_build_file_path(source: str) -> bool:
+    """Return True when `source` looks like a local build file path rather than a share code."""
+    s = source.strip()
+    if not s or "\n" in s or len(s) >= 512:
+        return False
+    low = s.lower()
+    if low.startswith(("<", "{", "http://", "https://")) or s == "-":
+        return False
+    if low.endswith(_BUILD_FILE_SUFFIXES):
+        return True
+    if s.startswith(("/", "./", "../", "~/")) or "\\" in s:
+        return True
+    return len(s) >= 3 and s[1] == ":" and s[2] in ("/", "\\")
+
+
 def build_input_file(source: str) -> Path | None:
     if "\n" in source or source.startswith(("<", "{", "http://", "https://")):
         return None

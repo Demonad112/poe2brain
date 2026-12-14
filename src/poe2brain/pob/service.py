@@ -55,7 +55,7 @@ from poe2brain.pob.hc_audit import (
 from poe2brain.pob.hc_audit import (
     audit_hc_rip_risks as _audit_hc_rip_risks,
 )
-from poe2brain.pob.local_sync import build_input_file
+from poe2brain.pob.local_sync import build_input_file, looks_like_build_file_path
 from poe2brain.pob.optimizer import (
     LIQUID_EMOTION_BY_RECIPE_TOKEN as LIQUID_EMOTION_BY_RECIPE_TOKEN,
 )
@@ -484,6 +484,83 @@ class BuildService:
             imp = ninja_svc.fetch_character(url, load_into_pob=False)
         return decode_pob2_code_to_xml(imp.pob_code), imp.character
 
+    @staticmethod
+    def _normalize_ggg_build_json(raw_json: str) -> str:
+        """Normalize localized ascendancy/class/gem names in a GGG `.build` JSON payload."""
+        import json
+
+        try:
+            doc = json.loads(raw_json)
+        except (json.JSONDecodeError, TypeError):
+            return raw_json
+        if not isinstance(doc, dict):
+            return raw_json
+
+        changed = False
+        from poe2brain.i18n.resolver import resolve_entity
+
+        asc = doc.get("ascendancy")
+        if isinstance(asc, str) and asc.strip() and not asc.strip().isascii():
+            resolved_asc = resolve_entity(asc.strip(), category="ascendancy")
+            if not resolved_asc:
+                try:
+                    from poe2brain.knowledge.meta import MetaService
+
+                    ins = MetaService().inspect_ascendancy(asc.strip())
+                    if ins.primary is not None:
+                        resolved_asc = ins.primary.name
+                except Exception:
+                    resolved_asc = None
+            if resolved_asc:
+                doc["ascendancy"] = resolved_asc
+                changed = True
+
+        cls_val = doc.get("class")
+        if isinstance(cls_val, str) and cls_val.strip() and not cls_val.strip().isascii():
+            resolved_cls = resolve_entity(cls_val.strip(), category="class")
+            if resolved_cls:
+                doc["class"] = resolved_cls
+                changed = True
+
+        def _norm_gem_id(val: Any) -> Any:
+            if not isinstance(val, str):
+                return val
+            s = val.strip()
+            if not s or s.startswith("Metadata/") or s.isascii():
+                return val
+            resolved = resolve_entity(s, category="skill")
+            return resolved or val
+
+        skills = doc.get("skills")
+        if isinstance(skills, list):
+            for sk in skills:
+                if not isinstance(sk, dict):
+                    continue
+                for key in ("id", "skill"):
+                    if key in sk:
+                        new_val = _norm_gem_id(sk[key])
+                        if new_val != sk[key]:
+                            sk[key] = new_val
+                            changed = True
+                for sup_key in ("support_skills", "supports"):
+                    sups = sk.get(sup_key)
+                    if isinstance(sups, list):
+                        for idx, sup in enumerate(sups):
+                            if isinstance(sup, str):
+                                new_sup = _norm_gem_id(sup)
+                                if new_sup != sup:
+                                    sups[idx] = new_sup
+                                    changed = True
+                            elif isinstance(sup, dict):
+                                for k2 in ("id", "skill"):
+                                    if k2 in sup:
+                                        new_sup = _norm_gem_id(sup[k2])
+                                        if new_sup != sup[k2]:
+                                            sup[k2] = new_sup
+                                            changed = True
+
+        return json.dumps(doc, ensure_ascii=False) if changed else raw_json
+
     def load_build(
         self,
         source: str | Path,
@@ -519,6 +596,8 @@ class BuildService:
             elif (p := build_input_file(raw_str)) is not None:
                 text = p.read_text(encoding="utf-8")
                 inferred_name = inferred_name or p.stem
+            elif looks_like_build_file_path(raw_str):
+                raise FileNotFoundError(f"Build file not found: {raw_str}")
             else:
                 text = raw_str
 
@@ -528,7 +607,7 @@ class BuildService:
         if skill_group is not None:
             params["skillGroup"] = skill_group
         if stripped.startswith("{"):
-            params["json"] = stripped
+            params["json"] = self._normalize_ggg_build_json(stripped)
             if level is not None:
                 params["level"] = level
             self.bridge.call("load_ggg_build", params)
@@ -571,7 +650,7 @@ class BuildService:
         if fmt == "xml":
             res = self.bridge.call("export_build_xml", {"slot": slot})
             return str(res["xml"])
-        if fmt == "ggg_json":
+        if fmt in ("ggg_json", "ggg_build", "build", ".build"):
             params: dict[str, Any] = {"slot": slot}
             if name is not None:
                 params["name"] = name

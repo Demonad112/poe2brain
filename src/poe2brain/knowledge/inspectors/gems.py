@@ -558,4 +558,9 @@ def inspect_gem(
     if fuzzy:
         return merge_gem_rows(db, by_name[fuzzy], resolved_from=q, levels=levels, quality=quality)
 
-    raise LookupError(f"No live PoE2 {POE2_PATCH} gem found matching '{name_or_id}'.")
+    import difflib
+
+    close_keys = difflib.get_close_matches(needle, list(by_name.keys()), n=3, cutoff=0.6)
+    suggestions = [str(by_name[k][0]["name"]) for k in close_keys if by_name.get(k)]
+    did_you_mean = f" Did you mean: {', '.join(suggestions)}?" if suggestions else ""
+    raise LookupError(f"No live PoE2 {POE2_PATCH} gem found matching '{name_or_id}'.{did_you_mean}")

@@ -247,6 +247,7 @@ return function(ctx)
 		end
 
 		local importedSkills = 0
+		local unresolvedSkills = {}
 		if type(doc.skills) == "table" then
 			-- Use the active skill set's own list and PoB's gem defaults (notably
 			-- enableGlobal1). SaveDB and the planner exporter read that same list.
@@ -260,7 +261,8 @@ return function(ctx)
 				} }
 			end
 			for _, sk in ipairs(doc.skills) do
-				local active = type(sk) == "table" and sk.id and ctx.findGemDataByIdentifier(sk.id)
+				local activeId = type(sk) == "table" and (sk.id or sk.skill) or nil
+				local active = activeId and ctx.findGemDataByIdentifier(activeId)
 				if active then
 					local group = {
 						elem = "Skill", attrib = {
@@ -268,16 +270,20 @@ return function(ctx)
 						},
 						plannerGem(active, sk.additional_text, false),
 					}
-					for _, sup in ipairs(sk.support_skills or {}) do
-						local supId = type(sup) == "string" and sup or (type(sup) == "table" and sup.id)
-						local support = ctx.findGemDataByIdentifier(supId, true)
+					for _, sup in ipairs(sk.support_skills or sk.supports or {}) do
+						local supId = type(sup) == "string" and sup or (type(sup) == "table" and (sup.id or sup.skill))
+						local support = supId and ctx.findGemDataByIdentifier(supId, true)
 						if support then
 							local text = type(sup) == "table" and sup.additional_text or nil
 							group[#group + 1] = plannerGem(support, text, true)
+						elseif supId and tostring(supId) ~= "" then
+							unresolvedSkills[#unresolvedSkills + 1] = tostring(supId)
 						end
 					end
 					tab:LoadSkill(group, tab.activeSkillSetId)
 					importedSkills = importedSkills + 1
+				elseif activeId and tostring(activeId) ~= "" then
+					unresolvedSkills[#unresolvedSkills + 1] = tostring(activeId)
 				end
 			end
 			if #build.skillsTab.socketGroupList > 0 then
@@ -299,7 +305,7 @@ return function(ctx)
 				error("Planner item '" .. entry.item.name .. "' cannot be equipped in " .. entry.slot, 0)
 			end
 		end
-		return importedPassives, importedSkills
+		return importedPassives, importedSkills, unresolvedSkills
 	end
 
 	methods.load_build_xml = function(params)
@@ -466,11 +472,18 @@ return function(ctx)
 
 		local gear, unresolved = parsePlannerEquipment(doc)
 		local slotName = ctx.normalizeSlotName(params, "slot")
-		local importedPassives, importedSkills
+		local importedPassives, importedSkills, unresolvedSkills
 		local result = ctx.replaceSlotBuild(slotName, function()
-			importedPassives, importedSkills = loadPlannerBuild(doc, params, slotName, gear)
+			importedPassives, importedSkills, unresolvedSkills = loadPlannerBuild(doc, params, slotName, gear)
+			local metaUpdate = {}
 			if #unresolved > 0 then
-				ctx.setPoe2BrainMeta({ unresolvedEquipment = unresolved })
+				metaUpdate.unresolvedEquipment = unresolved
+			end
+			if unresolvedSkills and #unresolvedSkills > 0 then
+				metaUpdate.unresolvedSkills = unresolvedSkills
+			end
+			if next(metaUpdate) ~= nil then
+				ctx.setPoe2BrainMeta(metaUpdate)
 			end
 			if params.skillGroup then ctx.selectImportedSkillGroup(params.skillGroup) end
 		end, "Could not load planner build")
@@ -478,6 +491,9 @@ return function(ctx)
 		result.importedSkills = importedSkills
 		result.importedItems = #gear
 		result.unresolvedEquipment = unresolved
+		if unresolvedSkills and #unresolvedSkills > 0 then
+			result.unresolvedSkills = unresolvedSkills
+		end
 		return result
 	end
 

@@ -167,6 +167,7 @@ def version_cmd(json_output: JsonOpt = False) -> None:
         _render,
         suppress_update_notice=True,
         include_runtime_notices=False,
+        prompt_realm=False,
     )
 
 
@@ -507,6 +508,7 @@ def doctor_cmd(
         _render,
         suppress_update_notice=True,
         include_runtime_notices=False,
+        prompt_realm=False,
     )
 
 

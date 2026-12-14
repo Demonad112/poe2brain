@@ -187,7 +187,21 @@ def inspect_unique(db: GamedataDB, name: str) -> UniqueInspection:
                         break
 
     if row is None:
-        raise LookupError(f"No PoE2 {POE2_PATCH} unique item found matching '{name}'.")
+        import difflib
+
+        all_uniques = [
+            str(r["name"])
+            for r in db.query_all("SELECT DISTINCT name FROM uniques WHERE is_live_poe2 = 1")
+        ]
+        low_to_name = {u.casefold(): u for u in all_uniques}
+        close_keys = difflib.get_close_matches(
+            q_norm.casefold(), list(low_to_name.keys()), n=3, cutoff=0.6
+        )
+        suggestions = [low_to_name[k] for k in close_keys]
+        did_you_mean = f" Did you mean: {', '.join(suggestions)}?" if suggestions else ""
+        raise LookupError(
+            f"No PoE2 {POE2_PATCH} unique item found matching '{name}'.{did_you_mean}"
+        )
 
     cols = set(row.keys())
     base_type = str(row["base_type"])

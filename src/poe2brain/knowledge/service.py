@@ -398,39 +398,46 @@ class KnowledgeService:
                     )
 
         if contains_cjk(orig_query):
-            cjk_q = orig_query
-            if len(cjk_q) >= 3:
-                tri_safe = cjk_q.replace('"', "")
-                tri_rows = self.db.query_all(
-                    """
-                    SELECT doc_type, doc_id, title, category
-                    FROM knowledge_cjk_fts
-                    WHERE knowledge_cjk_fts MATCH ?
-                    LIMIT ?
-                    """,
-                    (f'"{tri_safe}"', max(limit * 2, 16)),
-                )
-                for tr in tri_rows:
-                    _record_hit(
-                        str(tr["doc_type"]),
-                        str(tr["doc_id"]),
-                        str(tr["title"]),
-                        str(tr["category"]),
-                        32.0,
+            from poe2brain.i18n.resolver import _convert_chinese_script
+
+            cjk_variants: list[str] = [orig_query]
+            for direction in ("t2s", "s2t"):
+                conv = _convert_chinese_script(orig_query, direction)
+                if conv and conv not in cjk_variants:
+                    cjk_variants.append(conv)
+            for cjk_q in cjk_variants:
+                if len(cjk_q) >= 3:
+                    tri_safe = cjk_q.replace('"', "")
+                    tri_rows = self.db.query_all(
+                        """
+                        SELECT doc_type, doc_id, title, category
+                        FROM knowledge_cjk_fts
+                        WHERE knowledge_cjk_fts MATCH ?
+                        LIMIT ?
+                        """,
+                        (f'"{tri_safe}"', max(limit * 2, 16)),
                     )
-            if doc_type_filter in (None, "passive") and len(cjk_q) >= 2:
-                p_rows = self.db.query_all(
-                    """
-                    SELECT DISTINCT en_name
-                    FROM entity_names
-                    WHERE category = 'passive' AND (zh_name = ? OR zh_name LIKE ?)
-                    LIMIT 12
-                    """,
-                    (cjk_q, f"%{cjk_q}%"),
-                )
-                for pr in p_rows:
-                    en_name = str(pr["en_name"])
-                    _record_hit("passive", en_name, en_name, "passive", 34.0)
+                    for tr in tri_rows:
+                        _record_hit(
+                            str(tr["doc_type"]),
+                            str(tr["doc_id"]),
+                            str(tr["title"]),
+                            str(tr["category"]),
+                            32.0,
+                        )
+                if doc_type_filter in (None, "passive") and len(cjk_q) >= 2:
+                    p_rows = self.db.query_all(
+                        """
+                        SELECT DISTINCT en_name
+                        FROM entity_names
+                        WHERE category = 'passive' AND (zh_name = ? OR zh_name LIKE ?)
+                        LIMIT 12
+                        """,
+                        (cjk_q, f"%{cjk_q}%"),
+                    )
+                    for pr in p_rows:
+                        en_name = str(pr["en_name"])
+                        _record_hit("passive", en_name, en_name, "passive", 34.0)
 
         name_prefix = q_norm.translate(_PREFIX_GLOB) + "*"
         if doc_type_filter in (None, "passive") and len(q_norm) >= 3:
@@ -1008,13 +1015,13 @@ class KnowledgeService:
                 return None
             imps = json.loads(row["implicits_json"])
             imp_str = f" | implicit: {'; '.join(imps)}" if imps else ""
+            slug_part = f", slug={row['poe2db_slug']}" if row["poe2db_slug"] else ""
             return KnowledgeRecord(
                 id=str(row["id"]),
                 kind="base_item",
                 title=str(row["name"]),
                 summary=(
-                    f"{row['item_class']} (drop lvl {row['drop_level']}, "
-                    f"slug={row['poe2db_slug']}){imp_str}"
+                    f"{row['item_class']} (drop lvl {row['drop_level']}{slug_part}){imp_str}"
                 ),
                 category=str(row["item_class"]),
                 score=score,

@@ -126,14 +126,30 @@ def _emit_domain_error(
             "hint": _REMOVED_LEVER_HINT,
         }
     elif isinstance(exc, LookupError) and not isinstance(exc, KeyError):
+        msg_low = msg.lower()
+        hint = (
+            "Run 'poe2 wiki ascendancy' / poe2_inspect_ascendancy() with no arguments to list "
+            "all playable PoE2 classes and Ascendancies."
+            if ("ascendancy" in msg_low or "class" in msg_low)
+            else "Run 'poe2 wiki search <query>' to locate matching PoE2 entities."
+        )
         payload = {
             "ok": False,
             "error": msg,
             "error_type": err_type,
-            "hint": (
-                "Run 'poe2 wiki ascendancy' / poe2_inspect_ascendancy() with no arguments to list "
-                "all playable PoE2 classes and Ascendancies."
-            ),
+            "hint": hint,
+        }
+    elif isinstance(exc, KeyError):
+        clean_msg = (
+            exc.args[0]
+            if len(exc.args) == 1 and isinstance(exc.args[0], str)
+            else msg
+        )
+        payload = {
+            "ok": False,
+            "error": clean_msg,
+            "error_type": err_type,
+            "hint": "Verify input parameters against 'poe2 wiki' or SKILL.md.",
         }
     elif "http" in err_type.lower() or "timeout" in err_type.lower():
         payload = {

@@ -1860,6 +1860,22 @@ def _fast_pob_load_guard(
                     hint="Provide a valid PoB2 share code or <PathOfBuilding2> XML export.",
                     **err_kw,
                 )
+        elif (
+            low.endswith((".xml", ".build", ".json", ".txt", ".pob"))
+            or raw.startswith(("/", "./", "../", "~/"))
+            or "\\" in raw
+            or (len(raw) >= 3 and raw[1] == ":" and raw[2] in ("/", "\\"))
+        ):
+            return _emit_fast_error_raw(
+                error_code="POE2_FILE_NOT_FOUND",
+                error_type="FileNotFoundError",
+                message=f"Build file not found: {raw}",
+                hint=(
+                    "Verify the file path exists, or pass a PoB2 share code (eN...), "
+                    "URL (pobb.in / poe.ninja), or GGG .build JSON."
+                ),
+                **err_kw,
+            )
 
     if text_to_check.startswith("{"):
         return None
