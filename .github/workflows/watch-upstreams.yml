@@ -79,6 +79,7 @@ jobs:
         continue-on-error: true
         run: |
           uv run ruff check .
+          ./scripts/build_craft_core.sh
           uv run pytest -v -k "not test_live_"
 
       - name: Open or update automated upstream-sync Pull Request
@@ -93,7 +94,7 @@ jobs:
           fi
 
           BRANCH="chore/upstream-gamedata-sync"
-          git add src/poe2brain/config.py data/
+          git add src/poe2brain/config.py src/poe2brain/cli/_fast_common.py data/
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -m "Sync upstream PoE2 gamedata & PathOfBuilding-PoE2 pin"
