@@ -308,7 +308,8 @@ def pob_compare_cmd(
             for line in checklist["ambiguous_lines"]:
                 console.print(f"Review line {line['line']}  {line['text']}", markup=False)
             return
-        respec = data["respec_estimate"]
+        safety = data["swap_safety"]
+        respec = safety["refund_now"]
         console.print(
             f"[bold cyan]PoB2 Slot Comparison[/bold cyan]  {data['slot_a']} -> {data['slot_b']} "
             f"(Lv Δ={data['level_delta']:+d} | dewatered={data['dewatered']})"
@@ -331,11 +332,16 @@ def pob_compare_cmd(
             console.print("  Gear  " + ", ".join(changed_gear), markup=False)
         if data.get("added_uniques"):
             console.print(f"  Added Uniques : {', '.join(data['added_uniques'])}")
-        console.print(
-            f"  Gold Respec   : [yellow]{respec['total_gold_cost']:,} Gold[/yellow] "
-            f"({respec['refunded_passive_points']} passives, "
-            f"{respec['refunded_ascendancy_points']} Ascendancy)"
-        )
+        if respec:
+            console.print(
+                f"  Refund now at Lv{respec['character_level']}  "
+                f"[yellow]{respec['total_gold_cost']:,} Gold[/yellow] "
+                f"({respec['refunded_passive_points']} passives, "
+                f"{respec['refunded_ascendancy_points']} Ascendancy)"
+            )
+        console.print("  Target Spirit balance", safety["spirit_balance"])
+        for action in safety["actions"]:
+            console.print(f"  • {action}")
         attr = data.get("attribution")
         if isinstance(attr, dict) and attr.get("domains"):
             bn_label = attr.get("top_bottleneck_label") or "-"
@@ -1122,6 +1128,10 @@ def pob_optimize_cmd(
 
 @pob_app.command("supports")
 def pob_supports_cmd(
+    swaps: Annotated[
+        list[str] | None,
+        typer.Option("--swap", help="Clear vs Pinnacle main links. Repeat Old=New up to twice."),
+    ] = None,
     optimize: Annotated[bool, typer.Option("--optimize", help="Search main skill links.")] = False,
     sockets: Annotated[int, typer.Option(help="Available support sockets for --optimize.")] = 5,
     max_evals: int = 48,
@@ -1195,13 +1205,46 @@ def pob_supports_cmd(
             check_support=check_support,
             top_n=top,
         )
-        if optimize:
+        if optimize or swaps:
             from poe2brain.mcp.pob_tools import execute_pob_supports as run_supports
 
-            return run_supports(**options, optimize=True, sockets=sockets, max_evals=max_evals)
+            return run_supports(
+                **options, swaps=swaps, optimize=optimize, sockets=sockets, max_evals=max_evals
+            )
         return execute_pob_supports(**options)
 
     def _render(data: dict[str, Any]) -> None:
+        if swaps:
+            for label in ("clear", "pinnacle"):
+                table = Table(
+                    "Links",
+                    "Δ DPS",
+                    "Δ speed",
+                    "Δ mana/s",
+                    "Δ flasks/min",
+                    "Δ Spirit free",
+                    "Shortfalls",
+                    title=label,
+                )
+                for row in data[label]["trials"]:
+                    delta = row.get("delta", {})
+                    table.add_row(
+                        ", ".join(row["links"]),
+                        *(
+                            f"{delta[k]:+.3f}" if delta.get(k) is not None else "?"
+                            for k in (
+                                "CombinedDPS",
+                                "Speed",
+                                "ManaPerSecondCost",
+                                "FlaskUsesPerMinute",
+                                "SpiritUnreserved",
+                            )
+                        ),
+                        row.get("rejected") or str(row["shortfalls"] or "—"),
+                    )
+                console.print(table)
+            console.print(data["flask_model"])
+            return
         if optimize:
             return _render_optimization(data)
         for w in data.get("warnings", []):

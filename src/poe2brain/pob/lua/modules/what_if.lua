@@ -803,6 +803,27 @@ return function(ctx)
 
 	-- Trials use the same CoW tree and equipment operations as what-if. Only a
 	-- selected step is materialized, always on the caller's disposable slot.
+	-- Mirror the PoB2 Classes/ItemsTab.lua flask tooltip for the trial's modDB.
+	local function measureManaFlask(build, env, stats)
+		local slot = build.itemsTab.slots["Flask 2"]
+		local item = slot and build.itemsTab.items[slot.selItemId]
+		local flask = item and item.flaskData
+		local rate = env.player.output.ManaRecoveryRateMod
+		local db = env.modDB
+		if not (flask and flask.manaBase and rate) or db:Flag(nil, "FlasksDoNotApplyToPlayer") then return end
+		local instant = (flask.instantPerc + db:Sum("BASE", nil, "FlaskInstantRecovery", "ManaFlaskInstantRecovery")) / 100
+		local recovery = flask.manaBase * (1 + db:Sum("INC", nil, "FlaskManaRecovery") / 100)
+			* db:More(nil, "FlaskManaRecovery") * (1 + db:Sum("INC", { actor = "player" }, "FlaskEffect") / 100)
+		local gradual = (1 - instant) * (1 + db:Sum("INC", nil, "FlaskDuration") / 100) * rate
+		stats.ManaPerFlask = ctx.safeNum(recovery * (instant + gradual), dkjson.null)
+		local used = db:Sum("INC", nil, "FlaskChargesUsed", "ManaFlaskChargesUsed")
+		local free = math.min(db:Sum("BASE", nil, "FlaskChanceNotConsumeCharges"), 100)
+		stats.ChargesPerUse = math.floor(flask.chargesUsed * (1 + used / 100)) * (1 - free / 100)
+		local gain = flask.gainInc + db:Sum("INC", nil, "FlaskChargesGained", "ManaFlaskChargesGained")
+		local passive = flask.gainBase + db:Sum("BASE", nil, "FlaskChargesGenerated", "ManaFlaskChargesGenerated")
+		stats.PassiveChargesPerSecond = passive * flask.gainMod * (1 + gain / 100)
+	end
+
 	methods.optimization_trial = function(params)
 		local entry = ctx.ensureSlot(params.slot, false)
 		local build = ctx.build
@@ -813,9 +834,13 @@ return function(ctx)
 		local slots = {}
 		for name in pairs(change.items or {}) do slots[#slots + 1] = name end
 		local snap = captureFastCowState(build, {
-			touchTree = change.added ~= nil, touchItems = #slots > 0, itemSlots = slots,
+			touchConfig = change.enemyIsBoss ~= nil, touchTree = change.added ~= nil, touchItems = #slots > 0, itemSlots = slots,
 		})
 		local function measure()
+			if change.enemyIsBoss then
+				build.configTab.input.enemyIsBoss = change.enemyIsBoss
+				build.configTab:BuildModList()
+			end
 			if change.added then
 				applyNodesInPlace(build, change.removed, change.added)
 			end
@@ -874,6 +899,15 @@ return function(ctx)
 				"MissingFireResist", "MissingColdResist", "MissingLightningResist",
 			}) do
 				stats[key] = ctx.safeNum(out[key], dkjson.null)
+			end
+			if change.enemyIsBoss then
+				if env.mainSocketGroup ~= change.group then return { rejected = "wrong_skill" } end
+				stats.Speed = ctx.safeNum(out.Speed, dkjson.null)
+				measureManaFlask(build, env, stats)
+				stats.SpiritReserved = ctx.safeNum(out.SpiritReserved, dkjson.null)
+				for _, key in ipairs({ "ReqStr", "ReqDex", "ReqInt" }) do
+					if out[key] == nil and out[key .. "String"] == nil then stats[key] = dkjson.null end
+				end
 			end
 			if change.supports then
 				local applied = {}

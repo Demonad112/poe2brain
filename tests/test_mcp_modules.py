@@ -71,7 +71,7 @@ async def test_stdio_profile_precedence(tmp_path, env, flags, count):
             assert names == CORE_MCP_TOOL_NAMES
             envelope = {"jsonrpc": "2.0", "id": 2, "result": listing.model_dump(exclude_none=True)}
             wire = json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode()
-            assert len(wire) <= 8_000
+            assert len(wire) <= 7_000
             result = await client.call_tool(
                 "poe2_module",
                 {

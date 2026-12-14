@@ -274,6 +274,9 @@ def craft_odds_cmd(
             "--target", help="Target modifier text, family, or 'T1 Spell Damage' (repeatable)."
         ),
     ] = None,
+    compare_omens: Annotated[
+        bool, typer.Option("--compare-omens", help="Compare cost, odds and break-even prices.")
+    ] = False,
     omen: Annotated[
         list[str] | None,
         typer.Option("--omen", help="Active Ritual/Abyssal Omen modifier (repeatable)."),
@@ -332,6 +335,7 @@ def craft_odds_cmd(
             lever=lever,
             target=target,
             omen=omen,
+            compare_omens=compare_omens,
             block=block,
             side_split=side_split,
             simulate=simulate,
@@ -342,6 +346,21 @@ def craft_odds_cmd(
         )
 
     def _render(data: dict[str, Any]) -> None:
+        if compare_omens:
+            table = Table("Omen", "Hit", "Expected Ex", "Break-even Ex", "Best ilvl")
+            for choice in data["choices"]:
+                table.add_row(
+                    choice["omen"] or "None",
+                    f"{choice['probability']:.3%}",
+                    *(
+                        f"{choice[k]:.3f}" if choice[k] is not None else "?"
+                        for k in ("expected_currency_ex", "break_even_omen_ex")
+                    ),
+                    str(choice.get("best_ilvl") or "—"),
+                )
+            console.print(table)
+            console.print(data["confidence"], data["cost_scope"], data["price_source"])
+            return
         split_tag = " [50/50 side-split]" if data.get("side_split") else ""
         console.print(
             f"[bold cyan]Crafting Odds — {data['base_type']} "

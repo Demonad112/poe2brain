@@ -409,7 +409,7 @@ def poe2_pob_compare(
     peer_filter: dict[str, Any] | None = None,
     guide_text: str | None = None,
 ) -> dict[str, Any]:
-    """Compare slots, a guide or Ninja peers."""
+    """Compare slots (swap_safety.refund_now), a guide or Ninja peers."""
     return common._safe_tool_call(
         lambda: execute_pob_compare(
             slot_a=slot_a,
@@ -487,9 +487,26 @@ def execute_pob_supports(
     optimize: bool = False,
     sockets: int = 5,
     max_evals: int = 48,
+    swaps: list[str] | None = None,
 ) -> dict[str, Any]:
     svc = common.get_build_service()
     common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=True)
+    if swaps is not None:
+        from poe2brain.pob.swaps import compare_support_swaps
+
+        if (
+            optimize
+            or replace_gem_slot
+            or replace_gem
+            or best_swap
+            or check_support
+            or dewater
+            or group_index is not None
+        ):
+            raise ValueError("Use swaps alone on the main skill for clear and Pinnacle trials")
+        return compare_support_swaps(
+            svc, slot, swaps, max_tier=max_tier, include_lineage=include_lineage
+        )
     if optimize:
         from poe2brain.pob.optimization import execute_optimization
 
@@ -695,10 +712,12 @@ def poe2_pob_supports(
     optimize: bool = False,
     sockets: int = 5,
     max_evals: int = 48,
+    swaps: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Rank, diagnose or optimize support links."""
+    """Rank or test 1–2 Old=New swaps vs clear/Pinnacle."""
     return common._safe_tool_call(
         lambda: execute_pob_supports(
+            swaps=swaps,
             optimize=optimize,
             sockets=sockets,
             max_evals=max_evals,

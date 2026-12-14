@@ -45,6 +45,7 @@ def execute_craft_odds(
     protect_existing_targets: bool = True,
     league: str = DEFAULT_LEAGUE,
     offline_prices: bool = False,
+    compare_omens: bool = False,
 ) -> dict[str, Any]:
     return odds.execute_craft_odds(
         get_planner=common.get_crafting_planner,
@@ -53,6 +54,7 @@ def execute_craft_odds(
         lever=lever,
         target=target,
         omen=omen,
+        compare_omens=compare_omens,
         block=block,
         side_split=side_split,
         simulate=simulate,
@@ -234,8 +236,9 @@ def poe2_craft_odds(
     protect_existing_targets: bool = True,
     offline_prices: bool = False,
     league: str = DEFAULT_LEAGUE,
+    compare_omens: bool = False,
 ) -> dict[str, Any]:
-    """Conditional hit odds and tries."""
+    """Hit odds, omen costs and Exalt ilvls."""
     return common._safe_tool_call(
         lambda: execute_craft_odds(
             base=base,
@@ -243,6 +246,7 @@ def poe2_craft_odds(
             lever=lever,
             target=target,
             omen=omen,
+            compare_omens=compare_omens,
             block=block,
             side_split=side_split,
             simulate=simulate,

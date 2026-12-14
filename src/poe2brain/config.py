@@ -16,7 +16,7 @@ from poe2brain import __version__
 REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 _PACKAGE_DATA_DIR: Path = Path(__file__).resolve().parent / "_data"
 _DEV_DATA_DIR: Path = REPO_ROOT / "data"
-BUNDLED_DATA_DIR: Path = _DEV_DATA_DIR if _DEV_DATA_DIR.is_dir() else _PACKAGE_DATA_DIR
+BUNDLED_DATA_DIR: Path = _PACKAGE_DATA_DIR if _PACKAGE_DATA_DIR.is_dir() else _DEV_DATA_DIR
 
 _GAMEDATA_DB_VERSION_RE = re.compile(r"^poe2_(\d+(?:\.\d+)*)\.sqlite$")
 

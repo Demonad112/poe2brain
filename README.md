@@ -202,6 +202,17 @@ flowchart TB
 
 **Requirements:** Python `3.12+` and [`uv`](https://docs.astral.sh/uv/getting-started/installation/).
 
+Try the published package without cloning the repository. The first command works with 0.6.1.
+
+```bash
+uvx --from poe2brain poe2 doctor
+uvx --from poe2brain poe2 wiki search spirit --json
+```
+
+For a persistent install, run `uv tool install poe2brain`, then `poe2 bootstrap pob2`.
+The [Homebrew formula](Formula/poe2brain.rb) and [Scoop manifest](bucket/poe2brain.json) track the published wheel.
+See [installation and swap examples](docs/workflows-and-install.md) for client configuration and the new source workflows.
+
 For **Claude Desktop**, download `poe2brain-<ver>.mcpb` from [Releases](https://github.com/lifan-builds/poe2brain/releases) and double-click it to install.
 
 ```bash

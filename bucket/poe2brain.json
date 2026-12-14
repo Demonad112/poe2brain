@@ -1,0 +1,29 @@
+{
+    "version": "0.6.1",
+    "description": "Path of Exile 2 game data, headless PoB2 calculations and MCP server",
+    "homepage": "https://github.com/lifan-builds/poe2brain",
+    "license": "GPL-3.0-only",
+    "depends": "main/uv",
+    "url": "https://files.pythonhosted.org/packages/b2/e8/a8e9a69e0ee6dee44da961bcf03d417959615ce6ed4a48326fa372655f32/poe2brain-0.6.1-py3-none-any.whl",
+    "hash": "5b3f45417b9f8d7d411fe0dbcafa9fafb13a8725adf9d417cbad841a4ce69066",
+    "installer": {
+        "script": [
+            "uv venv --python 3.13 \"$dir\\venv\"",
+            "if ($LASTEXITCODE) { throw 'uv failed to create the poe2brain environment' }",
+            "uv pip install --python \"$dir\\venv\\Scripts\\python.exe\" \"$dir\\poe2brain-$version-py3-none-any.whl\"",
+            "if ($LASTEXITCODE) { throw 'uv failed to install poe2brain' }"
+        ]
+    },
+    "bin": [
+        "venv\\Scripts\\poe2.exe",
+        [
+            "venv\\Scripts\\poe2.exe",
+            "poe2brain"
+        ],
+        "venv\\Scripts\\poe2brain-mcp.exe"
+    ],
+    "checkver": {
+        "url": "https://pypi.org/pypi/poe2brain/json",
+        "jsonpath": "$.info.version"
+    }
+}
