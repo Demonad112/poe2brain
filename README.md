@@ -45,8 +45,8 @@ General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto *
 | :--- | :--- | :--- |
 | **PoE1 vs PoE2 Mechanics** | Hallucinates 75% Block, Scouring/Alt, Bench, PoE1 bases | **SQLite + FTS5 truth (PoE2 1.0.0 / Conquerors of Wraeclast)**: 918 GGG popups, 118 mechanics cards for 1.0.0.2, 10 classes / 27 Ascendancies, batch grounding (`queries`/`topics`), EN + `zh-CN`/`zh-TW`, plus RU, KO and JA entity names |
 | **Fake PoB-Warrior Numbers** | Trusts inflated 100% Shock / flask-up tooltip DPS | **Headless LuaJIT PoB2** (native `1_0` tree, Duelist/Shadow/Abyssal Lich) with **Pinnacle DPS audits**, resist-inversion & ignore-res anti-synergy checks, Oracle `Forced Outcome` 50% Inevitable Crits, and top-5 `bottlenecks` |
-| **Finding Hidden Builds** | Scrapes stale guides or top-1 meta mirror builds | **Daily-synced PoB2-audited build index** (GitHub Actions rolling release + SQLite cache): `--preset sleeper` ranks real DPS × move speed × rarity in `<1s` |
-| **Guessing Trade Upgrades by Eye** | Hard to tell which unfinished weapon actually adds more real DPS | Queries live Trade2 using your **PoB2 stat weights**, simulates `+20%` Quality + Runes, and ranks by true DPS/EHP gain |
+| **Finding Hidden Builds** | Scrapes stale guides or top-1 meta mirror builds | **Mechanical sleeper scanner (`poe2 wiki sleepers`) & daily-synced PoB2 build index**: flags PoB2 `sheet_dps_unreliable` combo blind spots, `90+/All` climb ratios, and ranks real DPS × move speed × rarity in `<1s` |
+| **Guessing Trade Upgrades by Eye** | Hard to tell which unfinished weapon actually adds more real DPS | **Automated stat-per-price value ranking (`poe2 trade picks` / `--curate --top-k`)**: dual-pass Trade2 search, all-layer `runeMods`/`enchantMods`/socket scoring, `+20%` quality + Runes sim, and exact 1-item account-pinned `buy_url` |
 | **Crafting Cost Guessing** | Eyeballs odds or recommends removed Homogenising Omens / Recombinators | **Exact conditional mod-pool MDP + Monte Carlo** (`p50`/`p80`/`p95`) with mid-craft collateral brick protection |
 | **Loot Filter Clutter & Crashes** | Hand-written `.filter` rules crash PoE2 or miss `ilvl 82` / Exceptional bases | **7-trap PoE2 compiler, NeverSink restyler & Filter Doctor**: live economy tiers, PoB2 + Exceptional (`21%+`/`3-socket`) crafting bases, EN/ZH voice callouts |
 | **Account Safety & Windows Setup** | Asks for `POESESSID` cookies or breaks compiling C/Lua on Windows | **Zero `POESESSID`** (Local PoB2 sync + official GGG OAuth 2.1 PKCE); **zero C compiler needed on Windows** |
@@ -120,6 +120,12 @@ uv run poe2 pob calc-breakdown EnergyShield --slot main
 uv run poe2 pob supports --slot main --max-tier 2 --no-lineage
 uv run poe2 pob radius-jewels --jewel "Controlled Metamorphosis" --slot main
 
+# Scan patch deltas, alt-quality, combos & uniques for Softcore Trade mechanical sleepers
+uv run poe2 wiki sleepers --limit 10
+
+# Curate Top-3 best stat-per-price Trade2 listings with exact 1-item account-pinned buy_url
+uv run poe2 trade picks --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --top-k 3
+
 # Find 30% movement boots and rank under budget by Life plus twice total resistance
 uv run poe2 trade search --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --fetch-sample 3
 
@@ -177,7 +183,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (133 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (135 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (6 core / 62 full)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -208,7 +214,7 @@ flowchart TB
 
 **Requirements:** Python `3.12+` and [`uv`](https://docs.astral.sh/uv/getting-started/installation/).
 
-Try the published package without cloning the repository. The first command works with 0.7.0.
+Try the published package without cloning the repository. The first command works with 0.8.0.
 
 ```bash
 uvx --from poe2brain poe2 doctor

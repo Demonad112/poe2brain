@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/lifan-builds/poe2brain/compare/v0.7.1...v0.8.0) - 2026-12-15
+
+- **Trade2 automated stat-per-price value ranking & Top-K curated buy picks (#22):** Added `poe2 trade picks` and `--curate --top-k` across `poe2 trade search`/`link`/`upgrades` (plus `curate`, `top_k`, and `shopping_list` in `poe2_trade_link` and `poe2_find_upgrades`). Scores all modifier layers (`runeMods`, `enchantMods`, and sockets), runs dual-pass candidate collection under budget, outputs exact 1-item account-pinned `buy_url` links with threshold fallback URLs, and supports multi-slot bundle shopping lists.
+- **Softcore Trade mechanical sleeper scanner & PoB2 combo-blind-spot alerts (#21):** Added `poe2 wiki sleepers` / `poe2_scan_sleepers` to rank multiplicative patch deltas, alt-quality scaling, 2-skill ground/ailment combos, and accessible Softcore Trade enabler uniques. Build audits now surface `sheet_dps_unreliable` and `unmodeled_combo_factors` while keeping `EffectiveDPS` faithful to PoB2, `poe2 pob tree --mode weapon-set` compares single-weapon dual Weapon Set I/II configurations, and ascendancy meta rankings expose `lv90_to_all_ratio` (`90+/All` ladder climb ratio) backed by a frozen 1.0 sleeper regression gate.
+- **PoE2 1.0 `Client.txt` `[SCENE]` zone tracking (#20):** Parse PoE2 1.0 `[SCENE] Set Source [<zone>]` transitions (ignoring startup `(unknown)`, `(null)`, and `Act N` placeholders) across campaign status, overlay polling, and HC audit session logs. Thanks to `@hharkins`.
+- **PoE2 1.0 compatibility & parity fixes (#18):** Support WeGame 1.0 `QuestFlagRewardPassive*` quest hashes without double-deducting fixed rewards, Master at Arms weapon-set passive allocation, PoE2DB Weapon Set 3 export, and multi-desecrated unique modifiers.
+
 ## [0.7.1](https://github.com/lifan-builds/poe2brain/compare/v0.7.0...v0.7.1)
 
 - Compare copied CN and international Trade2 offers offline with `poe2 trade import-text` or `poe2_parse_item` with a build slot. See PoB2 DPS and EHP changes alongside the original asking prices.

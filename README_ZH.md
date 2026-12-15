@@ -41,8 +41,8 @@
 | :--- | :--- | :--- |
 | **拿流放 1 规则套流放 2** | 瞎编 75% 格挡、工艺台、已删除通货 | **离线 SQLite + FTS5 真值库（PoE2 `1.0.0.2` 瓦尔克拉斯征服者）**：918 条官方弹窗、118 张机制卡片、1,352 宝石 / 528 暗金 / 4,071 实装底材 / 16,443 词缀阶梯 / 5,073 天赋点、10 职业 / 27 升华、单次批量查证（`queries`/`topics`），**支持中文直接搜** |
 | **抄到「PoB 战神」水货 BD** | 只看勾满药剂/满感电的虚假面板 | **本地后台真跑 PoB2（原生 `1_0` 天赋树，含决斗者/暗影刺客/深渊巫妖）**：一键**真实攻坚面板体检 (`pob audit`)**（抗性反转/无视抗性反协同审计、神谕必爆 50% 惩罚、1.0 新升华红字提示）+ 前 5 项配装瓶颈 |
-| **想找冷门高伤高速黑马 BD** | 榜一全是天价镜子装或烂大街 Meta | **每日自动实算更新的实时 BD 索引**（GitHub Actions 滚动发布 + 本地 SQLite 缓存）：一句 `--preset sleeper` 1 秒算出真实 DPS × 移速 × 稀有度黑马榜 |
-| **市集挑装备全靠眼看拍脑袋** | 看不出哪把底子打满品质符文后提升最大 | 按你当前 **PoB2 真实边际权重** 搜市集，自动模拟补满 **20% 品质 + 符文** 再按真实 DPS/EHP 性价比排序 |
+| **想找冷门高伤高速黑马 BD** | 榜一全是天价镜子装或烂大街 Meta | **离线机械乘区黑马扫描（`poe2 wiki sleepers`）+ 每日实算 BD 索引**：自动标记 PoB2 `sheet_dps_unreliable` 连招盲区与 `90+/All` 爬坡率，`--preset sleeper` 1 秒挖出真实 DPS × 移速 × 稀有度黑马 |
+| **市集挑装备全靠眼看拍脑袋** | 看不出哪把底子打满品质符文后提升最大 | **自动属性性价比精选（`poe2 trade picks` / `--curate --top-k`）**：双通道搜市集 + 全层符文/附魔/孔位计分 + 自动模拟 20% 品质与符文，直接输出精确锁定单件的直达 `buy_url` |
 | **做装靠感觉容易血本无归** | 不懂 PoE2 阶梯通货等级下限与词池互斥 | **精确条件词池 MDP + 蒙特卡洛 (`p50`/`p80`/`p95`)**，直接算出「自己做 vs 市集买」谁更赚 |
 | **过滤器漏底材或进游戏直接报错** | `MapTier` / `Expert` 基底写错崩溃，或漏掉 82 物等/超凡工艺底材 | **7 类崩溃自校验编译器 + NeverSink 自动修复**：实时物价分层、绑定 PoB2 抓 82 物等/超凡底材、中英文语音播报 |
 | **担心封号 / Windows 装不上** | 要抠 `POESESSID` Cookie，或在 Windows 折腾 C 编译器 | **零 `POESESSID`、零读内存、零自动交易**（支持本地 PoB2 导入与官方 GGG OAuth 2.1）；**Windows 零编译开箱即用** |
@@ -118,7 +118,7 @@ uv run poe2 ninja search --preset sleeper --limit 5
 ```mermaid
 flowchart TB
     A["玩家 & AI 助手<br/>Claude Code · Cursor · Antigravity · Codex · Cherry Studio"]
-    A -->|JSON 命令行| CLI["poe2 (133 个命令)"]
+    A -->|JSON 命令行| CLI["poe2 (135 个命令)"]
     A -->|MCP 协议| MCP["poe2brain-mcp (默认 6 个 / 全量 62 个)"]
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
@@ -162,7 +162,7 @@ flowchart TB
 
 ### 第 2 步：下载并初始化 `poe2brain`
 
-只想先试用，可以直接运行已发布的 0.7.0，无需克隆仓库。
+只想先试用，可以直接运行已发布的 0.8.0，无需克隆仓库。
 
 ```bash
 uvx --from poe2brain poe2 doctor
@@ -249,7 +249,8 @@ uv run poe2 wiki ascendancy "风暴编织者"
 uv run poe2 wiki mechanic "能量护盾"
 uv run poe2 wiki gem "拉基亚塔的流光"
 
-# 2. 一键挖冷门高伤高速黑马 BD，或用 ! 排除不想看的升华/传奇
+# 2. 扫描补丁差分/异品质/连招乘区黑马，或一键挖冷门高伤高速 BD（支持 ! 排除不想看的升华/传奇）
+uv run poe2 wiki sleepers --limit 10
 uv run poe2 ninja search --preset sleeper --limit 5
 uv run poe2 ninja search --ascendancy "!Gemling Legionnaire,!Deadeye" --unique "!Temporalis"
 
@@ -261,7 +262,8 @@ uv run poe2 pob calc-breakdown EnergyShield --slot main
 uv run poe2 pob supports --slot main --max-tier 2 --no-lineage
 uv run poe2 pob radius-jewels --jewel "Controlled Metamorphosis" --slot main
 
-# 找 30% 移速鞋，按生命加两倍总抗性排序
+# 找 30% 移速鞋，按生命加两倍总抗性精选 Top-3 性价比挂单（附精确锁定单件 buy_url）
+uv run poe2 trade picks --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --top-k 3
 uv run poe2 trade search --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --fetch-sample 3
 
 # 搜索沃拉娜（Vorana）且种子为 1234 的英雄的悲歌
