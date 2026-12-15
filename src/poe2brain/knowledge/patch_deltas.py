@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -317,8 +317,19 @@ def _load_deltas_and_index(
     return _load_json_deltas_cached(str(json_path), st.st_mtime_ns)
 
 
-def load_1_0_deltas(db: GamedataDB | None = None) -> tuple[Patch10Delta, ...]:
-    """Load all PoE2 1.0.0 deltas from optional SQLite table, falling back cleanly to JSON."""
+def load_1_0_deltas(
+    db: GamedataDB | None = None,
+    *,
+    deltas_path: Path | str | None = None,
+) -> tuple[Patch10Delta, ...]:
+    """Load PoE2 1.0.0 deltas from explicit JSON path, optional SQLite table, or bundled JSON."""
+    if deltas_path is not None:
+        json_path = Path(deltas_path)
+        if not json_path.is_file():
+            return ()
+        st = json_path.stat()
+        deltas, _idx = _load_json_deltas_cached(str(json_path.resolve()), st.st_mtime_ns)
+        return deltas
     deltas, _idx = _load_deltas_and_index(db)
     return deltas
 
@@ -581,3 +592,317 @@ def clear_patch_1_0_deltas_cache() -> None:
     """Clear in-memory caches (intended for tests)."""
     _load_json_deltas_cached.cache_clear()
     _load_sqlite_deltas_cached.cache_clear()
+    _load_unique_rolls_cached.cache_clear()
+
+
+_EXISTING_ITEMS_PAREN_RE = re.compile(
+    r"\s*\(\s*existing\s+(?:items?|versions?)[^)]*\)",
+    re.IGNORECASE,
+)
+_EXISTING_ITEMS_TAIL_RE = re.compile(
+    r"(?:[.,;]\s*)?\b(?:existing\s+(?:items?|versions?)\b.*|"
+    r"these\s+changes\s+(?:do\s+not|will\s+not)\b.*|"
+    r"this\s+(?:change|affects)\b.*)$",
+    re.IGNORECASE,
+)
+_PREVIOUSLY_CLAUSE_RE = re.compile(
+    r"\(\s*(?:both\s+)?(?:previously|was|were)\b[^)]*\)",
+    re.IGNORECASE,
+)
+_BOTH_PREVIOUSLY_RE = re.compile(r"\(\s*both\s+(?:previously|were)\b", re.IGNORECASE)
+_ADDED_UNIQUE_MOD_SENTENCE_RE = re.compile(
+    r"^(?:(?:it|they|these\s+\w+|this\s+\w+)\s+)?(?:instead\s+)?(?:also\s+)?now\s+"
+    r"(?:also\s+)?(?:provides?|grants?|has|have)\s+(.+?)\.?$",
+    re.IGNORECASE,
+)
+_TRAILING_AND_NOW_RE = re.compile(
+    r",\s*and\s+now\s+(?:also\s+)?(?:provides?|grants?|has|have)\s+(.+?)\.?$",
+    re.IGNORECASE,
+)
+_REMOVED_UNIQUE_MOD_SENTENCE_RE = re.compile(
+    r"^(?:(?:it|they|these\s+\w+|this\s+\w+|the\s+boots)\s+)?"
+    r"(?:no\s+longer\s+)+(?:provides?|grants?|grant|has|have)\s+(.+?)\.?$",
+    re.IGNORECASE,
+)
+_TRAILING_NO_LONGER_RE = re.compile(
+    r",\s*and\s+(?:no\s+longer\s+)+(?:provides?|grants?|grant|has|have)\s+(.+?)\.?$",
+    re.IGNORECASE,
+)
+_GRANTS_THE_SKILL_RE = re.compile(r"^the\s+([A-Z][A-Za-z0-9' -]+?)\s+Skill$", re.IGNORECASE)
+_MOD_NORM_RE = re.compile(r"[^a-z0-9+%+-]+")
+
+
+@lru_cache(maxsize=4)
+def _load_unique_rolls_cached(
+    path_str: str, mtime_ns: int
+) -> dict[str, dict[str, list[str]]]:
+    _ = mtime_ns
+    payload = json.loads(Path(path_str).read_text(encoding="utf-8"))
+    raw = payload.get("unique_rolls") or {}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, dict[str, list[str]]] = {}
+    for k, v in raw.items():
+        if isinstance(v, dict):
+            out[_norm_key(str(k))] = {
+                side: [str(x) for x in vals]
+                for side, vals in v.items()
+                if isinstance(vals, list)
+            }
+    return out
+
+
+def get_1_0_unique_rolls(
+    deltas_path: Path | str | None = None,
+) -> dict[str, dict[str, list[str]]]:
+    """Return normalized `{unique_name_lower: {'explicits': [...], ...}}` overrides."""
+    json_path = Path(deltas_path) if deltas_path is not None else get_patch_1_0_deltas_path()
+    if not json_path.is_file():
+        return {}
+    return _load_unique_rolls_cached(str(json_path.resolve()), json_path.stat().st_mtime_ns)
+
+
+def _resolve_unique_rolls_map(
+    unique_rolls: Mapping[str, Mapping[str, Sequence[str]]] | None,
+) -> dict[str, dict[str, list[str]]]:
+    if unique_rolls is None:
+        return get_1_0_unique_rolls()
+    return {
+        _norm_key(str(k)): {
+            str(side): [str(x) for x in vals]
+            for side, vals in v.items()
+            if isinstance(vals, Sequence) and not isinstance(vals, (str, bytes))
+        }
+        for k, v in unique_rolls.items()
+        if isinstance(v, Mapping)
+    }
+
+
+def _norm_mod_signature(mod: str) -> str:
+    # Collapse `(100-150)%` and `100-150%`, case, and punctuation so equivalent rolls dedupe.
+    collapsed = mod.lower().replace("(", "").replace(")", "")
+    return _MOD_NORM_RE.sub(" ", collapsed).strip()
+
+
+def _split_top_level_regex(text: str, sep_re: re.Pattern[str]) -> list[str]:
+    """Split `text` on `sep_re` matches that occur at parenthesis depth 0."""
+    depth_at: list[int] = []
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        depth_at.append(depth)
+        if ch == ")" and depth > 0:
+            depth -= 1
+
+    out: list[str] = []
+    last = 0
+    for m in sep_re.finditer(text):
+        start, end = m.span()
+        if start < len(depth_at) and depth_at[start] == 0:
+            chunk = text[last:start].strip()
+            if chunk:
+                out.append(chunk)
+            last = end
+    tail = text[last:].strip()
+    if tail:
+        out.append(tail)
+    return out
+
+
+_TOP_LEVEL_COMMA_AND_RE = re.compile(
+    r",\s+and\s+(?:now\s+(?:also\s+)?(?:grants?|has|provides?)\s+)?",
+    re.IGNORECASE,
+)
+_TOP_LEVEL_PLAIN_AND_RE = re.compile(r"\s+and\s+(?=\+?\d|[A-Z])")
+_TOP_LEVEL_OR_RE = re.compile(r"(?:,\s+or\s+|,\s+|\s+or\s+)", re.IGNORECASE)
+
+
+def _strip_existing_items_tail(raw_line: str) -> str:
+    cleaned = _EXISTING_ITEMS_PAREN_RE.sub("", raw_line.strip())
+    return _EXISTING_ITEMS_TAIL_RE.sub("", cleaned).strip().rstrip(".")
+
+
+def extract_removed_unique_mods(
+    delta: Patch10Delta | None,
+    *,
+    unique_rolls: Mapping[str, Mapping[str, Sequence[str]]] | None = None,
+) -> list[str]:
+    """Extract item-level modifiers explicitly removed (`No longer grants/has ...`) in 1.0."""
+    if (
+        delta is None
+        or delta.entity_type != "unique"
+        or delta.change_type == "removed"
+        or delta.renamed_from
+    ):
+        return []
+    if _norm_key(delta.name) in _resolve_unique_rolls_map(unique_rolls):
+        return []
+
+    removed: list[str] = []
+    for raw_line in delta.details or [delta.summary]:
+        stripped = _strip_existing_items_tail(raw_line)
+        if not stripped:
+            continue
+        for sent in re.split(r"\.\s+(?=[A-Za-z0-9+\"'(])", stripped):
+            s_clean = sent.strip()
+            clauses: list[str] = []
+            m_lead = _REMOVED_UNIQUE_MOD_SENTENCE_RE.match(s_clean)
+            if m_lead:
+                lead_body = _TRAILING_AND_NOW_RE.sub("", m_lead.group(1)).strip()
+                if lead_body:
+                    clauses.append(lead_body)
+            else:
+                m_tail = _TRAILING_NO_LONGER_RE.search(s_clean)
+                if m_tail:
+                    clauses.append(m_tail.group(1).strip())
+
+            for cl in clauses:
+                if re.search(r"^\s*drops?\s+from\b", cl, re.IGNORECASE):
+                    continue
+                for part in _split_top_level_regex(cl, _TOP_LEVEL_OR_RE):
+                    p = part.strip().strip('"').rstrip(".")
+                    if p.lower().startswith("the unique modifier "):
+                        p = p[len("the unique modifier ") :].strip()
+                    sk_m = _GRANTS_THE_SKILL_RE.match(p)
+                    if sk_m:
+                        p = f"Grants Skill: {sk_m.group(1).strip()}"
+                    if p and p not in removed:
+                        removed.append(p)
+    return removed
+
+
+def extract_added_unique_mods(
+    delta: Patch10Delta | None,
+    *,
+    unique_rolls: Mapping[str, Mapping[str, Sequence[str]]] | None = None,
+) -> list[str]:
+    """Extract newly added 1.0 unique item modifiers from official patch-note delta text.
+
+    Skips numeric roll adjustments (`(previously ...)`), base/level metadata sentences,
+    and renamed items whose full roll table comes from `unique_rolls` or synced data.
+    """
+    if (
+        delta is None
+        or delta.entity_type != "unique"
+        or delta.change_type == "removed"
+        or delta.renamed_from
+    ):
+        return []
+    if _norm_key(delta.name) in _resolve_unique_rolls_map(unique_rolls):
+        return []
+
+    added: list[str] = []
+    for raw_line in delta.details or [delta.summary]:
+        stripped = _strip_existing_items_tail(raw_line)
+        if not stripped:
+            continue
+        for sent in re.split(r"\.\s+(?=[A-Za-z0-9+\"'(])", stripped):
+            s_clean = sent.strip()
+            m = _ADDED_UNIQUE_MOD_SENTENCE_RE.match(s_clean)
+            if m:
+                clause_raw = _TRAILING_NO_LONGER_RE.sub("", m.group(1)).strip()
+            else:
+                m_tail = _TRAILING_AND_NOW_RE.search(s_clean)
+                if not m_tail:
+                    continue
+                clause_raw = m_tail.group(1).strip()
+
+            if _BOTH_PREVIOUSLY_RE.search(clause_raw):
+                continue
+            # Drop trailing non-restrictive prose (", which ...", ", allowing ...",
+            # "Skill which ...") while preserving restrictive modifier clauses
+            # like "Skills which leap into the air ...".
+            clause_raw = re.split(
+                r",\s+\b(?:which|allowing|causing|creating|making)\b"
+                r"|(?:(?<=\bSkill)|(?<=\bBuff))\s+\b(?:which|allowing|causing|creating|making)\b",
+                clause_raw,
+                maxsplit=1,
+            )[0].strip()
+            if re.search(
+                r"\b(?:level requirement|base item type|added attack time|base duration of|"
+                r"variants?,\s+and)\b",
+                clause_raw,
+                re.IGNORECASE,
+            ):
+                continue
+
+            parts = [
+                p.strip().strip('"')
+                for p in _split_top_level_regex(clause_raw, _TOP_LEVEL_COMMA_AND_RE)
+                if p.strip()
+            ]
+            if (
+                len(parts) == 1
+                and " and " in parts[0]
+                and not _PREVIOUSLY_CLAUSE_RE.search(parts[0])
+                and not re.search(
+                    r"\b(?:armour|evasion|life|mana|fire|cold|lightning|flammability)\s+and\s+"
+                    r"(?:evasion|energy\s+shield|mana|regen|cold|lightning|ignite)",
+                    parts[0],
+                    re.IGNORECASE,
+                )
+            ):
+                cand_parts = [
+                    p.strip().strip('"')
+                    for p in _split_top_level_regex(parts[0], _TOP_LEVEL_PLAIN_AND_RE)
+                    if p.strip()
+                ]
+                if len(cand_parts) > 1:
+                    parts = cand_parts
+
+            for part in parts:
+                if not part or _PREVIOUSLY_CLAUSE_RE.search(part):
+                    continue
+                if re.search(r"\bno\s+longer\b", part, re.IGNORECASE):
+                    continue
+                if part.lower().startswith("the unique modifier "):
+                    part = part[len("the unique modifier ") :].strip()
+                sk_m = _GRANTS_THE_SKILL_RE.match(part)
+                if sk_m:
+                    part = f"Grants Skill: {sk_m.group(1).strip()}"
+                if part and part not in added:
+                    added.append(part)
+    return added
+
+
+def merge_unique_1_0_delta_mods(
+    name: str,
+    explicits: Sequence[str],
+    *,
+    delta: Patch10Delta | None = None,
+    db: GamedataDB | None = None,
+    unique_rolls: Mapping[str, Mapping[str, Sequence[str]]] | None = None,
+) -> list[str]:
+    """Merge verified `unique_rolls` or patch-delta removals/additions into `explicits`."""
+    rolls_map = _resolve_unique_rolls_map(unique_rolls)
+    rolls = rolls_map.get(_norm_key(name))
+    if rolls and "explicits" in rolls:
+        return list(rolls["explicits"])
+
+    resolved_delta = (
+        delta if delta is not None else lookup_1_0_delta(name, entity_type="unique", db=db)
+    )
+    removed = extract_removed_unique_mods(resolved_delta, unique_rolls=rolls_map)
+    extra = extract_added_unique_mods(resolved_delta, unique_rolls=rolls_map)
+    if not removed and not extra:
+        return list(explicits)
+
+    removed_sigs = [s for s in (_norm_mod_signature(r) for r in removed) if s]
+    merged: list[str] = []
+    for existing_mod in explicits:
+        esig = _norm_mod_signature(existing_mod)
+        if any(
+            (esig == rsig) or (len(rsig) >= 8 and rsig in esig)
+            for rsig in removed_sigs
+        ):
+            continue
+        merged.append(existing_mod)
+
+    existing_sigs = {_norm_mod_signature(m) for m in merged}
+    for cand in extra:
+        sig = _norm_mod_signature(cand)
+        if sig and sig not in existing_sigs:
+            existing_sigs.add(sig)
+            merged.append(cand)
+    return merged

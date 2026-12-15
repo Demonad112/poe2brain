@@ -1688,7 +1688,7 @@ def _evaluate_pob_deltas(
             if temp_slot is not None:
                 try:
                     build_service.delete_slot(temp_slot)
-                except Exception:
+                except (OSError, RuntimeError, ValueError):
                     pass
     elif build_xml:
         from poe2brain.pob.bridge import Pob2Bridge

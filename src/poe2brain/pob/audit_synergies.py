@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
+from poe2brain.config import get_gamedata_db_path
 from poe2brain.i18n.resolver import is_zh_language
 from poe2brain.knowledge.db import GamedataDB
 from poe2brain.models.builds import (
@@ -254,7 +256,16 @@ def _detect_resist_inversion_and_ignore_anti_synergies(
                 continue
             name = (item.get("name") or item.get("title") or "").lower()
             leopolds |= "leopold's applause" in name or "leopolds applause" in name
-            mods.extend((item.get("raw") or item.get("rawText") or "").lower().splitlines())
+            if "activeModLines" in item:
+                active_lines = item.get("activeModLines")
+                if isinstance(active_lines, list):
+                    for line in active_lines:
+                        mods.extend(str(line).lower().splitlines())
+            else:
+                for line in (item.get("raw") or item.get("rawText") or "").splitlines():
+                    if "{disabled}" in line.lower():
+                        continue
+                    mods.append(line.lower())
         for node in nodes:
             if weapon_set_includes(node.get("weaponSet") or "All", number):
                 mods.append(node.get("name", "").lower())
@@ -323,7 +334,7 @@ def _detect_resist_inversion_and_ignore_anti_synergies(
                 for tag in gem.get("tags") or ()
             }
             if not tags:
-                tags = _skill_traits().get(skill.lower(), set())
+                tags = _skill_traits_for_names([skill]).get(skill.lower(), set())
             damage = _ELEMENTS & tags
             if not damage and tags & {"physical", "chaos"}:
                 continue
@@ -375,11 +386,459 @@ def _detect_resist_inversion_and_ignore_anti_synergies(
     return list(findings.items())
 
 
+_FRAGMENT_COUNT_LINE_RE = re.compile(
+    r"fires?\s+\d+\s+(?:fragments?|shards?|projectiles?|bolts?)\s+per\s+shot"
+    r"|fragments?\s+can\s+merge",
+    re.IGNORECASE,
+)
+_MORE_RAPIDLY_LINE_RE = re.compile(
+    r"(?:ignites?|poisons?|bleed(?:ing)?|ailments?|burns?|damage\s+over\s+time)\b"
+    r"[^\n;]*?\bdeal\s+damage\s+\d+%\s+more\s+rapidly\b",
+    re.IGNORECASE,
+)
+_FASTER_AILMENT_FINAL_STAT_RE = re.compile(
+    r"faster_(?:burn|ignite|poison|bleed|damaging_ailment)[a-z0-9_]*_%_final",
+    re.IGNORECASE,
+)
+_RESOURCE_CONSUME_MORE_LINE_RE = re.compile(
+    r"(?:consumes?\s+\d*\s*[a-z][a-z\s]*?\bto\s+gain\s+\d+%\s+more\b"
+    r"|\b\d+%\s+more\b[^\n;]*?\bper\s+[a-z]+\s+consumed\b)",
+    re.IGNORECASE,
+)
+_PER_FRAGMENT_MORE_LINE_RE = re.compile(
+    r"\b\d+%\s+more\b[^\n;]*?\bfor\s+each\s+(?:fragment|pellet|projectile|bolt|shard)\b",
+    re.IGNORECASE,
+)
+_RESOURCE_OR_PELLET_FINAL_STAT_RE = re.compile(
+    r"(?:_\+%_final_if_[a-z0-9_]+_consumed|_\+%_final_per_shotgun_pellet_hit)",
+    re.IGNORECASE,
+)
+_GROUND_INHERIT_LINE_RE = re.compile(
+    r"adds?\s+\d+%\s+of\s+this\s+(?:attack|skill|spell)'?s?\s+[^\n;]*?damage\b"
+    r"[^\n;]*?\bto\s+the\s+(?:ignite|burn|ground|chill|shock|poison|damage)",
+    re.IGNORECASE,
+)
+_GROUND_INHERIT_STAT_RE = re.compile(
+    r"_permyriad_to_add_as_unscalable_damage_to_",
+    re.IGNORECASE,
+)
+_ALT_QUALITY_PROJ_RE = re.compile(
+    r"(?:base_number_of_projectiles|number_of_additional_projectiles|"
+    r"additional\s+(?:projectiles?|fragments?))",
+    re.IGNORECASE,
+)
+_ALT_QUALITY_ASCENDANCY_TEXT_RE = re.compile(
+    r"(?:gem\s+quality\s+grants|secondary\s+quality|alternate\s+quality|advanced\s+thaumaturgy)",
+    re.IGNORECASE,
+)
+_CONST_STAT_KV_RE = re.compile(
+    r"^([a-z0-9_+%-]+):\s*([+-]?\d+(?:\.\d+)?)$",
+    re.IGNORECASE,
+)
+
+
+@lru_cache(maxsize=8)
+def _combo_skill_cache_store(
+    resolved_db_path: str,
+    mtime_ns: int,
+) -> dict[str, Any]:
+    _ = mtime_ns
+    return {
+        "db_path": resolved_db_path,
+        "full_loaded": False,
+        "entries": {},
+    }
+
+
+def _parse_skill_mechanics_rows_into_entries(
+    sm_rows: Sequence[Mapping[str, Any]],
+    alt_q_by_name: Mapping[str, list[str]],
+    target_keys: Iterable[str],
+    entries: dict[str, dict[str, Any] | None],
+) -> None:
+    grouped: dict[str, tuple[int, dict[str, Any]]] = {}
+    for row in sm_rows:
+        raw_name = str(row["name"] or "").strip()
+        if not raw_name:
+            continue
+        sid = str(row["skill_id"] or "")
+        if any(tok in sid for tok in ("Monster", "Minion", "Boss", "RogueExile", "Delirium")):
+            prio = 3
+        elif sid.endswith("Player") and "Ammo" not in sid and not sid.startswith("Unique"):
+            prio = 0
+        elif sid.endswith("Player") and not sid.startswith("Unique"):
+            prio = 1
+        else:
+            prio = 2
+
+        key = raw_name.lower()
+        prev = grouped.get(key)
+        if prev is not None and prev[0] < prio:
+            continue
+
+        types = {str(t) for t in json.loads(str(row["skill_types_json"] or "[]"))}
+        stat_sets = json.loads(str(row["stat_sets_json"] or "[]"))
+        stat_ids: list[str] = []
+        const_lines: list[str] = []
+        for st in stat_sets:
+            if not isinstance(st, Mapping):
+                continue
+            for s_id in st.get("stats") or ():
+                s_str = str(s_id).strip()
+                if s_str and s_str not in stat_ids:
+                    stat_ids.append(s_str)
+            for c_ln in st.get("constant_stats") or ():
+                clean_ln = " ".join(str(c_ln).split())
+                if not clean_ln:
+                    continue
+                if clean_ln not in const_lines:
+                    const_lines.append(clean_ln)
+                m_kv = _CONST_STAT_KV_RE.match(clean_ln)
+                if m_kv:
+                    kv_id = m_kv.group(1).strip()
+                    if kv_id and kv_id not in stat_ids:
+                        stat_ids.append(kv_id)
+
+        if prev is not None and prev[0] == prio:
+            types |= prev[1]["types"]
+            for s_id in prev[1]["stat_ids"]:
+                if s_id not in stat_ids:
+                    stat_ids.append(s_id)
+            for c_ln in prev[1]["const_lines"]:
+                if c_ln not in const_lines:
+                    const_lines.append(c_ln)
+
+        grouped[key] = (
+            prio,
+            {
+                "name": raw_name,
+                "types": types,
+                "stat_ids": stat_ids,
+                "const_lines": const_lines,
+                "alt_quality_stats": list(alt_q_by_name.get(key, [])),
+            },
+        )
+
+    for k, (_p, meta) in grouped.items():
+        entries[k] = meta
+    for tk in target_keys:
+        entries.setdefault(tk, None)
+
+
+def _lookup_combo_skill_metadata(
+    resolved_db_path: str,
+    mtime_ns: int,
+    raw_names: Sequence[str],
+) -> dict[str, dict[str, Any]]:
+    store = _combo_skill_cache_store(resolved_db_path, mtime_ns)
+    entries: dict[str, dict[str, Any] | None] = store["entries"]
+    wanted_pairs: list[tuple[str, str]] = []
+    seen_low: set[str] = set()
+    for nm in raw_names:
+        clean = str(nm or "").strip()
+        low = clean.lower()
+        if clean and low not in seen_low:
+            seen_low.add(low)
+            wanted_pairs.append((low, clean))
+
+    missing = [(low, orig) for low, orig in wanted_pairs if low not in entries]
+    if missing and not store["full_loaded"]:
+        with GamedataDB(db_path=resolved_db_path, auto_sync=False) as db:
+            tables = {
+                str(r["name"])
+                for r in db.query_all("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            if "skill_mechanics" not in tables:
+                store["full_loaded"] = True
+                return {}
+            alt_q_by_name: dict[str, list[str]] = {}
+            if len(missing) > 48:
+                if "gems" in tables:
+                    for grow in db.query_all(
+                        "SELECT name, alt_quality_stats_json FROM gems WHERE is_live_poe2 = 1"
+                    ):
+                        gkey = str(grow["name"] or "").strip().lower()
+                        if not gkey:
+                            continue
+                        for entry in json.loads(str(grow["alt_quality_stats_json"] or "[]")):
+                            s_entry = str(entry).strip()
+                            if s_entry and s_entry not in alt_q_by_name.setdefault(gkey, []):
+                                alt_q_by_name[gkey].append(s_entry)
+                sm_rows = db.query_all(
+                    "SELECT skill_id, name, skill_types_json, stat_sets_json FROM skill_mechanics"
+                )
+                _parse_skill_mechanics_rows_into_entries(
+                    sm_rows,
+                    alt_q_by_name,
+                    [low for low, _ in missing],
+                    entries,
+                )
+                store["full_loaded"] = True
+            else:
+                q_low = [low for low, _orig in missing]
+                ph = ",".join("?" for _ in q_low)
+                if "gems" in tables:
+                    for grow in db.query_all(
+                        f"SELECT name, alt_quality_stats_json FROM gems "
+                        f"WHERE is_live_poe2 = 1 AND lower(name) IN ({ph})",
+                        tuple(q_low),
+                    ):
+                        gkey = str(grow["name"] or "").strip().lower()
+                        if not gkey:
+                            continue
+                        for entry in json.loads(str(grow["alt_quality_stats_json"] or "[]")):
+                            s_entry = str(entry).strip()
+                            if s_entry and s_entry not in alt_q_by_name.setdefault(gkey, []):
+                                alt_q_by_name[gkey].append(s_entry)
+                sm_rows = db.query_all(
+                    f"SELECT skill_id, name, skill_types_json, stat_sets_json "
+                    f"FROM skill_mechanics WHERE lower(name) IN ({ph})",
+                    tuple(q_low),
+                )
+                _parse_skill_mechanics_rows_into_entries(
+                    sm_rows,
+                    alt_q_by_name,
+                    q_low,
+                    entries,
+                )
+
+    return {
+        low: entries[low]  # type: ignore[misc]
+        for low, _orig in wanted_pairs
+        if entries.get(low) is not None
+    }
+
+
+def has_alt_quality_ascendancy_scaling(
+    sust_stats: BuildStats | None = None,
+    tree_info: Mapping[str, Any] | None = None,
+) -> bool:
+    """Detect alternate-quality ascendancy scaling purely from allocated node text."""
+    chunks: list[str] = []
+    if sust_stats is not None:
+        chunks.extend(sust_stats.ascendancy_notables)
+    if isinstance(tree_info, Mapping):
+        for node in tree_info.get("ascendancyNodes") or ():
+            if isinstance(node, Mapping):
+                chunks.append(str(node.get("name") or ""))
+                chunks.extend(str(s) for s in (node.get("stats") or ()))
+    return bool(_ALT_QUALITY_ASCENDANCY_TEXT_RE.search(" | ".join(chunks)))
+
+
+def detect_unmodeled_combo_factors(
+    skill_names: Sequence[str],
+    *,
+    db_path: Path | str | None = None,
+    has_alt_quality_ascendancy: bool = False,
+) -> tuple[bool, list[str], list[UnmodeledMechanicWarning]]:
+    """Inspect active skills against `skill_mechanics` for the 4 PoB2 zero-modeled multipliers.
+
+    Patterns detected dynamically (zero hardcoded skill-name whitelists):
+    1. `merged_fragment_shotgun` — `Merging` / `projectiles_can_shotgun` multi-fragment hits
+       where PoB2 computes only 1 fragment (plus alt-quality extra projectiles when present).
+    2. `dot_acceleration_more_rapidly` — `deal Damage N% more rapidly` / `faster_*_%_final`
+       multiplicative ailment tick-rate modifiers unmapped in PoB2 `SkillStatMap`.
+    3. `resource_or_fragment_more_scaling` — resource/heat-consumed `more` ailment/hit multipliers
+       and per-fragment/per-pellet `more` scaling unmapped in PoB2.
+    4. `ground_damage_inheritance` — ground surfaces adding `% of this Attack's/Skill's Damage`
+       to ailments (`CreatesGroundEffect` + damage inheritance), plus elemental ground absorption
+       (`InteractsWithElementalGround`) when paired with an elemental ground creator.
+    """
+    if not skill_names:
+        return False, [], []
+    resolved_path = Path(db_path) if db_path is not None else get_gamedata_db_path()
+    try:
+        st = resolved_path.stat()
+    except OSError:
+        return False, [], []
+
+    catalog = _lookup_combo_skill_metadata(
+        str(resolved_path.resolve()),
+        st.st_mtime_ns,
+        skill_names,
+    )
+    if not catalog:
+        return False, [], []
+
+    dedup_skills: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+    for raw_sk in skill_names:
+        clean = str(raw_sk or "").strip().lower()
+        if not clean or clean in seen_keys:
+            continue
+        meta = catalog.get(clean)
+        if meta is not None:
+            seen_keys.add(clean)
+            dedup_skills.append(meta)
+
+    factors: list[str] = []
+    warnings: list[UnmodeledMechanicWarning] = []
+    has_ele_ground_creator = any(
+        "CreatesGroundEffect" in m["types"]
+        and bool(m["types"] & {"Fire", "Cold", "Lightning"})
+        for m in dedup_skills
+    )
+
+    for meta in dedup_skills:
+        sk_name = str(meta["name"])
+        types: set[str] = meta["types"]
+        stat_ids: list[str] = meta["stat_ids"]
+        const_lines: list[str] = meta["const_lines"]
+        alt_q_stats: list[str] = meta["alt_quality_stats"]
+
+        # 1. Merged-fragment / shotgunning projectiles
+        frag_lines = [ln for ln in const_lines if _FRAGMENT_COUNT_LINE_RE.search(ln)]
+        if not frag_lines and ("Merging" in types or "projectiles_can_shotgun" in stat_ids):
+            for ln in const_lines:
+                m_kv = _CONST_STAT_KV_RE.match(ln)
+                if (
+                    m_kv
+                    and m_kv.group(1).lower()
+                    in ("base_number_of_projectiles", "number_of_additional_projectiles")
+                    and float(m_kv.group(2)) >= 2.0
+                ):
+                    frag_lines.append(ln)
+        if "Merging" in types or "projectiles_can_shotgun" in stat_ids or frag_lines:
+            detail_parts = list(frag_lines) or ["Merging / projectiles_can_shotgun"]
+            alt_proj = [a for a in alt_q_stats if _ALT_QUALITY_PROJ_RE.search(a)]
+            if alt_proj and has_alt_quality_ascendancy:
+                detail_parts.append(f"alt-quality extra projectiles ({'; '.join(alt_proj)})")
+            detail_str = "; ".join(detail_parts)
+            factors.append(
+                f"merged_fragment_shotgun:{sk_name}: {detail_str} "
+                "(PoB2 models single fragment only)"
+            )
+            warnings.append(
+                UnmodeledMechanicWarning(
+                    code="unmodeled_merged_fragment_shotgun",
+                    skill_or_item=sk_name,
+                    severity="high",
+                    reason=(
+                        f"PoB2 models a single projectile/fragment for {sk_name} ({detail_str}) "
+                        "and does not multiply merged shotgun hits into sheet EffectiveDPS."
+                    ),
+                )
+            )
+
+        # 2. Multiplicative ailment / DoT acceleration (`deal Damage X% more rapidly`)
+        rapid_lines = [ln for ln in const_lines if _MORE_RAPIDLY_LINE_RE.search(ln)]
+        rapid_stats = [s for s in stat_ids if _FASTER_AILMENT_FINAL_STAT_RE.search(s)]
+        if rapid_lines or rapid_stats:
+            detail_str = "; ".join(rapid_lines or rapid_stats)
+            factors.append(
+                f"dot_acceleration_more_rapidly:{sk_name}: {detail_str} (unmodeled in PoB2)"
+            )
+            warnings.append(
+                UnmodeledMechanicWarning(
+                    code="unmodeled_dot_more_rapidly",
+                    skill_or_item=sk_name,
+                    severity="high",
+                    reason=(
+                        f"PoB2 does not map multiplicative ailment rate acceleration on {sk_name} "
+                        f"({detail_str}) into Ignite/DoT DPS."
+                    ),
+                )
+            )
+
+        # 3. Resource/Heat-threshold doubling & per-fragment `more` scaling
+        res_frag_lines = [
+            ln
+            for ln in const_lines
+            if _RESOURCE_CONSUME_MORE_LINE_RE.search(ln) or _PER_FRAGMENT_MORE_LINE_RE.search(ln)
+        ]
+        res_frag_stats = [s for s in stat_ids if _RESOURCE_OR_PELLET_FINAL_STAT_RE.search(s)]
+        if res_frag_lines or res_frag_stats:
+            detail_str = "; ".join(res_frag_lines or res_frag_stats)
+            factors.append(
+                f"resource_or_fragment_more_scaling:{sk_name}: {detail_str} (unmodeled in PoB2)"
+            )
+            warnings.append(
+                UnmodeledMechanicWarning(
+                    code="unmodeled_heat_or_fragment_more",
+                    skill_or_item=sk_name,
+                    severity="high",
+                    reason=(
+                        f"PoB2 does not model resource-consumed or per-fragment More multipliers "
+                        f"on {sk_name} ({detail_str})."
+                    ),
+                )
+            )
+
+        # 4. Ground / surface weapon-damage inheritance & elemental ground absorption
+        ground_lines = [ln for ln in const_lines if _GROUND_INHERIT_LINE_RE.search(ln)]
+        ground_stats = [s for s in stat_ids if _GROUND_INHERIT_STAT_RE.search(s)]
+        if ("CreatesGroundEffect" in types and (ground_lines or ground_stats)) or ground_lines:
+            detail_str = "; ".join(ground_lines or ground_stats)
+            factors.append(
+                f"ground_damage_inheritance:{sk_name}: {detail_str} (unmodeled in PoB2)"
+            )
+            warnings.append(
+                UnmodeledMechanicWarning(
+                    code="unmodeled_ground_damage_inheritance",
+                    skill_or_item=sk_name,
+                    severity="high",
+                    reason=(
+                        f"PoB2 evaluates {sk_name} in isolation and does not add its ground "
+                        f"damage inheritance ({detail_str}) into igniting/triggering skill DPS."
+                    ),
+                )
+            )
+        elif "InteractsWithElementalGround" in types and has_ele_ground_creator:
+            factors.append(
+                f"ground_elemental_absorption:{sk_name}: InteractsWithElementalGround "
+                "paired with elemental ground skill (cross-skill ground transfer unmodeled in PoB2)"
+            )
+            warnings.append(
+                UnmodeledMechanicWarning(
+                    code="unmodeled_elemental_ground_absorption",
+                    skill_or_item=sk_name,
+                    severity="medium",
+                    reason=(
+                        f"PoB2 does not transfer allied elemental ground debuffs/ignites into "
+                        f"{sk_name} (InteractsWithElementalGround)."
+                    ),
+                )
+            )
+
+    return bool(factors), factors, warnings
+
+
+def _collect_enabled_active_skill_names(
+    sust_stats: BuildStats,
+    skills_block: Mapping[str, Any] | None,
+) -> list[str]:
+    names: list[str] = []
+    if sust_stats.main_skill:
+        names.append(sust_stats.main_skill)
+    names.extend(sust_stats.active_skills)
+    if isinstance(skills_block, Mapping):
+        for grp in skills_block.get("socketGroups") or []:
+            if not isinstance(grp, Mapping) or not grp.get("enabled", True):
+                continue
+            for key in ("mainActiveSkillName", "mainActiveSkill"):
+                val = str(grp.get(key) or "").strip()
+                if val:
+                    names.append(val)
+            for gem in grp.get("gems") or []:
+                if (
+                    isinstance(gem, Mapping)
+                    and gem.get("enabled", True)
+                    and not gem.get("isSupport")
+                ):
+                    gname = str(gem.get("name") or gem.get("nameSpec") or "").strip()
+                    if gname:
+                        names.append(gname)
+    return names
+
+
 def _detect_unmodeled_poe2_mechanics(
     sust_stats: BuildStats,
     skills_block: Mapping[str, Any] | None,
     *,
     has_headhunter: bool = False,
+    tree_info: Mapping[str, Any] | None = None,
+    db_path: Path | str | None = None,
+    precomputed_combo_warnings: Sequence[UnmodeledMechanicWarning] | None = None,
 ) -> list[UnmodeledMechanicWarning]:
     """Flag PoE2 skills/items with known PoB2 simulation gaps."""
     observed: list[str] = []
@@ -434,47 +893,101 @@ def _detect_unmodeled_poe2_mechanics(
                 ),
             )
         )
+
+    if precomputed_combo_warnings is not None:
+        dynamic_warnings = list(precomputed_combo_warnings)
+    else:
+        active_skill_names = _collect_enabled_active_skill_names(sust_stats, skills_block)
+        _unreliable, _factors, dynamic_warnings = detect_unmodeled_combo_factors(
+            active_skill_names,
+            db_path=db_path,
+            has_alt_quality_ascendancy=has_alt_quality_ascendancy_scaling(sust_stats, tree_info),
+        )
+    for dw in dynamic_warnings:
+        dedup_key = f"{dw.code}:{dw.skill_or_item.lower()}"
+        if dedup_key not in seen_codes:
+            seen_codes.add(dedup_key)
+            out.append(dw)
     return out
 
 
-@lru_cache(maxsize=1)
-def _skill_traits() -> dict[str, set[str]]:
-    """Combine active gem tags with PoB skill types, including item-granted skills."""
-    traits: dict[str, set[str]] = {}
-    with GamedataDB() as db:
-        for row in db.query_all("SELECT name, skill_types_json, cooldown FROM skill_mechanics"):
-            tags = {tag.lower() for tag in json.loads(row["skill_types_json"])}
-            if row["cooldown"]:
-                tags.add("cooldown")
-            if tags & {
-                "grantsstealth",
-                "cooldown",
-                "affectspresence",
-                "createsminion",
-                "summonstotem",
-                "throwstrap",
-                "tickscooldowninstealth",
-            }:
-                traits.setdefault(row["name"].lower(), set()).update(tags)
-        for row in db.query_all(
-            "SELECT name, tags_json, description FROM gems WHERE is_live_poe2 = 1 "
-            "AND gem_kind IN ('active', 'spirit')"
-        ):
-            tags = traits.setdefault(row["name"].lower(), set())
-            tags.update(json.loads(row["tags_json"]))
-            text = row["description"] or ""
-            if "minion" not in tags and re.search(r"\bRage\b", text):
-                tags.add("rage")
-            if re.search(
-                r"\b(?:(?:gain(?:s|ing)?|(?:re)?generat(?:e[sd]?|ing)|grants?) "
-                r"(?:\d+ )?Darkness|Darkness (?:re)?generation)\b",
-                text,
-                re.I,
+@lru_cache(maxsize=8)
+def _skill_traits_cache_store(
+    resolved_db_path: str,
+    mtime_ns: int,
+) -> dict[str, set[str]]:
+    _ = (resolved_db_path, mtime_ns)
+    return {}
+
+
+def _skill_traits_for_names(
+    names: Iterable[str],
+    db_path: Path | str | None = None,
+) -> dict[str, set[str]]:
+    """Lazily resolve active gem tags + PoB skill types per skill (cached by DB path + mtime)."""
+    wanted: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for raw in names:
+        clean = str(raw or "").strip()
+        low = clean.lower()
+        if clean and low not in seen:
+            seen.add(low)
+            wanted.append((low, clean))
+    if not wanted:
+        return {}
+
+    resolved_path = Path(db_path) if db_path is not None else get_gamedata_db_path()
+    try:
+        st = resolved_path.stat()
+    except OSError:
+        return {}
+    cache = _skill_traits_cache_store(str(resolved_path.resolve()), st.st_mtime_ns)
+    missing = [(low, orig) for low, orig in wanted if low not in cache]
+    if missing:
+        q_low = [low for low, _orig in missing]
+        ph = ",".join("?" for _ in q_low)
+        staged: dict[str, set[str]] = {low: set() for low in q_low}
+        with GamedataDB(db_path=resolved_path, auto_sync=False) as db:
+            for row in db.query_all(
+                f"SELECT name, skill_types_json, cooldown FROM skill_mechanics "
+                f"WHERE lower(name) IN ({ph})",
+                tuple(q_low),
             ):
-                tags.add("darkness")
-            if "Valour" in text:
-                tags.add("valour")
-    return traits
+                tags = {tag.lower() for tag in json.loads(row["skill_types_json"])}
+                if row["cooldown"]:
+                    tags.add("cooldown")
+                if tags & {
+                    "grantsstealth",
+                    "cooldown",
+                    "affectspresence",
+                    "createsminion",
+                    "summonstotem",
+                    "throwstrap",
+                    "tickscooldowninstealth",
+                }:
+                    staged.setdefault(str(row["name"]).lower(), set()).update(tags)
+            for row in db.query_all(
+                f"SELECT name, tags_json, description FROM gems WHERE is_live_poe2 = 1 "
+                f"AND gem_kind IN ('active', 'spirit') AND lower(name) IN ({ph})",
+                tuple(q_low),
+            ):
+                tags = staged.setdefault(str(row["name"]).lower(), set())
+                tags.update(json.loads(row["tags_json"]))
+                text = row["description"] or ""
+                if "minion" not in tags and re.search(r"\bRage\b", text):
+                    tags.add("rage")
+                if re.search(
+                    r"\b(?:(?:gain(?:s|ing)?|(?:re)?generat(?:e[sd]?|ing)|grants?) "
+                    r"(?:\d+ )?Darkness|Darkness (?:re)?generation)\b",
+                    text,
+                    re.I,
+                ):
+                    tags.add("darkness")
+                if "Valour" in text:
+                    tags.add("valour")
+        for low, tags in staged.items():
+            cache.setdefault(low, set()).update(tags)
+    return {low: cache[low] for low, _orig in wanted if low in cache}
 
 
 @lru_cache(maxsize=1)
@@ -526,7 +1039,7 @@ def _detect_resource_and_stealth_conflicts(
             if gem.get("cooldown"):
                 tags.add("cooldown")
 
-    catalog = _skill_traits()
+    catalog = _skill_traits_for_names(active.keys())
     for name, tags in active.items():
         tags.update(catalog.get(name.lower(), ()))
     text = "\n".join([*evidence, *active]).lower()
