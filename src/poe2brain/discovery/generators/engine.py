@@ -16,6 +16,7 @@ from poe2brain.discovery.generators import (
 )
 from poe2brain.discovery.generators.base import Candidate, Signals, feeders, render_chain
 from poe2brain.discovery.generators.context import build_context
+from poe2brain.discovery.generators.legality import Legality
 from poe2brain.discovery.mig.build import build_mig
 
 GENERATORS = (
@@ -35,7 +36,7 @@ def _penalize_lookalikes(ctx, cands: list[Candidate]) -> None:
             c.score *= 0.5
 
 
-def _merge(cands: list[Candidate]) -> list[Candidate]:
+def _merge(cands: list[Candidate], legality: Legality) -> list[Candidate]:
     by_core: dict[frozenset[str], Candidate] = {}
     for c in cands:
         key = frozenset(c.core)
@@ -44,6 +45,12 @@ def _merge(cands: list[Candidate]) -> list[Candidate]:
             by_core[key] = c
             continue
         best, other = (c, prev) if c.score > prev.score else (prev, c)
+        if other.required_support:
+            required = tuple(dict.fromkeys((*best.required_support, *other.required_support)))
+            if best.required_support and not legality.allows((*best.core, *required)):
+                by_core[key] = best
+                continue
+            best.required_support = required
         best.score += 0.25 * other.score
         best.tags |= other.tags
         best.edges += other.edges
@@ -83,20 +90,35 @@ def discover(
     graph = build_mig(snapshot, pob2_src=pob2_src, use_pob2=use_pob2)
     ctx = build_context(snapshot, graph)
     sig = Signals(ctx)
-    cands = [c for _name, gen in GENERATORS for c in gen(ctx, sig)]
+    legality = Legality(snapshot)
+    cands = [
+        c
+        for _name, gen in GENERATORS
+        for c in gen(ctx, sig)
+        if legality.allows((*c.core, *c.required_support), cross_set=c.generator == "m2_cross_set")
+    ]
     _penalize_lookalikes(ctx, cands)
     hyps: list[dict] = []
-    for c in _rank(_merge(cands), k * 2):
+    for c in _rank(_merge(cands, legality), k * 2):
+        # Reducers may require one another (e.g. Quiver + Bow). Add optional feeders last.
+        support = list(c.required_support)
+        swap = "m2_cross_set" in c.generator.split("+")
+        for s in dict.fromkeys([*c.support, *feeders(ctx, c.core, 6)]):
+            if len(support) >= 8:
+                break
+            if s in c.core or s in support:
+                continue
+            if legality.allows((*c.core, *support, s), cross_set=swap):
+                support.append(s)
+        excluded = set(c.support).difference(c.core, support)
+        c.edges = [e for e in c.edges if e.src not in excluded and e.dst not in excluded]
         chain = render_chain(ctx, c)
         if not chain:
             continue
-        support = [
-            s for s in dict.fromkeys([*c.support, *feeders(ctx, c.core, 6)]) if s not in c.core
-        ]
         hyp = {
             "rank": len(hyps) + 1,
             "core_eids": sorted(c.core),
-            "support_eids": support[:8],
+            "support_eids": support,
             "mechanism_tags": sorted(c.tags) or ["M0.structural_signal"],
             "growth_class": c.growth,
             "causal_chain": chain,
