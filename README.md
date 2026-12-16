@@ -7,7 +7,7 @@
 [![CI (Windows + macOS)](https://img.shields.io/github/actions/workflow/status/lifan-builds/poe2brain/ci.yml?branch=main&style=flat-square&label=CI%20Windows%20%2B%20macOS)](https://github.com/lifan-builds/poe2brain/actions/workflows/ci.yml)
 [![Benchmark](https://img.shields.io/badge/PoE2Bench-27.3%25%20%E2%86%92%20100%25-22c55e?style=flat-square)](#benchmark-how-accurate-is-poe2brain)
 [![Game](https://img.shields.io/badge/Game-Path%20of%20Exile%202-d4a24c?style=flat-square)](https://github.com/lifan-builds/poe2brain)
-[![MCP Tools](https://img.shields.io/badge/MCP%20%2B%20CLI-63%20Tools%20(1%3A1)-38bdf8?style=flat-square)](#11-mcp-tool--cli-command-reference)
+[![63 MCP tools and 145 CLI commands](https://img.shields.io/badge/63%20MCP%20tools-145%20CLI%20commands-38bdf8?style=flat-square)](#11-mcp-tool--cli-command-reference)
 [![Platforms](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=flat-square)](#60-second-quickstart)
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776ab?style=flat-square)](pyproject.toml)
 [![License](https://img.shields.io/badge/License-GPL--3.0--only-e11d48?style=flat-square)](LICENSE)
@@ -45,8 +45,8 @@ General-purpose LLMs constantly hallucinate **Path of Exile 1** mechanics onto *
 | :--- | :--- | :--- |
 | **PoE1 vs PoE2 Mechanics** | Hallucinates 75% Block, Scouring/Alt, Bench, PoE1 bases | **SQLite + FTS5 truth (PoE2 1.0.0 / Conquerors of Wraeclast)**: 918 GGG popups, 118 mechanics cards for 1.0.0.2, 10 classes / 27 Ascendancies, batch grounding (`queries`/`topics`), EN + `zh-CN`/`zh-TW`, plus RU, KO and JA entity names |
 | **Fake PoB-Warrior Numbers** | Trusts inflated 100% Shock / flask-up tooltip DPS | **Headless LuaJIT PoB2** (native `1_0` tree, Duelist/Shadow/Abyssal Lich) with **Pinnacle DPS audits**, resist-inversion & ignore-res anti-synergy checks, Oracle `Forced Outcome` 50% Inevitable Crits, and top-5 `bottlenecks` |
-| **Finding Hidden Builds** | Scrapes stale guides or top-1 meta mirror builds | **Mechanical sleeper scanner (`poe2 wiki sleepers`) & daily-synced PoB2 build index**: flags PoB2 `sheet_dps_unreliable` combo blind spots, `90+/All` climb ratios, and ranks real DPS × move speed × rarity in `<1s` |
-| **Guessing Trade Upgrades by Eye** | Hard to tell which unfinished weapon actually adds more real DPS | **Automated stat-per-price value ranking (`poe2 trade picks` / `--curate --top-k`)**: dual-pass Trade2 search, all-layer `runeMods`/`enchantMods`/socket scoring, `+20%` quality + Runes sim, and exact 1-item account-pinned `buy_url` |
+| **Finding Hidden Builds** | The same popular builds show up in every guide | **`poe2 discover run --live`** scans the local database for overlooked interactions, checks whether the gear fits together and flags mechanics PoB2 may miss. Use `poe2 ninja anomalies` to find unusual pairings in saved builds. |
+| **Shopping for Upgrades** | Two upgrades look good separately but leave you short on Spirit together | **`poe2 trade picks`** ranks listings by value. Use `--verify-pins` to check that each link matches just the intended listing, and `--from-build` with `--joint-cart` to test the whole set and equip order in PoB2. |
 | **Crafting Cost Guessing** | Eyeballs odds or recommends removed Homogenising Omens / Recombinators | **Exact conditional mod-pool MDP + Monte Carlo** (`p50`/`p80`/`p95`) with mid-craft collateral brick protection |
 | **Loot Filter Clutter & Crashes** | Hand-written `.filter` rules crash PoE2 or miss `ilvl 82` / Exceptional bases | **7-trap PoE2 compiler, NeverSink restyler & Filter Doctor**: live economy tiers, PoB2 + Exceptional (`21%+`/`3-socket`) crafting bases, EN/ZH voice callouts |
 | **Account Safety & Windows Setup** | Asks for `POESESSID` cookies or breaks compiling C/Lua on Windows | **Zero `POESESSID`** (Local PoB2 sync + official GGG OAuth 2.1 PKCE); **zero C compiler needed on Windows** |
@@ -123,8 +123,11 @@ uv run poe2 pob radius-jewels --jewel "Controlled Metamorphosis" --slot main
 # Scan patch deltas, alt-quality, combos & uniques for Softcore Trade mechanical sleepers
 uv run poe2 wiki sleepers --limit 10
 
-# Curate Top-3 best stat-per-price Trade2 listings with exact 1-item account-pinned buy_url
-uv run poe2 trade picks --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --top-k 3
+# Scan the local database for interactions worth testing
+uv run poe2 discover run --live --top-k 25 --json
+
+# Rank three pairs of boots for a level 70 character and verify the buy links
+uv run poe2 trade picks --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --max-req-level 70 --top-k 3 --verify-pins
 
 # Find 30% movement boots and rank under budget by Life plus twice total resistance
 uv run poe2 trade search --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --fetch-sample 3
@@ -183,7 +186,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "obsidian gold" --
 ```mermaid
 flowchart TB
     A["AI Agents & Players<br/>Claude Code · Cursor · Antigravity · Codex · Devin · Terminal"]
-    A -->|JSON-first CLI| CLI["poe2 (144 commands)"]
+    A -->|JSON-first CLI| CLI["poe2 (145 commands)"]
     A -->|stdio MCP| MCP["poe2brain-mcp (6 core / 63 full)"]
     CLI --> CORE["Typed Python 3.12+ Domain Core"]
     MCP --> CORE
@@ -200,7 +203,7 @@ flowchart TB
 <summary><strong>Deep Dive: What's Inside Each of the Six Pillars</strong></summary>
 
 1. **Knowledge, Ascendancies & Live Ladder Meta (`poe2brain.knowledge`)** — Read-only SQLite + FTS5 index (`data/poe2.sqlite`, PoE2 client `1.0.0.2`) targeting **PoE2 1.0.0 (`Conquerors of Wraeclast`)** over **918** official GGG `KeywordPopups`, **118 mechanics cards** covering all keystones, Warband choices and Conquerors factions, castles and troops (0 conflicts in verification), **1,352** gems (`1,107` live), **528** uniques (`528` live), **4,071** live PoE2 bases (`5,304` total, catching PoE1 / retired `Expert ` base traps), **318** socketable augments, **318** crafting levers, **16,443** mod tiers, **5,073** passive nodes, **822** spectres, **1,154** granted skills, **40,497** localized names and **14,374** regional Trade2 stat labels, and **882** Verisium/Kalguuran runeforge recipes, with single-call batch grounding (`queries=[...]` / `topics=[...]`), plus `MetaService` (**10 playable classes & 27 Ascendancies** including Duelist, Shadow, and `Abyssal Lich`, choice notables, bilingual `zh-CN`/`zh-TW` aliases, and live SC/HC/SSF/HCSSF ladder shares).
-2. **Headless Path of Building 2 (`poe2brain.pob`)** — Persistent native `LuaJIT` + `PathOfBuilding-PoE2` JSON-RPC 2.0 daemon pinned to **PoB2 v0.26.0 (`3d6df1a6`)** with trap crafting, unique shield skills and Nightguard. Local patches prevent double counting across six charm slots and apply the 1.0 Umbral Well effects. The `1_0` passive tree supports 10 classes and 27 Ascendancies including Duelist, Shadow and Abyssal Lich. Import legacy `0_5` share codes or offline GGG/PoE2DB tree URLs with preserved `Lessons in War` Warband choices. Other features include multi-slot builds (`main`, `ref`, `candidate`), `eN...` / `poe.ninja` / `poe2db.tw` / `maxroll.gg` / `pobb.in` / `pastebin.com` / XML / GGG `.build` JSON & 5-milestone `ggg_build_pack` leveling exports, **sustainable Pinnacle DPS audits** (resistance-inversion & ignore-res anti-synergies, Oracle `Forced Outcome` 50% Inevitable Crits, 1.0 Duelist/Shadow red-text triage, and automatic upgrade bottlenecks), guide-vs-character `--target-checklist` ROI comparison, `explain_calc` formula provenance, `rank_support_gems`, `rank_radius_jewels`, transactional `what_if` sandboxing, `<10ms` `GetMiscCalculator()` item sweeps, and marginal `trade2` stat weights.
+2. **Headless Path of Building 2 (`poe2brain.pob`)** — Persistent native `LuaJIT` + `PathOfBuilding-PoE2` JSON-RPC 2.0 daemon pinned to **PoB2 v0.26.0 (`bad4982d1e`)** with trap crafting, unique shield skills and Nightguard. Local patches prevent double counting across six charm slots and apply the 1.0 Umbral Well effects. The `1_0` passive tree supports 10 classes and 27 Ascendancies including Duelist, Shadow and Abyssal Lich. Import legacy `0_5` share codes or offline GGG/PoE2DB tree URLs with preserved `Lessons in War` Warband choices. Other features include multi-slot builds (`main`, `ref`, `candidate`), `eN...` / `poe.ninja` / `poe2db.tw` / `maxroll.gg` / `pobb.in` / `pastebin.com` / XML / GGG `.build` JSON & 5-milestone `ggg_build_pack` leveling exports, **sustainable Pinnacle DPS audits** (resistance-inversion & ignore-res anti-synergies, Oracle `Forced Outcome` 50% Inevitable Crits, 1.0 Duelist/Shadow red-text triage, and automatic upgrade bottlenecks), guide-vs-character `--target-checklist` ROI comparison, `explain_calc` formula provenance, `rank_support_gems`, `rank_radius_jewels`, transactional `what_if` sandboxing, `<10ms` `GetMiscCalculator()` item sweeps, and marginal `trade2` stat weights.
 3. **Live Economy, Arbitrage & Official Trade2 (`poe2brain.trade`)** — 3-tier pricing router normalized to **`Exalted Orb = 1.0`** with snapshot freshness metadata (`fetched_at` & `data_age_seconds`), combining `api.poe2scout.com` + `poe.ninja` exchange overviews with unauthenticated `pathofexile.com/api/trade2` (`GGGRateLimiter` + `1.0s` buffer), `ArbitrageScanner` (`--budget`/`--gold`, `profit_ex_per_10k_gold`, compounding ladders, trap filters), `Exiled-Exchange-2`-backed EN/ZH `Ctrl+C` / `Ctrl+Alt+C` item parsing, PoB2-ranked slot upgrade search (auto-simulating `+20%` quality + Greater Runes), and multi-item quad-tab triage.
 4. **Exact Crafting Odds, Policy & Profit Scanner (`poe2brain.crafting`)** — Conditional `ModPoolEngine` (`display_tier = 1` best, tiered orb `min_mod_level` floors, family mutual exclusion, dynamic elemental tag-blocking, 3-draw without-replacement Well of Souls unveil, `Omen of Whittling`, cross-pool `Crystallisation`, blocking removed Homogenising Omens & Recombinators) + sunk-cost-disciplined `CraftingPlanner` (synced fracture requirements, `p50`/`p80`/`p95` Monte Carlo, buy-vs-craft) + `CraftProfitScanner` with automatic `competition_level` & `niche_score`. Check the synced rules for Forgemarks, Bloodmarks and Potent Liquid Contempt.
 5. **PoE Ninja Builds Discovery & Live Character Import (`poe2brain.ninja`)** — Live `poe.ninja` `build-index-state` & `snapshot-versions` telemetry across SC/HC/SSF/HCSSF, pure-stdlib `SearchResult` protobuf + `NDIC\x02` decoder, `<2ms` `<PathOfBuilding2>` XML inspector, multi-facet search with **5 intent presets**, **`!Term` negation**, and a **runtime SQLite `BuildStore`** (`~/.cache/poe2brain/builds.sqlite`) synced via ETag from the daily GitHub Actions rolling `build-index` release (plus write-through caching on live imports and time-machine budget stepping-stone discovery).
@@ -214,7 +217,7 @@ flowchart TB
 
 **Requirements:** Python `3.12+` and [`uv`](https://docs.astral.sh/uv/getting-started/installation/).
 
-Try the published package without cloning the repository. The first command works with 0.8.0.
+Try poe2brain 0.9.0 without cloning the repository.
 
 ```bash
 uvx --from poe2brain poe2 doctor

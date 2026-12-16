@@ -4,6 +4,8 @@
 
 ## 把自己的国服角色导入 PoB2
 
+手机端或客户端找不到「一键分享」时，用电脑打开 [WeGame 网页助手的角色页](https://www.wegame.com.cn/helper/poe2/#/role)。也可以用 `poe2 pob load` 导入剪贴板里的 PoB 码、PoB2 XML 文件或暗黑核（d2core）链接。
+
 1. 在 WeGame 的《流放之路：降临》专区打开「数据 → 角色」，选择角色，用「一键分享」复制分享链接（含 `#/share/…`）。[WeGame 游戏助手](https://www.wegame.com.cn/helper/poe2/)
 2. 在项目目录直接将 WeGame 分享链接传给 `poe2 pob import-character`（或 `poe2 pob load` / `poe2 pob audit`），即可免登录、免中转载入装备、双武器组天赋、珠宝、技能与主线任务奖励；也支持传入 [PoE2DB 转换](https://poe2db.tw/cn/account) 后的角色页（`/cn/qq_build?name=…`）或桌面 PoB2 导出的 PoB Code。已有桌面 PoB2 存档可用 `uv run poe2 pob import-local --list` 查找。
 

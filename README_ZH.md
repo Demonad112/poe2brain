@@ -7,7 +7,7 @@
 [![CI (Windows + macOS)](https://img.shields.io/github/actions/workflow/status/lifan-builds/poe2brain/ci.yml?branch=main&style=flat-square&label=CI%20Windows%20%2B%20macOS)](https://github.com/lifan-builds/poe2brain/actions/workflows/ci.yml)
 [![准确率基准](https://img.shields.io/badge/PoE2Bench-27.3%25%20%E2%86%92%20100%25-22c55e?style=flat-square)](#准确率实测接入-poe2brain-前后对比)
 [![游戏支持](https://img.shields.io/badge/游戏-流放之路2%20(PoE2)-d4a24c?style=flat-square)](https://github.com/lifan-builds/poe2brain)
-[![工具数](https://img.shields.io/badge/MCP%20%2B%20CLI-63%20个全功能工具-38bdf8?style=flat-square)](#完整工具与命令速查)
+[![63 个 MCP 工具和 145 个 CLI 命令](https://img.shields.io/badge/63%20个%20MCP%20工具-145%20个%20CLI%20命令-38bdf8?style=flat-square)](#完整工具与命令速查)
 [![平台](https://img.shields.io/badge/支持系统-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=flat-square)](#windows--macos-3-分钟上手)
 [![免费开源](https://img.shields.io/badge/协议-GPL--3.0--only%20完全免费开源-e11d48?style=flat-square)](LICENSE)
 
@@ -41,8 +41,8 @@
 | :--- | :--- | :--- |
 | **拿流放 1 规则套流放 2** | 瞎编 75% 格挡、工艺台、已删除通货 | **离线 SQLite + FTS5 真值库（PoE2 `1.0.0.2` 瓦尔克拉斯征服者）**：918 条官方弹窗、118 张机制卡片、1,352 宝石 / 528 暗金 / 4,071 实装底材 / 16,443 词缀阶梯 / 5,073 天赋点、10 职业 / 27 升华、单次批量查证（`queries`/`topics`），**支持中文直接搜** |
 | **抄到「PoB 战神」水货 BD** | 只看勾满药剂/满感电的虚假面板 | **本地后台真跑 PoB2（原生 `1_0` 天赋树，含决斗者/暗影刺客/深渊巫妖）**：一键**真实攻坚面板体检 (`pob audit`)**（抗性反转/无视抗性反协同审计、神谕必爆 50% 惩罚、1.0 新升华红字提示）+ 前 5 项配装瓶颈 |
-| **想找冷门高伤高速黑马 BD** | 榜一全是天价镜子装或烂大街 Meta | **离线机械乘区黑马扫描（`poe2 wiki sleepers`）+ 每日实算 BD 索引**：自动标记 PoB2 `sheet_dps_unreliable` 连招盲区与 `90+/All` 爬坡率，`--preset sleeper` 1 秒挖出真实 DPS × 移速 × 稀有度黑马 |
-| **市集挑装备全靠眼看拍脑袋** | 看不出哪把底子打满品质符文后提升最大 | **自动属性性价比精选（`poe2 trade picks` / `--curate --top-k`）**：双通道搜市集 + 全层符文/附魔/孔位计分 + 自动模拟 20% 品质与符文，直接输出精确锁定单件的直达 `buy_url` |
+| **想找冷门 BD** | 翻来覆去都是那几套热门玩法 | **`poe2 discover run --live`** 扫描本地数据库，找出值得一试的机制组合，检查装备能否共存，标出 PoB2 可能漏算的效果。用 `poe2 ninja anomalies` 还能从已保存的 BD 里找出少见的搭配。 |
+| **市集换装怕翻车** | 两件装备单看都有提升，一起穿却不够精魂 | **`poe2 trade picks`** 按性价比挑装备。加 `--verify-pins` 核对链接是否只命中目标挂单，配合 `--from-build` 和 `--joint-cart` 在 PoB2 里整套试穿，检查换装顺序。 |
 | **做装靠感觉容易血本无归** | 不懂 PoE2 阶梯通货等级下限与词池互斥 | **精确条件词池 MDP + 蒙特卡洛 (`p50`/`p80`/`p95`)**，直接算出「自己做 vs 市集买」谁更赚 |
 | **过滤器漏底材或进游戏直接报错** | `MapTier` / `Expert` 基底写错崩溃，或漏掉 82 物等/超凡工艺底材 | **7 类崩溃自校验编译器 + NeverSink 自动修复**：实时物价分层、绑定 PoB2 抓 82 物等/超凡底材、中英文语音播报 |
 | **担心封号 / Windows 装不上** | 要抠 `POESESSID` Cookie，或在 Windows 折腾 C 编译器 | **零 `POESESSID`、零读内存、零自动交易**（支持本地 PoB2 导入与官方 GGG OAuth 2.1）；**Windows 零编译开箱即用** |
@@ -118,7 +118,7 @@ uv run poe2 ninja search --preset sleeper --limit 5
 ```mermaid
 flowchart TB
     A["玩家 & AI 助手<br/>Claude Code · Cursor · Antigravity · Codex · Cherry Studio"]
-    A -->|JSON 命令行| CLI["poe2 (144 个命令)"]
+    A -->|JSON 命令行| CLI["poe2 (145 个命令)"]
     A -->|MCP 协议| MCP["poe2brain-mcp (默认 6 个 / 全量 63 个)"]
     CLI --> CORE["Python 3.12+ 强类型核心引擎"]
     MCP --> CORE
@@ -162,7 +162,7 @@ flowchart TB
 
 ### 第 2 步：下载并初始化 `poe2brain`
 
-只想先试用，可以直接运行已发布的 0.8.0，无需克隆仓库。
+只想先试用，可以直接运行 poe2brain 0.9.0，无需克隆仓库。
 
 ```bash
 uvx --from poe2brain poe2 doctor
@@ -198,6 +198,7 @@ uv run poe2 version --json
   uv run poe2 pob import-local --slot main
   ```
 - **国服角色：** 在 WeGame 一键分享角色后，直接运行 `uv run poe2 pob import-character "https://www.wegame.com.cn/helper/poe2/#/share/…" --slot main` 免中转导入（也兼容 PoE2DB 角色页或 PoB 码）。[国服导入步骤](docs/zh/CN_REALM.md)
+  - 手机端或客户端找不到「一键分享」时，用电脑打开 [WeGame 网页助手的角色页](https://www.wegame.com.cn/helper/poe2/#/role)。也可以用 `poe2 pob load` 导入剪贴板里的 PoB 码、PoB2 XML 文件或暗黑核（d2core）链接。
 - **方式 B：直接导入 `poe.ninja` / `poe2db` / `maxroll` / `pobb.in` / `pastebin.com` 链接或 `eN...` 分享码**
   ```bash
   uv run poe2 ninja character "https://poe.ninja/poe2/builds/..." --load-pob --slot main
@@ -251,6 +252,7 @@ uv run poe2 wiki gem "拉基亚塔的流光"
 
 # 2. 扫描补丁差分/异品质/连招乘区黑马，或一键挖冷门高伤高速 BD（支持 ! 排除不想看的升华/传奇）
 uv run poe2 wiki sleepers --limit 10
+uv run poe2 discover run --live --top-k 25 --json
 uv run poe2 ninja search --preset sleeper --limit 5
 uv run poe2 ninja search --ascendancy "!Gemling Legionnaire,!Deadeye" --unique "!Temporalis"
 
@@ -262,8 +264,8 @@ uv run poe2 pob calc-breakdown EnergyShield --slot main
 uv run poe2 pob supports --slot main --max-tier 2 --no-lineage
 uv run poe2 pob radius-jewels --jewel "Controlled Metamorphosis" --slot main
 
-# 找 30% 移速鞋，按生命加两倍总抗性精选 Top-3 性价比挂单（附精确锁定单件 buy_url）
-uv run poe2 trade picks --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --top-k 3
+# 给 70 级角色挑 3 双高性价比移速鞋，逐条核对购买链接
+uv run poe2 trade picks --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --max-req-level 70 --top-k 3 --verify-pins
 uv run poe2 trade search --preset ms_boots --stat 'life:65' --weight 'total life:1' --weight 'total res:2' --max-price 200ex --fetch-sample 3
 
 # 搜索沃拉娜（Vorana）且种子为 1234 的英雄的悲歌
@@ -313,7 +315,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 
 三种优化均在已载入存档的临时副本上预览，保留原存档。`max_evals`（`--max-evals`）包含基线、候选方案和复核次数。天赋点数预算按退点和加点之和计算，始终检查属性需求。
 
-- PoB2 固定在 v0.26.0（`3d6df1a6`），支持陷阱制作、暗金盾牌技能和 Nightguard。本地补丁避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
+- PoB2 固定在 v0.26.0（`bad4982d1e`），支持陷阱制作、暗金盾牌技能和 Nightguard。本地补丁避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
 - 1.0.0.2 的 118 张机制卡片涵盖全部基石天赋、Warband 选项和征服者的阵营、城堡与兵种，校验结果为 0 冲突。导入天赋树链接时会保留 `Lessons in War` 的 Warband 选择。
 - 用 `poe2_pob_export(fmt="learning_html")` 或 `poe2 pob export --format learning_html --out guide.html` 导出单文件交互式 BD 学习指南，离线查看技能、装备、防御和练级路线。
 - 用 `poe2_pob_audit(full=True)` 或 `poe2 pob audit --full --json` 查看 `defense_layers` 的三层防御分析，包括规避（Avoidance）、减伤（Mitigation）和恢复（Recovery）。
