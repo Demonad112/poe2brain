@@ -8,7 +8,7 @@ import asyncio
 import json
 from pathlib import Path
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -2582,3 +2582,1190 @@ def test_shopping_list_global_distinct_assignment_preserves_single_option_siblin
     assert shop.slots[1].top_picks[0].listing_id == "ring_A"
     assert shop.estimated_best_bundle_ex == pytest.approx(30.0)
     assert shop.estimated_budget_bundle_ex == pytest.approx(30.0)
+
+
+def test_default_pob_objective_balanced_for_armour_and_cli_mcp_flag_forwarding(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Armour defaults to balanced (+EHP kept); CLI/MCP expose --pob-objective and --slot."""
+    from poe2brain.trade import value_picks as vp
+
+    chests = [
+        _raw_listing(
+            "high_ev_ehp_chest",
+            price=25.0,
+            base_type="Sleek Jacket",
+            properties=[{"name": "Evasion Rating", "values": [["2150", 1]]}],
+            explicit_mods=[
+                "+130 to maximum Life",
+                "+42% to Fire Resistance",
+                "+40% to Cold Resistance",
+            ],
+        ),
+        _raw_listing(
+            "tiny_dex_dps_chest",
+            price=25.0,
+            base_type="Sleek Jacket",
+            properties=[{"name": "Evasion Rating", "values": [["380", 1]]}],
+            explicit_mods=["+12 to Dexterity"],
+        ),
+    ]
+    mock_pob = {
+        "high_ev_ehp_chest": {
+            "id": "high_ev_ehp_chest",
+            "ok": True,
+            "pctChange": {"EffectiveDPS": 0.0, "TotalEHP": 35.0},
+            "delta": {"EffectiveDPS": 0.0, "TotalEHP": 6500.0},
+            "warnings": [],
+        },
+        "tiny_dex_dps_chest": {
+            "id": "tiny_dex_dps_chest",
+            "ok": True,
+            "pctChange": {"EffectiveDPS": 0.2, "TotalEHP": -10.0},
+            "delta": {"EffectiveDPS": 400.0, "TotalEHP": -1800.0},
+            "warnings": [],
+        },
+    }
+
+    # Default on Body Armour resolves to 'balanced': +35% EHP (+21% balanced) wins, not dropped!
+    rep_bal = curate_value_picks(
+        raw_entries=chests,
+        slot="Body Armour",
+        category="armour.chest",
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+        pob_eval_fn=lambda _items: mock_pob,
+        top_k=2,
+    )
+    assert rep_bal.market_summary.pob_objective == "balanced"
+    assert [p.listing_id for p in rep_bal.top_picks] == ["high_ev_ehp_chest"]
+    assert rep_bal.top_picks[0].pob_gain_pct == pytest.approx(21.0)
+    assert rep_bal.top_picks[0].ehp_gain_pct == pytest.approx(35.0)
+
+    # Explicit FullDPS override is respected
+    rep_dps = curate_value_picks(
+        raw_entries=chests,
+        slot="Body Armour",
+        category="armour.chest",
+        pob_objective="FullDPS",
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+        pob_eval_fn=lambda _items: mock_pob,
+        top_k=2,
+    )
+    assert rep_dps.market_summary.pob_objective == "FullDPS"
+    assert [p.listing_id for p in rep_dps.top_picks] == ["tiny_dex_dps_chest"]
+
+    # Explicit TotalEHP override is respected
+    rep_ehp = curate_value_picks(
+        raw_entries=chests,
+        slot="Body Armour",
+        category="armour.chest",
+        pob_objective="TotalEHP",
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+        pob_eval_fn=lambda _items: mock_pob,
+        top_k=2,
+    )
+    assert rep_ehp.market_summary.pob_objective == "TotalEHP"
+    assert rep_ehp.top_picks[0].listing_id == "high_ev_ehp_chest"
+    assert rep_ehp.top_picks[0].pob_gain_pct == pytest.approx(35.0)
+
+    # Verify CLI `poe2 trade picks` and MCP `poe2_trade_link` forward --slot & --pob-objective
+    captured: list[dict[str, Any]] = []
+    orig_search = vp.search_and_curate_picks
+
+    def _spy_search(*args: Any, **kwargs: Any) -> Any:
+        captured.append({"slot": kwargs.get("slot"), "pob_objective": kwargs.get("pob_objective")})
+        return curate_value_picks(
+            raw_entries=chests,
+            slot=kwargs.get("slot"),
+            category=kwargs.get("category"),
+            pob_objective=kwargs.get("pob_objective"),
+            currency_rates={"exalted": 1.0, "divine": 100.0},
+            pob_eval_fn=lambda _items: mock_pob,
+            top_k=kwargs.get("top_k", 3),
+        )
+
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    set_game_realm(GameRealm.INTERNATIONAL)
+    monkeypatch.setattr(vp, "search_and_curate_picks", _spy_search)
+    monkeypatch.setattr(common, "get_trade2_client", lambda: _mock_trade2_client(chests))
+
+    cli_res = CliRunner().invoke(
+        app,
+        [
+            "trade",
+            "picks",
+            "--category",
+            "chest",
+            "--slot",
+            "Body Armour",
+            "--pob-objective",
+            "TotalEHP",
+            "--json",
+        ],
+    )
+    assert cli_res.exit_code == 0, cli_res.output
+    cli_data = json.loads(cli_res.stdout)
+    assert cli_data["market_summary"]["pob_objective"] == "TotalEHP"
+    assert cli_data["top_picks"][0]["listing_id"] == "high_ev_ehp_chest"
+
+    mcp_res = mcp_server.poe2_trade_link(
+        curate=True,
+        category="armour.chest",
+        slot="Body Armour",
+        pob_objective="balanced",
+        top_k=2,
+    )
+    assert mcp_res["market_summary"]["pob_objective"] == "balanced"
+    assert captured == [
+        {"slot": "Body Armour", "pob_objective": "TotalEHP"},
+        {"slot": "Body Armour", "pob_objective": "balanced"},
+    ]
+    monkeypatch.setattr(vp, "search_and_curate_picks", orig_search)
+
+    # Verify poe2_find_upgrades defaults objective to balanced for armour and FullDPS for Weapon 1
+    assert vp.resolve_pob_objective(None, slot="Body Armour") == "balanced"
+    assert vp.resolve_pob_objective(None, slot="Helmet") == "balanced"
+    assert vp.resolve_pob_objective(None, slot="Ring 1") == "balanced"
+    assert vp.resolve_pob_objective(None, slot="Weapon 1") == "FullDPS"
+    assert vp.resolve_pob_objective(None, slot="Weapon 1 Swap") == "FullDPS"
+    assert vp.resolve_pob_objective("FullDPS", slot="Body Armour") == "FullDPS"
+
+
+def test_weapon_set_ii_swap_slot_wiring_across_build_search_and_shopping_list(
+    monkeypatch: pytest.MonkeyPatch,
+    shared_pob_service: Any,
+) -> None:
+    """Weapon 1/2 Swap wire through item_parser, build_search, shopping_list, and PoB2."""
+    from types import SimpleNamespace
+
+    from poe2brain.models.builds import SlotStatWeights, StatWeightEntry
+    from poe2brain.trade import build_search
+    from poe2brain.trade.ee2_bundle import get_default_bundle
+    from poe2brain.trade.item_parser import resolve_slot_or_category
+
+    assert resolve_slot_or_category("Weapon 1 Swap") == "weapon"
+    assert resolve_slot_or_category("Weapon 2 Swap") == "armour"
+    assert resolve_slot_or_category("Jewel 26725") == "jewel"
+
+    # 1. build_preferences honors explicit Weapon 1 Swap & Weapon 2 Swap
+    mock_svc_cls = MagicMock()
+    svc = mock_svc_cls.return_value.__enter__.return_value
+    svc.load_build.return_value = SimpleNamespace(level=86, main_skill="Galvanic Shards")
+    svc.inspect_build.return_value = {
+        "raw_pob_stats": {"Str": 100, "Dex": 180, "Int": 80, "MainHitDamageType": "Lightning"},
+        "items": [],
+        "tree": {},
+    }
+    svc.compute_slot_trade_weights.return_value = SlotStatWeights(
+        equipment_slot="Weapon 1 Swap",
+        equipped_physical_dps=210.0,
+        equipped_elemental_dps=340.0,
+        equipped_total_dps=550.0,
+        weights=[
+            StatWeightEntry(
+                stat_id="explicit.stat_1754445556",
+                stat_label="Adds # to # Lightning damage to Attacks",
+                weight=2.0,
+            )
+        ],
+    )
+    monkeypatch.setattr(build_search, "BuildService", mock_svc_cls)
+    prefs = build_search.build_preferences(
+        "fake.xml", "weapon.crossbow", get_default_bundle(), slot="Weapon 1 Swap"
+    )
+    svc.compute_slot_trade_weights.assert_called_with("Weapon 1 Swap", metric="balanced")
+    assert prefs["slot"] == "Weapon 1 Swap"
+    assert prefs["min_dps"] == pytest.approx(550.0)
+
+    # 2. curate_shopping_list preserves Weapon 1 Swap / Weapon 2 Swap targetSlot for PoB2 eval
+    seen_targets: list[str | None] = []
+
+    def _capture_pob(items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        for it in items:
+            seen_targets.append(it.get("targetSlot"))
+        return {
+            it["id"]: {
+                "id": it["id"],
+                "ok": True,
+                "pctChange": {"EffectiveDPS": 12.5, "TotalEHP": 1.0},
+                "delta": {"EffectiveDPS": 5000.0, "TotalEHP": 200.0},
+                "warnings": [],
+            }
+            for it in items
+        }
+
+    xbow_row = _raw_listing(
+        "swap_xbow_1",
+        price=35.0,
+        base_type="Dyad Crossbow",
+        extended={"pdps": 280.0, "edps": 260.0, "dps": 540.0},
+        explicit_mods=["Adds 40 to 120 Lightning Damage"],
+    )
+    quiver_row = _raw_listing(
+        "swap_quiver_1",
+        price=20.0,
+        base_type="Volant Quiver",
+        explicit_mods=["+2 to Level of all Projectile Skills", "12% increased Attack Speed"],
+    )
+    shop = curate_shopping_list(
+        [
+            {
+                "slot": "Weapon 1 Swap",
+                "category": "weapon.crossbow",
+                "raw_entries": [xbow_row],
+                "pob_eval_fn": _capture_pob,
+            },
+            {
+                "slot": "Weapon 2 Swap",
+                "category": "armour.quiver",
+                "raw_entries": [quiver_row],
+                "pob_eval_fn": _capture_pob,
+            },
+        ],
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+    )
+    assert seen_targets == ["Weapon 1 Swap", "Weapon 2 Swap"]
+    assert shop.slots[0].top_picks[0].listing_id == "swap_xbow_1"
+    assert shop.slots[1].top_picks[0].listing_id == "swap_quiver_1"
+
+    # 3. Real PoB2 evaluation on Weapon 1 Swap succeeds end-to-end
+    shared_pob_service.create_character("Mercenary", "Witchhunter", level=80, slot="vp_swap")
+    shared_pob_service.set_gem_links(["Galvanic Shards 20/20"], set_main=True, slot="vp_swap")
+    shared_pob_service.equip_item(
+        "Rarity: NORMAL\nStarter\nMakeshift Crossbow\nImplicits: 0",
+        target_slot="Weapon 1 Swap",
+        slot="vp_swap",
+    )
+    swap_xml = shared_pob_service.export_build(slot="vp_swap", fmt="xml")
+    real_xbow_weak = _raw_listing(
+        "real_xbow_weak",
+        price=10.0,
+        base_type="Makeshift Crossbow",
+        req_level=1,
+        explicit_mods=["25% increased Physical Damage"],
+    )
+    real_xbow_strong = _raw_listing(
+        "real_xbow_strong",
+        price=20.0,
+        base_type="Makeshift Crossbow",
+        req_level=1,
+        explicit_mods=[
+            "150% increased Physical Damage",
+            "Adds 35 to 110 Lightning Damage",
+            "20% increased Attack Speed",
+        ],
+    )
+    swap_rep = curate_value_picks(
+        raw_entries=[real_xbow_weak, real_xbow_strong],
+        slot="Weapon 1 Swap",
+        category="weapon.crossbow",
+        build_xml=swap_xml,
+        build_service=shared_pob_service,
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+        top_k=2,
+    )
+    assert swap_rep.market_summary.pob_objective == "FullDPS"
+    assert swap_rep.top_picks[0].listing_id == "real_xbow_strong"
+    assert swap_rep.top_picks[0].pob_gain_pct is not None and swap_rep.top_picks[0].pob_gain_pct > 0
+
+
+def test_from_build_jewel_no_crash_and_rare_jewel_dead_mod_filtering(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """from_build handles category='jewel' cleanly and dead-mod rare jewels are demoted."""
+    from types import SimpleNamespace
+
+    from poe2brain.models.builds import SlotStatWeights, StatWeightEntry
+    from poe2brain.trade import build_search
+    from poe2brain.trade.link_builder import build_trade_link
+    from poe2brain.trade.ranking import default_slot_stat_weights
+
+    # 1a. from_build with category='jewel' auto-resolves allocated Jewel <nodeId> socket
+    mock_svc_cls = MagicMock()
+    svc = mock_svc_cls.return_value.__enter__.return_value
+    svc.load_build.return_value = SimpleNamespace(level=88, main_skill="Poisonburst Arrow")
+    svc.inspect_build.return_value = {
+        "raw_pob_stats": {
+            "Str": 80,
+            "Dex": 210,
+            "Int": 60,
+            "MainHitDamageType": "Chaos",
+            "CritChance": 5.0,
+        },
+        "items": [{"slot": "Weapon 1", "type": "Bow", "baseName": "Gemini Bow"}],
+        "tree": {"allocatedJewelSocketIds": [26725]},
+    }
+    svc.compute_slot_trade_weights.return_value = SlotStatWeights(
+        equipment_slot="Jewel 26725",
+        weights=[
+            StatWeightEntry(
+                stat_id="explicit.stat_2843214518",
+                stat_label="#% increased Attack Damage",
+                weight=2.0,
+            ),
+            StatWeightEntry(
+                stat_id="explicit.stat_681332047",
+                stat_label="#% increased Attack Speed",
+                weight=4.0,
+            ),
+        ],
+    )
+    monkeypatch.setattr(build_search, "BuildService", mock_svc_cls)
+    j_link = build_trade_link(category="jewel", from_build="pf.xml", max_price="50ex", live=False)
+    svc.compute_slot_trade_weights.assert_called_with("Jewel 26725", metric="balanced")
+    assert j_link.build_context is not None
+    assert j_link.build_context["slot"] == "Jewel 26725"
+    assert j_link.build_context["max_level"] is None
+    assert "req_filters" not in j_link.trade2_query["query"]["filters"]
+
+    # 1b. from_build with category='jewel' and NO allocated jewel sockets gracefully falls back
+    svc.inspect_build.return_value = {
+        "raw_pob_stats": {
+            "Str": 60,
+            "Dex": 160,
+            "Int": 50,
+            "MainHitDamageType": "Chaos",
+            "CritChance": 5.0,
+        },
+        "items": [{"slot": "Weapon 1", "type": "Bow", "baseName": "Gemini Bow"}],
+        "tree": {"allocatedJewelSocketIds": []},
+    }
+    j_link_nosock = build_trade_link(
+        category="jewel", from_build="pf.xml", max_price="50ex", live=False
+    )
+    assert j_link_nosock.build_context is not None
+    assert j_link_nosock.build_context["weights"]
+
+    # 1c. Non-build jewel Pass-2 default weights are non-empty (no ilvl:desc fallback)
+    assert default_slot_stat_weights("jewel")
+    j_nobuild = build_trade_link(category="jewel", max_price="40ex", live=False)
+    assert j_nobuild.trade2_query["sort"] == {"statgroup.0": "desc"}
+
+    # 2a. Weighted rare jewel scoring penalizes off-archetype (spell/minion/crit/off-weapon) mods
+    live_4mod = _raw_listing(
+        "live_4mod_emerald",
+        price=20.0,
+        base_type="Emerald",
+        name="Viper Eye",
+        explicit_mods=[
+            "12% increased Attack Damage",
+            "6% increased Attack Speed",
+            "12% increased Projectile Damage",
+            "12% increased Evasion Rating",
+        ],
+    )
+    dead_3line = _raw_listing(
+        "dead_3line_emerald",
+        price=15.0,
+        base_type="Emerald",
+        name="Franken Shard",
+        explicit_mods=[
+            "16% increased Attack Damage",
+            "16% increased Spell Damage",
+            "16% increased Damage with Minions",
+            "20% increased Critical Damage Bonus",
+        ],
+    )
+    w_rep = curate_value_picks(
+        raw_entries=[dead_3line, live_4mod],
+        category="jewel",
+        stat_weights={
+            "explicit.stat_2843214518": 2.0,  # Attack Damage
+            "explicit.stat_681332047": 3.5,  # Attack Speed
+            "explicit.stat_1839076647": 1.8,  # Projectile Damage
+            "explicit.stat_2106365538": 1.2,  # Evasion Rating
+        },
+        build_archetype={
+            "combat_family": "attack",
+            "weapon_classes": ["bow"],
+            "uses_crit": False,
+        },
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+        top_k=2,
+    )
+    assert w_rep.top_picks[0].listing_id == "live_4mod_emerald"
+    assert w_rep.top_picks[0].stat_score > w_rep.top_picks[1].stat_score
+
+    # 2b. Unweighted rare jewel coherence demotes Frankenstein mixed-archetype jewels
+    franken_unweighted = _raw_listing(
+        "franken_mixed",
+        price=15.0,
+        base_type="Emerald",
+        name="Chaos Soup",
+        explicit_mods=[
+            "16% increased Spell Damage",
+            "16% increased Minion Damage",
+            "14% increased Crossbow Reload Speed",
+            "18% increased Armour",
+        ],
+    )
+    coherent_unweighted = _raw_listing(
+        "coherent_bow",
+        price=15.0,
+        base_type="Emerald",
+        name="Hunter Prism",
+        explicit_mods=[
+            "12% increased Damage with Bows",
+            "6% increased Attack Speed",
+            "12% increased Projectile Damage",
+            "12% increased Evasion Rating",
+        ],
+    )
+    u_rep = curate_value_picks(
+        raw_entries=[franken_unweighted, coherent_unweighted],
+        category="jewel",
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+        top_k=2,
+    )
+    assert u_rep.top_picks[0].listing_id == "coherent_bow"
+    assert u_rep.top_picks[0].stat_score > u_rep.top_picks[1].stat_score + 20.0
+
+
+def test_non_build_slot_defaults_and_non_physical_from_build_weapon_dps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Body Armour EV/AR/ES & Glove/Ring offense defaults + Ele/Hybrid from_build min_dps."""
+    from types import SimpleNamespace
+
+    from poe2brain.models.builds import SlotStatWeights, StatWeightEntry
+    from poe2brain.trade import build_search
+    from poe2brain.trade.link_builder import build_trade_link
+    from poe2brain.trade.ranking import default_slot_stat_weights
+
+    # 1. Non-build slot defaults: Body Armour EV/AR/ES + Gloves/Rings offense
+    chest_w = default_slot_stat_weights("armour.chest")
+    assert chest_w.get("explicit.stat_53045048", 0) > 0  # Flat Local Evasion
+    assert chest_w.get("explicit.stat_124859000", 0) > 0  # % Local Evasion
+    assert chest_w.get("explicit.stat_3484657501", 0) > 0  # Flat Local Armour
+    assert chest_w.get("explicit.stat_4052037485", 0) > 0  # Flat Local ES
+
+    gloves_w = default_slot_stat_weights("armour.gloves")
+    for tid in (
+        "explicit.stat_3032590688",  # Flat Phys
+        "explicit.stat_1573130764",  # Flat Fire
+        "explicit.stat_4067062424",  # Flat Cold
+        "explicit.stat_1754445556",  # Flat Light
+        "explicit.stat_681332047",  # Attack Speed
+    ):
+        assert gloves_w.get(tid, 0) > 0
+
+    ring_w = default_slot_stat_weights("accessory.ring")
+    for tid in (
+        "explicit.stat_3032590688",  # Flat Phys
+        "explicit.stat_1573130764",  # Flat Fire
+        "explicit.stat_4067062424",  # Flat Cold
+        "explicit.stat_1754445556",  # Flat Light
+        "explicit.stat_681332047",  # Attack Speed
+        "explicit.stat_387439868",  # % Ele Damage with Attacks
+        "explicit.stat_3962278098",  # % Fire Damage
+        "explicit.stat_2974417149",  # % Spell Damage
+    ):
+        assert ring_w.get(tid, 0) > 0
+
+    # 2. General Body Armour curation rewards high panel Evasion strongly
+    low_ev_chest = _raw_listing(
+        "low_ev_chest",
+        price=20.0,
+        base_type="Sleek Jacket",
+        properties=[{"name": "Evasion Rating", "values": [["320", 1]]}],
+        explicit_mods=[
+            "+65 to maximum Life",
+            "+25% to Fire Resistance",
+            "15% increased Light Radius",
+        ],
+    )
+    high_ev_chest = _raw_listing(
+        "high_ev_chest",
+        price=20.0,
+        base_type="Sleek Jacket",
+        properties=[{"name": "Evasion Rating", "values": [["2200", 1]]}],
+        explicit_mods=["+65 to maximum Life", "+25% to Fire Resistance"],
+    )
+    chest_rep = curate_value_picks(
+        raw_entries=[low_ev_chest, high_ev_chest],
+        category="armour.chest",
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+        top_k=2,
+    )
+    assert chest_rep.top_picks[0].listing_id == "high_ev_chest"
+    assert chest_rep.top_picks[0].evasion == 2200
+
+    # 3. from_build sets min_dps (and dps:desc sort) for Elemental/Fire/Hybrid weapons
+    mock_svc_cls = MagicMock()
+    svc = mock_svc_cls.return_value.__enter__.return_value
+    svc.load_build.return_value = SimpleNamespace(level=85, main_skill="Explosive Shot")
+    svc.inspect_build.return_value = {
+        "raw_pob_stats": {"Str": 110, "Dex": 160, "Int": 70, "MainHitDamageType": "Fire"},
+        "items": [],
+        "tree": {},
+    }
+    svc.compute_slot_trade_weights.return_value = SlotStatWeights(
+        equipment_slot="Weapon 1",
+        equipped_physical_dps=180.0,
+        equipped_elemental_dps=340.0,
+        equipped_total_dps=520.0,
+        weights=[
+            StatWeightEntry(
+                stat_id="explicit.stat_1573130764",
+                stat_label="Adds # to # Fire damage to Attacks",
+                weight=2.5,
+            )
+        ],
+    )
+    monkeypatch.setattr(build_search, "BuildService", mock_svc_cls)
+    ele_xbow = build_trade_link(
+        category="crossbow", from_build="fire_xbow.xml", max_price="80ex", live=False
+    )
+    eq_filters = ele_xbow.trade2_query["query"]["filters"]["equipment_filters"]["filters"]
+    assert eq_filters["dps"] == {"min": 520.0}
+    assert "pdps" not in eq_filters
+
+
+def test_listings_path_preserves_weapon_dps_and_armour_defences() -> None:
+    """`listings=` curation preserves panel DPS & Armour/EV/ES identically to `raw_entries=`."""
+    from poe2brain.models.common import SaleType
+    from poe2brain.models.trade import TradeListing
+
+    xbow_weak = _raw_listing(
+        "xbow_weak",
+        price=20.0,
+        base_type="Dyad Crossbow",
+        extended={"pdps": 180.0, "edps": 120.0, "dps": 300.0},
+        properties=[{"name": "Attacks per Second", "values": [["1.45", 0]]}],
+        explicit_mods=["Adds 20 to 60 Fire Damage"],
+    )
+    xbow_strong = _raw_listing(
+        "xbow_strong",
+        price=25.0,
+        base_type="Dyad Crossbow",
+        extended={"pdps": 320.0, "edps": 280.0, "dps": 600.0},
+        properties=[{"name": "Attacks per Second", "values": [["1.65", 1]]}],
+        explicit_mods=["Adds 60 to 140 Fire Damage"],
+    )
+    parser = Trade2Client(http_client=Mock(), economy=Mock())
+    rates = {"exalted": 1.0, "divine": 100.0}
+    parsed_listings = [
+        lst
+        for row in (xbow_weak, xbow_strong)
+        if (lst := parser.parse_listing(row, league="Standard", currency_rates=rates)) is not None
+    ]
+    assert len(parsed_listings) == 2
+    assert parsed_listings[1].total_dps == pytest.approx(600.0)
+    assert parsed_listings[1].physical_dps == pytest.approx(320.0)
+    assert parsed_listings[1].elemental_dps == pytest.approx(280.0)
+
+    rep_raw = curate_value_picks(
+        raw_entries=[xbow_weak, xbow_strong],
+        category="weapon.crossbow",
+        stat_weights={"dps": 1.0},
+        currency_rates=rates,
+        top_k=2,
+    )
+    rep_lst = curate_value_picks(
+        listings=parsed_listings,
+        category="weapon.crossbow",
+        stat_weights={"dps": 1.0},
+        currency_rates=rates,
+        top_k=2,
+    )
+    assert rep_raw.top_picks[0].listing_id == "xbow_strong"
+    assert rep_lst.top_picks[0].listing_id == "xbow_strong"
+    assert rep_lst.top_picks[0].total_dps == pytest.approx(600.0)
+    assert rep_lst.top_picks[0].physical_dps == pytest.approx(320.0)
+    assert rep_lst.top_picks[0].elemental_dps == pytest.approx(280.0)
+    assert rep_lst.top_picks[0].raw_weighted_sum == pytest.approx(
+        rep_raw.top_picks[0].raw_weighted_sum
+    )
+
+    # Armour panel defences preserved both via Trade2Client.parse_listing and PoB2 text headers
+    chest_raw = _raw_listing(
+        "ev_chest_raw",
+        price=30.0,
+        base_type="Sleek Jacket",
+        properties=[
+            {"name": "Armour", "values": [["420", 1]]},
+            {"name": "Evasion Rating", "values": [["1950", 1]]},
+            {"name": "Energy Shield", "values": [["180", 1]]},
+        ],
+        explicit_mods=["+110 to maximum Life"],
+    )
+    chest_lst = parser.parse_listing(chest_raw, league="Standard", currency_rates=rates)
+    assert chest_lst is not None
+    assert chest_lst.armour == 420 and chest_lst.evasion == 1950 and chest_lst.energy_shield == 180
+
+    text_only_chest = TradeListing(
+        listing_id="ev_chest_text",
+        item_name="Phantom Shroud",
+        base_type="Sleek Jacket",
+        price_amount=30.0,
+        price_currency="exalted",
+        price_exalted=30.0,
+        sale_type=SaleType.SECURABLE,
+        fee=150,
+        account_name="TextSeller",
+        pob_item_text=(
+            "Rarity: RARE\nPhantom Shroud\nSleek Jacket\n"
+            "Armour: 200\nEvasion Rating: 2400\nEnergy Shield: 120\n"
+            "Implicits: 0\n+110 to maximum Life"
+        ),
+        mod_lines=["+110 to maximum Life"],
+    )
+    rep_chest = curate_value_picks(
+        listings=[chest_lst, text_only_chest],
+        category="armour.chest",
+        stat_weights={"ev": 1.0},
+        currency_rates=rates,
+        top_k=2,
+    )
+    assert rep_chest.top_picks[0].listing_id == "ev_chest_text"
+    assert rep_chest.top_picks[0].evasion == 2400
+    assert rep_chest.top_picks[0].armour == 200
+    assert rep_chest.top_picks[0].energy_shield == 120
+    assert rep_chest.top_picks[1].evasion == 1950
+
+
+def test_currency_rate_fallback_warning_snapshot_and_exchange_lookup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """search_and_curate_picks checks snapshot/exchange before fallback and emits warning."""
+    from poe2brain.trade.trade2_client import ExchangeOffer, TradeExchangeResponse
+
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    set_game_realm(GameRealm.INTERNATIONAL)
+    monkeypatch.delenv("POE2BRAIN_PRICE_SNAPSHOT", raising=False)
+
+    div_row = _raw_listing(
+        "div_ring_1",
+        price=1.0,
+        currency="divine",
+        explicit_mods=["+100 to maximum Life", "+40% to Fire Resistance"],
+    )
+
+    # 1. Live economy fails + no snapshot/exchange -> explicit fallback warning & div_rate
+    client_fb = _mock_trade2_client([div_row])
+    client_fb._resolve_currency_rates = Mock(return_value=({"exalted": 1.0}, None))
+    client_fb.exchange = Mock(side_effect=OSError("exchange offline"))
+    rep_fb = search_and_curate_picks(
+        category="accessory.ring",
+        max_price="5div",
+        trade2_client=client_fb,
+        dual_pass=False,
+    )
+    assert rep_fb.market_summary.currency_rate_source == "fallback"
+    assert rep_fb.market_summary.currency_rate_warning is not None
+    assert "fell back to default currency ratios" in rep_fb.market_summary.currency_rate_warning
+    assert any("fell back to default currency ratios" in w for w in rep_fb.warnings)
+    assert rep_fb.market_summary.divine_exalted == pytest.approx(100.0)
+    assert rep_fb.top_picks[0].price_ex == pytest.approx(100.0)
+    assert rep_fb.top_picks[0].price_div == pytest.approx(1.0)
+
+    # 2. Live economy fails, pinned snapshot gives 185 Ex/Div -> used without fallback warning
+    snap_path = tmp_path / "snap.json"
+    snap_path.write_text(
+        json.dumps(
+            {
+                "updated_at": "2026-12-15T00:00:00Z",
+                "rates": {"divine_exalted": 185.0, "chaos_exalted": 12.0},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("POE2BRAIN_PRICE_SNAPSHOT", str(snap_path))
+    client_snap = _mock_trade2_client([div_row])
+    client_snap._resolve_currency_rates = Mock(return_value=({"exalted": 1.0}, None))
+    client_snap.exchange = Mock(
+        side_effect=AssertionError("exchange should not run when snapshot hits")
+    )
+    rep_snap = search_and_curate_picks(
+        category="accessory.ring",
+        max_price="5div",
+        trade2_client=client_snap,
+        dual_pass=False,
+    )
+    assert rep_snap.market_summary.currency_rate_source == "pinned_snapshot:snap.json"
+    assert rep_snap.market_summary.currency_rate_warning is None
+    assert rep_snap.market_summary.divine_exalted == pytest.approx(185.0)
+    assert rep_snap.top_picks[0].price_ex == pytest.approx(185.0)
+    assert rep_snap.top_picks[0].price_div == pytest.approx(1.0)
+
+    # 3. Live economy fails + no snapshot -> Trade2 /exchange probe resolves 210 Ex/Div cleanly
+    monkeypatch.delenv("POE2BRAIN_PRICE_SNAPSHOT", raising=False)
+    client_ex = _mock_trade2_client([div_row])
+    client_ex._resolve_currency_rates = Mock(return_value=({"exalted": 1.0}, None))
+
+    def _fake_exchange(*, have: str, want: str, league: str) -> TradeExchangeResponse:
+        if want == "divine":
+            return TradeExchangeResponse(
+                id="ex_div",
+                league=league,
+                total=3,
+                offers=[
+                    ExchangeOffer(
+                        listing_id=f"o{i}",
+                        account_name=f"s{i}",
+                        online=True,
+                        have_currency="exalted",
+                        have_amount=amt,
+                        want_currency="divine",
+                        want_amount=1.0,
+                        stock=5,
+                        have_per_want=amt,
+                    )
+                    for i, amt in enumerate((205.0, 210.0, 215.0))
+                ],
+            )
+        return TradeExchangeResponse(id="ex_c", league=league, total=0, offers=[])
+
+    client_ex.exchange = Mock(side_effect=_fake_exchange)
+    rep_ex = search_and_curate_picks(
+        category="accessory.ring",
+        max_price="5div",
+        trade2_client=client_ex,
+        dual_pass=False,
+    )
+    assert rep_ex.market_summary.currency_rate_source == "trade2_exchange"
+    assert rep_ex.market_summary.currency_rate_warning is None
+    assert rep_ex.market_summary.divine_exalted == pytest.approx(210.0)
+    assert rep_ex.top_picks[0].price_ex == pytest.approx(210.0)
+    assert rep_ex.top_picks[0].price_div == pytest.approx(1.0)
+
+
+def test_coderabbit_round1_archetype_and_target_weapon_set_damage_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Inactive swap weapons are excluded from jewel archetype; Swap DPS reads target set dmg."""
+    from types import SimpleNamespace
+
+    from poe2brain.models.builds import SlotStatWeights, StatWeightEntry
+    from poe2brain.trade import build_search
+    from poe2brain.trade.ee2_bundle import get_default_bundle
+
+    # 4939138537: Active bow build with inactive swap sceptre must stay 'attack', not 'spell'
+    mock_svc_cls = MagicMock()
+    svc = mock_svc_cls.return_value.__enter__.return_value
+    svc.load_build.return_value = SimpleNamespace(level=88, main_skill="Lightning Arrow")
+    svc.inspect_build.return_value = {
+        "raw_pob_stats": {"Str": 60, "Dex": 200, "Int": 60, "MainHitDamageType": "Lightning"},
+        "items": [
+            {"slot": "Weapon 1", "type": "Bow", "baseName": "Gemini Bow", "active": True},
+            {
+                "slot": "Weapon 1 Swap",
+                "type": "Sceptre",
+                "baseName": "Rattling Sceptre",
+                "active": False,
+            },
+        ],
+        "tree": {"allocatedJewelSocketIds": []},
+    }
+    monkeypatch.setattr(build_search, "BuildService", mock_svc_cls)
+    j_prefs = build_search.build_preferences("bow_swap.xml", "jewel", get_default_bundle())
+    assert j_prefs["archetype"]["combat_family"] == "attack"
+    assert j_prefs["archetype"]["weapon_classes"] == ["bow"]
+    assert "explicit.stat_2843214518" in j_prefs["weights"]  # Attack Damage
+    assert "explicit.stat_2974417149" not in j_prefs["weights"]  # Not Spell Damage
+
+    # 4939138548: Set 1 Physical, targeting Fire weapon in Weapon 1 Swap -> emits min_dps & min_edps
+    svc.inspect_build.return_value = {
+        "raw_pob_stats": {"Str": 100, "Dex": 180, "Int": 80, "MainHitDamageType": "Physical"},
+        "items": [
+            {"slot": "Weapon 1", "type": "Bow", "baseName": "Gemini Bow", "active": True},
+            {
+                "slot": "Weapon 1 Swap",
+                "type": "Crossbow",
+                "baseName": "Dyad Crossbow",
+                "active": False,
+            },
+        ],
+        "tree": {},
+    }
+    svc.compute_slot_trade_weights.return_value = SlotStatWeights(
+        equipment_slot="Weapon 1 Swap",
+        equipped_physical_dps=100.0,
+        equipped_elemental_dps=500.0,
+        equipped_total_dps=600.0,
+        main_hit_damage_type="Fire",
+        weights=[
+            StatWeightEntry(
+                stat_id="explicit.stat_1573130764",
+                stat_label="Adds # to # Fire damage to Attacks",
+                weight=2.0,
+            )
+        ],
+    )
+    swap_prefs = build_search.build_preferences(
+        "dual_set.xml", "weapon.crossbow", get_default_bundle(), slot="Weapon 1 Swap"
+    )
+    assert swap_prefs["damage_type"] == "Fire"
+    assert swap_prefs["min_pdps"] is None
+    assert swap_prefs["min_dps"] == pytest.approx(600.0)
+    assert swap_prefs["min_edps"] == pytest.approx(500.0)
+
+    # Also verify inactive swap fallback when main_hit_damage_type is omitted
+    svc.compute_slot_trade_weights.return_value = SlotStatWeights(
+        equipment_slot="Weapon 1 Swap",
+        equipped_physical_dps=100.0,
+        equipped_elemental_dps=500.0,
+        equipped_total_dps=600.0,
+        main_hit_damage_type=None,
+        weights=[
+            StatWeightEntry(
+                stat_id="explicit.stat_1573130764",
+                stat_label="Adds # to # Fire damage to Attacks",
+                weight=2.0,
+            )
+        ],
+    )
+    swap_fb = build_search.build_preferences(
+        "dual_set.xml", "weapon.crossbow", get_default_bundle(), slot="Weapon 1 Swap"
+    )
+    assert swap_fb["min_pdps"] is None
+    assert swap_fb["min_dps"] == pytest.approx(600.0)
+    assert swap_fb["min_edps"] == pytest.approx(500.0)
+
+
+def test_coderabbit_round1_ranking_jewel_coherence_dps_parity_and_partial_snapshot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cover ranking 3-count sort, jewel coherence, weapon DPS parity, and partial snapshot."""
+    from poe2brain.models.common import SaleType
+    from poe2brain.models.trade import TradeListing
+    from poe2brain.trade.link_builder import build_trade_link
+    from poe2brain.trade.ranking import budget_sort
+    from poe2brain.trade.trade2_client import (
+        ExchangeOffer,
+        TradeExchangeResponse,
+        parse_fetch_item,
+    )
+
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    set_game_realm(GameRealm.INTERNATIONAL)
+
+    # 4939138554: Jewel query with 3 count groups and no filter bounds sorts by price:asc
+    q_3count: dict[str, Any] = {
+        "filters": {
+            "type_filters": {"filters": {"category": {"option": "jewel"}}},
+            "trade_filters": {"filters": {"price": {"max": 50}}},
+        },
+        "stats": [
+            {"type": "count", "value": {"min": 1}, "filters": [{"id": "explicit.stat_3372524247"}]},
+            {"type": "count", "value": {"min": 1}, "filters": [{"id": "explicit.stat_4220027924"}]},
+            {"type": "count", "value": {"min": 1}, "filters": [{"id": "explicit.stat_1671376347"}]},
+        ],
+    }
+    assert budget_sort(q_3count, category="jewel") == {"price": "asc"}
+
+    # 4939138564: Derive weapon DPS from properties when Trade2 omits extended DPS
+    prop_only_xbow = _raw_listing(
+        "prop_only_xbow",
+        price=25.0,
+        base_type="Dyad Crossbow",
+        properties=[
+            {"name": "Physical Damage", "values": [["100-200", 1]]},
+            {"name": "Elemental Damage", "values": [["50-100", 4]]},
+            {"name": "Attacks per Second", "values": [["2.00", 0]]},
+        ],
+    )
+    parsed_prop = parse_fetch_item(prop_only_xbow["item"])
+    assert parsed_prop.physical_dps == pytest.approx(300.0)
+    assert parsed_prop.elemental_dps == pytest.approx(150.0)
+    assert parsed_prop.total_dps == pytest.approx(450.0)
+    parser = Trade2Client(http_client=Mock(), economy=Mock())
+    rates = {"exalted": 1.0, "divine": 100.0}
+    parsed_lst_prop = parser.parse_listing(prop_only_xbow, league="Standard", currency_rates=rates)
+    assert parsed_lst_prop is not None
+    assert parsed_lst_prop.physical_dps == pytest.approx(300.0)
+    assert parsed_lst_prop.elemental_dps == pytest.approx(150.0)
+    assert parsed_lst_prop.total_dps == pytest.approx(450.0)
+
+    # 4939138605: extended={pdps:180, edps:120} (no dps) derives total_dps=300 on BOTH paths
+    both_comp_row = _raw_listing(
+        "both_comp_xbow",
+        price=20.0,
+        base_type="Dyad Crossbow",
+        extended={"pdps": 180.0, "edps": 120.0},
+    )
+    both_comp_lst = parser.parse_listing(both_comp_row, league="Standard", currency_rates=rates)
+    assert both_comp_lst is not None and both_comp_lst.total_dps == pytest.approx(300.0)
+    rep_both_raw = curate_value_picks(
+        raw_entries=[both_comp_row],
+        category="weapon.crossbow",
+        stat_weights={"dps": 1.0},
+        currency_rates=rates,
+    )
+    rep_both_lst = curate_value_picks(
+        listings=[both_comp_lst],
+        category="weapon.crossbow",
+        stat_weights={"dps": 1.0},
+        currency_rates=rates,
+    )
+    assert rep_both_raw.top_picks[0].total_dps == pytest.approx(300.0)
+    assert rep_both_lst.top_picks[0].total_dps == pytest.approx(300.0)
+    assert rep_both_raw.top_picks[0].raw_weighted_sum == pytest.approx(300.0)
+    assert rep_both_lst.top_picks[0].raw_weighted_sum == pytest.approx(300.0)
+
+    # 4939138616: Missing DPS component is NOT treated as zero on either raw_entries or listings
+    pdps_only_row = _raw_listing(
+        "pdps_only_xbow",
+        price=20.0,
+        base_type="Dyad Crossbow",
+        extended={"pdps": 100.0},
+    )
+    pdps_only_lst = parser.parse_listing(pdps_only_row, league="Standard", currency_rates=rates)
+    assert pdps_only_lst is not None and pdps_only_lst.total_dps is None
+    pdps_clip_lst = TradeListing(
+        listing_id="pdps_clip",
+        item_name="Test Bow",
+        base_type="Gemini Bow",
+        price_amount=20.0,
+        price_currency="exalted",
+        price_exalted=20.0,
+        sale_type=SaleType.SECURABLE,
+        fee=100,
+        account_name="ClipSeller",
+        physical_dps=100.0,
+        pob_item_text="Rarity: Rare\nTest Bow\nGemini Bow\n--------\n+20 to Dexterity",
+    )
+    rep_pdps_raw = curate_value_picks(
+        raw_entries=[pdps_only_row],
+        category="weapon.crossbow",
+        currency_rates=rates,
+    )
+    rep_pdps_lst = curate_value_picks(
+        listings=[pdps_only_lst, pdps_clip_lst],
+        category="weapon.crossbow",
+        currency_rates=rates,
+    )
+    assert rep_pdps_raw.top_picks[0].total_dps is None
+    assert all(p.total_dps is None for p in rep_pdps_lst.top_picks)
+
+    # 4939138585: Automatically weighted jewel defaults still apply coherence checks
+    auto_link = build_trade_link(category="jewel", max_price="40ex", live=False)
+    mixed_atk_spell = _raw_listing(
+        "mixed_atk_spell",
+        price=20.0,
+        base_type="Sapphire",
+        name="Mixed Eye",
+        explicit_mods=[
+            "15% increased Attack Damage",
+            "15% increased Spell Damage",
+            "8% increased Attack Speed",
+            "8% increased Cast Speed",
+        ],
+    )
+    coherent_spell = _raw_listing(
+        "coherent_spell",
+        price=20.0,
+        base_type="Sapphire",
+        name="Pure Mind",
+        explicit_mods=[
+            "15% increased Spell Damage",
+            "8% increased Cast Speed",
+            "18% increased Critical Damage Bonus",
+            "15% increased maximum Energy Shield",
+        ],
+    )
+    rep_auto_j = curate_value_picks(
+        raw_entries=[mixed_atk_spell, coherent_spell],
+        category="jewel",
+        base_query=auto_link.trade2_query,
+        currency_rates=rates,
+        top_k=2,
+    )
+    assert rep_auto_j.top_picks[0].listing_id == "coherent_spell"
+    assert rep_auto_j.top_picks[0].raw_weighted_sum > rep_auto_j.top_picks[1].raw_weighted_sum
+
+    # 4939138599: Generic attack line must not allow bow + crossbow to combine without penalty
+    bow_and_xbow = _raw_listing(
+        "bow_and_xbow",
+        price=15.0,
+        base_type="Emerald",
+        name="Split Weapon",
+        explicit_mods=[
+            "15% increased Damage with Bows",
+            "15% increased Damage with Crossbows",
+            "7% increased Attack Speed",
+        ],
+    )
+    bow_and_quiver = _raw_listing(
+        "bow_and_quiver",
+        price=15.0,
+        base_type="Emerald",
+        name="True Archer",
+        explicit_mods=[
+            "15% increased Damage with Bows",
+            "12% increased Bonuses gained from Equipped Quiver",
+            "7% increased Attack Speed",
+        ],
+    )
+    rep_weap_j = curate_value_picks(
+        raw_entries=[bow_and_xbow, bow_and_quiver],
+        category="jewel",
+        currency_rates=rates,
+        top_k=2,
+    )
+    assert rep_weap_j.top_picks[0].listing_id == "bow_and_quiver"
+    assert rep_weap_j.top_picks[0].stat_score > rep_weap_j.top_picks[1].stat_score + 15.0
+
+    # 4939138573: Partial snapshot with only Orb of Annulment still probes exchange / warns fallback
+    partial_snap = tmp_path / "partial_snap.json"
+    partial_snap.write_text(
+        json.dumps(
+            {
+                "updated_at": "2026-12-15T00:00:00Z",
+                "crafting_prices_ex": {"Orb of Annulment": 20.0},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("POE2BRAIN_PRICE_SNAPSHOT", str(partial_snap))
+    div_row = _raw_listing(
+        "div_partial_1",
+        price=1.0,
+        currency="divine",
+        explicit_mods=["+100 to maximum Life"],
+    )
+    client_part_ex = _mock_trade2_client([div_row])
+    client_part_ex._resolve_currency_rates = Mock(return_value=({"exalted": 1.0}, None))
+    client_part_ex.exchange = Mock(
+        side_effect=lambda *, have, want, league: (
+            TradeExchangeResponse(
+                id="ex_d",
+                league=league,
+                total=1,
+                offers=[
+                    ExchangeOffer(
+                        listing_id="o1",
+                        account_name="s1",
+                        online=True,
+                        have_currency="exalted",
+                        have_amount=225.0,
+                        want_currency="divine",
+                        want_amount=1.0,
+                        stock=3,
+                        have_per_want=225.0,
+                    )
+                ],
+            )
+            if want == "divine"
+            else TradeExchangeResponse(id="ex_c", league=league, total=0, offers=[])
+        )
+    )
+    rep_part_ex = search_and_curate_picks(
+        category="accessory.ring",
+        max_price="5div",
+        trade2_client=client_part_ex,
+        dual_pass=False,
+    )
+    assert rep_part_ex.market_summary.currency_rate_source == "trade2_exchange"
+    assert rep_part_ex.market_summary.divine_exalted == pytest.approx(225.0)
+    assert rep_part_ex.top_picks[0].price_ex == pytest.approx(225.0)
+
+    # And when exchange fails too, partial snapshot missing Divine reports fallback + warning!
+    client_part_fb = _mock_trade2_client([div_row])
+    client_part_fb._resolve_currency_rates = Mock(return_value=({"exalted": 1.0}, None))
+    client_part_fb.exchange = Mock(side_effect=OSError("offline"))
+    rep_part_fb = search_and_curate_picks(
+        category="accessory.ring",
+        max_price="5div",
+        trade2_client=client_part_fb,
+        dual_pass=False,
+    )
+    assert rep_part_fb.market_summary.currency_rate_source == "fallback"
+    assert rep_part_fb.market_summary.currency_rate_warning is not None
+    assert any("fell back to default currency ratios" in w for w in rep_part_fb.warnings)
+
+
+def test_parsed_item_from_listing_empty_pob_text_preserves_dps_and_mod_lines() -> None:
+    """Empty `pob_item_text` must not raise UnboundLocalError and preserves DPS and `mod_lines`."""
+    from poe2brain.models.common import SaleType
+    from poe2brain.models.items import ModDomain
+    from poe2brain.models.trade import TradeListing
+    from poe2brain.trade.ee2_bundle import get_default_bundle
+    from poe2brain.trade.value_picks import _parsed_item_from_listing
+
+    lst = TradeListing(
+        listing_id="empty_txt_xbow",
+        item_name="Storm Repeater",
+        base_type="Dyad Crossbow",
+        price_amount=25.0,
+        price_currency="exalted",
+        price_exalted=25.0,
+        sale_type=SaleType.SECURABLE,
+        fee=120,
+        account_name="EmptyTextSeller",
+        physical_dps=240.0,
+        elemental_dps=160.0,
+        pob_item_text="",
+        mod_lines=[
+            "+30% to Fire Resistance (implicit)",
+            "Adds 40 to 90 Lightning Damage",
+        ],
+    )
+    parsed = _parsed_item_from_listing(lst, get_default_bundle())
+    assert parsed.physical_dps == pytest.approx(240.0)
+    assert parsed.elemental_dps == pytest.approx(160.0)
+    assert parsed.total_dps == pytest.approx(400.0)
+    assert [(m.domain, m.raw_text) for m in parsed.mods] == [
+        (ModDomain.IMPLICIT, "+30% to Fire Resistance"),
+        (ModDomain.EXPLICIT, "Adds 40 to 90 Lightning Damage"),
+    ]
+
+    rep = curate_value_picks(
+        listings=[lst],
+        category="weapon.crossbow",
+        stat_weights={"dps": 1.0},
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+    )
+    assert rep.top_picks[0].listing_id == "empty_txt_xbow"
+    assert rep.top_picks[0].total_dps == pytest.approx(400.0)
+    assert rep.top_picks[0].raw_weighted_sum == pytest.approx(400.0)
+
+
+def test_parsed_item_from_listing_pob_text_implicits_and_explicits_parsed() -> None:
+    """PoB2 `pob_item_text` with `Implicits: 1` parses implicit and post-Implicits explicits."""
+    from poe2brain.models.common import SaleType
+    from poe2brain.models.items import ModDomain
+    from poe2brain.models.trade import TradeListing
+    from poe2brain.trade.ee2_bundle import get_default_bundle
+    from poe2brain.trade.value_picks import _parsed_item_from_listing
+
+    lst = TradeListing(
+        listing_id="pob_txt_ring",
+        item_name="Viper Loop",
+        base_type="Sapphire Ring",
+        price_amount=18.0,
+        price_currency="exalted",
+        price_exalted=18.0,
+        sale_type=SaleType.SECURABLE,
+        fee=100,
+        account_name="PobTextSeller",
+        pob_item_text=(
+            "Rarity: RARE\n"
+            "Viper Loop\n"
+            "Sapphire Ring\n"
+            "Implicits: 1\n"
+            "+28% to Cold Resistance\n"
+            "+95 to maximum Life\n"
+            "+42% to Fire Resistance\n"
+        ),
+        mod_lines=[],
+    )
+    parsed = _parsed_item_from_listing(lst, get_default_bundle())
+    assert [(m.domain, m.raw_text) for m in parsed.mods] == [
+        (ModDomain.IMPLICIT, "+28% to Cold Resistance"),
+        (ModDomain.EXPLICIT, "+95 to maximum Life"),
+        (ModDomain.EXPLICIT, "+42% to Fire Resistance"),
+    ]
+
+    rep = curate_value_picks(
+        listings=[lst],
+        category="accessory.ring",
+        stat_weights={"total life": 1.0, "total res": 2.0},
+        currency_rates={"exalted": 1.0, "divine": 100.0},
+    )
+    assert rep.top_picks[0].listing_id == "pob_txt_ring"
+    # 95*1 + (28+42)*2 = 235
+    assert rep.top_picks[0].raw_weighted_sum == pytest.approx(235.0)
