@@ -7,7 +7,7 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from poe2brain import cli
+from poe2brain import cli, config
 from poe2brain.cli import app
 from poe2brain.config import CN_CONVERTER_URL, CN_MARKET_URL, GameRealm
 from poe2brain.mcp import (
@@ -54,6 +54,20 @@ def test_cn_prices_and_character_list_do_not_use_international_providers(tmp_pat
     result = CliRunner().invoke(app, ["econ", "price", "Divine Orb", "--json"])
     assert result.exit_code == 1
     assert json.loads(result.stdout)["game_realm"] == "cn"
+
+
+def test_ninja_hint_explains_how_to_override_saved_cn_realm(tmp_path, monkeypatch):
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
+    monkeypatch.delenv("POE2_REALM", raising=False)
+    config.set_game_realm(GameRealm.CN)
+
+    with pytest.raises(config.RealmUnavailableError) as exc:
+        common.get_ninja_service()
+    assert "POE2_REALM=international" in exc.value.hint
+    assert config.CN_IMPORT_HELP in exc.value.hint
+
+    monkeypatch.setenv("POE2_REALM", "international")
+    assert config.get_game_realm() == GameRealm.INTERNATIONAL
 
 
 def test_converted_character_page_accepts_encoded_names():

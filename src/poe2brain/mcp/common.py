@@ -386,7 +386,11 @@ def get_meta_service() -> MetaService:
 
 
 def get_ninja_service() -> NinjaBuildsService:
-    require_international("poe.ninja ladder", CN_IMPORT_HELP)
+    require_international(
+        "poe.ninja ladder",
+        "如需查看国际服天梯，可临时设置环境变量 POE2_REALM=international。"
+        f"如需导入国服角色，请{CN_IMPORT_HELP}",
+    )
     global _NINJA_SVC
     b_svc = get_build_service()
     m_svc = get_meta_service()
