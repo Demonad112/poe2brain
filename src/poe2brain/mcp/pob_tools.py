@@ -363,6 +363,7 @@ def execute_pob_hc_audit(
     death_recap: str | None = None,
     client_log: str | None = None,
     boss: str | None = None,
+    character_name: str | None = None,
 ) -> dict[str, Any]:
     from poe2brain.pob.hc_audit import audit_hc_readiness
 
@@ -376,6 +377,7 @@ def execute_pob_hc_audit(
         svc,
         death_recap=death_recap,
         client_log=client_log,
+        character_name=character_name,
         slot=slot,
         apply_dewater=apply_dewater,
         top_defensive_nodes=top_nodes,
@@ -435,8 +437,9 @@ def poe2_pob_hc_audit(
     death_recap: str | None = None,
     client_log: str | None = None,
     boss: str | None = None,
+    character_name: str | None = None,
 ) -> dict[str, Any]:
-    """Check boss survival and diagnose deaths."""
+    """Check boss survival and diagnose deaths. Pass character_name to count its named deaths."""
     return common._safe_tool_call(
         lambda: execute_pob_hc_audit(
             source=source,
@@ -444,6 +447,7 @@ def poe2_pob_hc_audit(
             top_nodes=top_nodes,
             death_recap=death_recap,
             client_log=client_log,
+            character_name=character_name,
             boss=boss,
             apply_dewater=apply_dewater,
             overcap_target=overcap_target,

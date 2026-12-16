@@ -317,7 +317,7 @@ uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --o
 - 1.0.0.2 的 118 张机制卡片涵盖全部基石天赋、Warband 选项和征服者的阵营、城堡与兵种，校验结果为 0 冲突。导入天赋树链接时会保留 `Lessons in War` 的 Warband 选择。
 - 用 `poe2_pob_export(fmt="learning_html")` 或 `poe2 pob export --format learning_html --out guide.html` 导出单文件交互式 BD 学习指南，离线查看技能、装备、防御和练级路线。
 - 用 `poe2_pob_audit(full=True)` 或 `poe2 pob audit --full --json` 查看 `defense_layers` 的三层防御分析，包括规避（Avoidance）、减伤（Mitigation）和恢复（Recovery）。
-- `poe2 pob hc-audit --client-log PATH --death-recap TEXT` 以只读方式分析 `Client.txt` 中的游戏时长、区域和死亡记录。用 MCP 时，将日志和可选的死亡回顾文本传给 `poe2_pob_hc_audit(client_log=..., death_recap=...)`，补充最近一次死亡的细节。
+- `poe2 pob hc-audit --client-log PATH --character NAME --death-recap TEXT` 以只读方式分析 `Client.txt` 中的游戏时长、区域和死亡记录。PoE2 1.0 记录自己死亡的格式是 `<角色名> has been slain.`，和队友死亡相同，所以需用 `--character`（MCP 为 `character_name`）指定角色名才会计入。用 MCP 时，将日志和可选的死亡回顾文本传给 `poe2_pob_hc_audit(client_log=..., character_name=..., death_recap=...)`，补充最近一次死亡的细节。
 - 用 `poe2_pob_supports(check_support="Rapid Attacks I", check_only=true)` 或 `poe2 pob supports --check-support "Rapid Attacks I" --check-only --json` 检查辅助宝石，从 `support_check.failed_requirement` 查看不兼容的原因。
 - 用 `poe2 pob spirit --weapon-set 3` 检查第三套武器的精魂池。未计算的数值在文本中显示为 `N/A`，在 JSON 中为 `null`。`poe2_pob_eval_item` 支持 `Charm 6` 和 `Weapon 1 Set 3`，可从 Item Fit 的 `item_fit.verdict` 查看换装是提升、平替还是降级。
 - 载入游侠角色后，运行 `poe2 pob tree --class-region Ranger --reachable-within 3 --json` 查找游侠起点所在 Voronoi 区域内三步可达的未分配天赋。用 `--path-to` 指定节点 ID 或完整名称，查看加点顺序和点数。对应的 `poe2_pob_tree` 参数为 `class_region`、`reachable_within`、`path_to`。

@@ -498,6 +498,10 @@ def pob_hc_audit_cmd(
     death_recap: Annotated[
         str | None, typer.Option("--death-recap", help="Pasted Death Recap for the latest death.")
     ] = None,
+    character: Annotated[
+        str | None,
+        typer.Option("--character", help="Count '<name> has been slain.' lines as your deaths."),
+    ] = None,
     json_output: JsonOpt = False,
     lang: BuildLangOpt = None,
 ) -> None:
@@ -510,6 +514,7 @@ def pob_hc_audit_cmd(
             if client_log
             else None,
             death_recap=death_recap,
+            character_name=character,
             slot=slot,
             top_nodes=top_nodes,
             apply_dewater=apply_dewater,
