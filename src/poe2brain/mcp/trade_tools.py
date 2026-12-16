@@ -2,7 +2,7 @@
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 from poe2brain.config import (
@@ -43,8 +43,12 @@ def require_live_market(
     min_spirit: int = 0,
     stats: list[str] | None = None,
     planning: bool = False,
+    weights: Mapping[str, float] | None = None,
 ) -> None:
-    """Give CLI and MCP a browser search for the requested item without fetching prices."""
+    """Give CLI and MCP a browser search for the requested item without fetching prices.
+
+    `weights` (PoB2 slot weights from a loaded build) become the CN link's weighted filters.
+    """
     if get_game_realm() != GameRealm.CN:
         return
     from poe2brain.i18n.resolver import resolve_entity
@@ -89,8 +93,14 @@ def require_live_market(
                     options.update(rarity="normal", min_ilvl=80)
         else:
             options.update(
-                category=equip_slot, max_price=max_price, stats=stats, min_spirit=min_spirit or None
+                category=equip_slot,
+                max_price=max_price,
+                stats=stats,
+                min_spirit=min_spirit or None,
+                weighted_stats=dict(weights) if weights else None,
             )
+            if weights:
+                hint += " 已按 PoB2 配装权重筛选词缀。"
         link = build_trade_link(league=league, live=False, **options)
         url = link.trade_url
         if link.mode == "search":
@@ -110,6 +120,49 @@ def require_live_market(
         trade_url=url,
         league=trade_league(league),
     )
+
+
+def _cn_build_slot_weights(
+    equip_slot: str | None,
+    *,
+    slot: str = "main",
+    build_source: str | None = None,
+    objective: str | None = None,
+) -> dict[str, float] | None:
+    """PoB2 slot trade weights for CN browser links when a build is (or gets) loaded.
+
+    PoB2 availability failures return None so callers still hand back the unweighted link.
+    """
+    if get_game_realm() != GameRealm.CN or not equip_slot:
+        return None
+    from poe2brain.config import get_pob_slot_snapshot_path
+    from poe2brain.trade.value_picks import resolve_pob_objective
+
+    metric = resolve_pob_objective(objective, slot=equip_slot)
+    workbench = common.workbench_slot.get()
+    if not (
+        build_source
+        or get_pob_slot_snapshot_path(slot).is_file()
+        or (workbench is not None and workbench[1] == slot)
+    ):
+        return None
+    from poe2brain.pob.bridge import Pob2BridgeError
+
+    try:
+        svc = common.get_build_service()
+        if build_source:
+            svc.load_build(build_source, slot=slot)
+            common.save_pob_slot_snapshot(svc, slot, new_build=True)
+        else:
+            try:
+                if not common.ensure_pob_slot_loaded(svc, slot=slot, require_existing=False):
+                    return None
+            except FileNotFoundError:
+                return None
+        sw = svc.compute_slot_trade_weights(equip_slot, build_slot=slot, metric=metric)
+    except (Pob2BridgeError, ConnectionError, TimeoutError):
+        return None
+    return {w.stat_id: w.weight for w in sw.weights if w.weight > 0} or None
 
 
 def execute_find_upgrades(
@@ -137,6 +190,13 @@ def execute_find_upgrades(
         max_price=max_exalted,
         min_spirit=min_spirit,
         stats=stat_filters,
+        weights=(
+            None
+            if no_pob
+            else _cn_build_slot_weights(
+                equip_slot, slot=slot, build_source=build_source, objective=objective
+            )
+        ),
     )
     svc = common.get_build_service()
     if build_source:
@@ -290,8 +350,12 @@ def execute_plan_upgrades(
     if budgets is None and (not offers or any(o.price_exalted is not None for o in offers)):
         raise ValueError("A budget is required for priced items and live searches")
     if offers is None:
+        first_slot = equip_slots[0] if equip_slots else None
         require_live_market(
-            league, equip_slot=equip_slots[0] if equip_slots else None, planning=True
+            league,
+            equip_slot=first_slot,
+            planning=True,
+            weights=_cn_build_slot_weights(first_slot, slot=slot, objective=objective),
         )
     ex_budgets = (
         _resolve_plan_budgets_exalted(budgets, league=league) if budgets is not None else []
@@ -1082,6 +1146,13 @@ def execute_trade_link(
     slot: str | None = None,
     pob_objective: str | None = None,
     shopping_list: list[dict[str, Any]] | None = None,
+    exclude_mods: list[str] | None = None,
+    exclude_bases: list[str] | None = None,
+    require_any_stat: list[str] | None = None,
+    zero_dead_mods: bool = False,
+    verify_pins: bool = False,
+    joint_cart: bool = False,
+    socket_budget_ex: float | None = None,
 ) -> dict[str, Any]:
     from poe2brain.trade.link_builder import (
         build_trade_link,
@@ -1091,8 +1162,26 @@ def execute_trade_link(
         search_trade_stats,
     )
 
+    phase2_kwargs: dict[str, Any] = {
+        "exclude_mods": exclude_mods,
+        "exclude_bases": exclude_bases,
+        "require_any_stat": require_any_stat,
+        "zero_dead_mods": zero_dead_mods,
+        "verify_pins": verify_pins,
+    }
     if shopping_list is not None:
         from poe2brain.trade.value_picks import curate_shopping_list
+
+        if max_level is not None:
+            # CLI/tool-level cap is the default; explicit per-entry caps stay authoritative.
+            shopping_list = [
+                {**entry, "max_level": max_level}
+                if isinstance(entry, dict)
+                and "max_level" not in entry
+                and "max_req_level" not in entry
+                else entry
+                for entry in shopping_list
+            ]
 
         resolved_status = resolve_trade_status(
             status, buyout_only=buyout_only, securable=securable, online=online
@@ -1121,6 +1210,9 @@ def execute_trade_link(
                 if live is not False and get_game_realm() != GameRealm.CN
                 else None
             ),
+            **phase2_kwargs,
+            joint_cart=joint_cart,
+            socket_budget_ex=socket_budget_ex,
         )
         if open_browser and not shop_rep.retry_after_seconds:
             from poe2brain.trade.link_builder import open_trade_links
@@ -1270,6 +1362,9 @@ def execute_trade_link(
                 from_build=from_build,
                 pob_objective=pob_objective,
                 trade2_client=t_client,
+                **phase2_kwargs,
+                joint_cart=joint_cart,
+                socket_budget_ex=socket_budget_ex,
             )
             if open_browser and not shop_rep.retry_after_seconds:
                 from poe2brain.trade.link_builder import open_trade_links
@@ -1325,6 +1420,7 @@ def execute_trade_link(
             top_k=top_k,
             trade2_client=t_client,
             extra_link_kwargs=curated_extra_link_kwargs or None,
+            **phase2_kwargs,
         )
         if open_browser and not picks_rep.retry_after_seconds:
             from poe2brain.trade.link_builder import open_trade_links

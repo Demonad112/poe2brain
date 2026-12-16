@@ -852,6 +852,34 @@ class BuildService:
         self.bridge.call("equip_item", params)
         return self.get_stats(slot=slot)
 
+    def measure_item_combination(
+        self,
+        items: Sequence[Mapping[str, Any]],
+        *,
+        slot: str = "main",
+    ) -> dict[str, Any]:
+        """Equip `[{slot, itemText}]` together in one PoB2 refresh and restore `slot` afterwards.
+
+        Returns `{stats, character, ...}` for the combined loadout, or `{rejection}` when an
+        item cannot be equipped (level requirement, incompatible or inactive slot) or two items
+        target the same slot (`duplicate_slot`; PoB2 would silently keep only the last one).
+        """
+        targets = [it["slot"] for it in items]
+        if len(set(targets)) != len(targets):
+            return {"rejection": "duplicate_slot"}
+        return dict(
+            self.bridge.call(
+                "measure_budget_combination",
+                {
+                    "slot": slot,
+                    "items": [
+                        {"slot": it["slot"], "itemText": it["itemText"], "requiredLevel": 0}
+                        for it in items
+                    ],
+                },
+            )
+        )
+
     def unequip_item(self, target_slot: str, *, slot: str = "main") -> BuildStats:
         self._push_undo_snapshot(slot)
         self.bridge.call("unequip_item", {"slot": slot, "targetSlot": target_slot})
