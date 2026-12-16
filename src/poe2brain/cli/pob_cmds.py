@@ -1133,6 +1133,7 @@ def pob_optimize_cmd(
 
 @pob_app.command("supports")
 def pob_supports_cmd(
+    ctx: typer.Context,
     swaps: Annotated[
         list[str] | None,
         typer.Option("--swap", help="Clear vs Pinnacle main links. Repeat Old=New up to twice."),
@@ -1184,6 +1185,20 @@ def pob_supports_cmd(
     check_only: Annotated[
         bool, typer.Option("--check-only", help="Diagnose --check-support without ranking gems.")
     ] = False,
+    by_support: Annotated[
+        str | None,
+        typer.Option(
+            "--by",
+            help="Offline reverse lookup: list live PoE2 skills compatible with this support gem.",
+        ),
+    ] = None,
+    include_unobtainable: Annotated[
+        bool,
+        typer.Option(
+            "--include-unobtainable",
+            help="Include 1.0-removed / unobtainable historical gems (used with --by).",
+        ),
+    ] = False,
     exclude_lineage_conflicts: Annotated[
         bool,
         typer.Option(
@@ -1198,8 +1213,50 @@ def pob_supports_cmd(
     lang: BuildLangOpt = None,
 ) -> None:
     """Rank compatible PoE2 Support Gems (Tier I-III + Lineage) with Mana/Spirit checks."""
+    if by_support is not None:
+        if not by_support.strip():
+            raise typer.BadParameter("--by requires a non-empty support gem name.")
+
+        live_only_flags = (
+            ("swaps", "--swap"),
+            ("optimize", "--optimize"),
+            ("sockets", "--sockets"),
+            ("max_evals", "--max-evals"),
+            ("slot", "--slot"),
+            ("group_index", "--group"),
+            ("replace_gem_slot", "--replace-slot"),
+            ("replace_gem", "--replace-gem"),
+            ("best_swap", "--best-swap"),
+            ("dewater", "--dewater"),
+            ("max_tier", "--max-tier"),
+            ("include_lineage", "--lineage/--no-lineage"),
+            ("check_support", "--check-support"),
+            ("check_only", "--check-only"),
+            ("exclude_lineage_conflicts", "--exclude-conflicts"),
+            ("top", "--top"),
+        )
+        conflicts = [
+            flag
+            for param_name, flag in live_only_flags
+            if getattr(ctx.get_parameter_source(param_name), "name", None) == "COMMANDLINE"
+        ]
+        if conflicts:
+            raise typer.BadParameter(
+                f"Cannot combine --by with live PoB2 flag(s): {', '.join(conflicts)}."
+            )
 
     def _compute() -> dict[str, Any]:
+        if by_support is not None:
+            from poe2brain.knowledge.service import KnowledgeService
+
+            return (
+                KnowledgeService()
+                .match_skills_for_support(
+                    by_support.strip(),
+                    include_unobtainable=include_unobtainable,
+                )
+                .model_dump(mode="json")
+            )
         options = dict(
             slot=slot,
             group_index=group_index,
@@ -1223,6 +1280,38 @@ def pob_supports_cmd(
         return execute_pob_supports(**options)
 
     def _render(data: dict[str, Any]) -> None:
+        if by_support and by_support.strip():
+            console.print(
+                f"[bold cyan]{data['support_name']}[/bold cyan] — "
+                f"{data.get('count', 0)}/{data.get('total_compatible', 0)} compatible skills "
+                f"(PoE2 {data.get('patch')} offline RPN)"
+            )
+            if data.get("require_expression"):
+                console.print(f"  Requires : {data['require_expression']}")
+            if data.get("exclude_expression"):
+                console.print(f"  Excludes : {data['exclude_expression']}")
+            if data.get("warning"):
+                console.print(f"  [yellow]Warning:[/yellow] {data['warning']}")
+            tbl = Table(title=f"Skills compatible with {data['support_name']}")
+            tbl.add_column("Skill", style="bold cyan")
+            tbl.add_column("Matched Parts")
+            tbl.add_column("Status")
+            for row in data.get("skills") or []:
+                p_lbl = ", ".join(
+                    f"#{idx} {nm}"
+                    for idx, nm in zip(
+                        row.get("matched_parts") or [],
+                        row.get("matched_part_names") or [],
+                        strict=False,
+                    )
+                )
+                tbl.add_row(
+                    str(row["name"]),
+                    p_lbl or "—",
+                    "live" if row.get("obtainable", True) else "unobtainable",
+                )
+            console.print(tbl)
+            return
         if swaps:
             for label in ("clear", "pinnacle"):
                 table = Table(

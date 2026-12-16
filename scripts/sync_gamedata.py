@@ -107,6 +107,9 @@ from gamedata.filter_1_0_parsers import (  # noqa: E402
     load_filter_1_0_manifest,
 )
 from gamedata.pob_parsers import (  # noqa: E402
+    build_gem_granted_effect_rows as build_gem_granted_effect_rows,
+)
+from gamedata.pob_parsers import (  # noqa: E402
     merge_gem_pob_quality_stats as merge_gem_pob_quality_stats,
 )
 from gamedata.pob_parsers import (  # noqa: E402
@@ -128,6 +131,9 @@ from gamedata.pob_parsers import (  # noqa: E402
     parse_pob_quest_rewards as parse_pob_quest_rewards,
 )
 from gamedata.pob_parsers import (  # noqa: E402
+    parse_pob_skill_effect_types as parse_pob_skill_effect_types,
+)
+from gamedata.pob_parsers import (  # noqa: E402
     parse_pob_skill_mechanics as parse_pob_skill_mechanics,
 )
 from gamedata.pob_parsers import (  # noqa: E402
@@ -145,7 +151,7 @@ from gamedata.pob_parsers import (  # noqa: E402
 from gamedata.pob_parsers import (  # noqa: E402
     parse_verisium_crafts as parse_verisium_crafts,
 )
-from gamedata.schema import init_schema  # noqa: E402
+from gamedata.schema import ensure_rpn_support_tables, init_schema  # noqa: E402
 from gamedata.tree_lua_compiler import (  # noqa: E402
     TREE_1_0_LUA_GZ_FILENAME,
     compile_ggg_1_0_tree_lua_gz,
@@ -753,10 +759,13 @@ def build_database(
             cjk_fts_rows.append((dt, did, title, " ".join(sorted(zh_terms)), cat))
         cur.executemany("INSERT INTO knowledge_cjk_fts VALUES (?, ?, ?, ?, ?)", cjk_fts_rows)
         _enforce_removed_gems_inactive(cur)
+        target_patch = os.environ.get("POE2BRAIN_PATCH", "").strip() or SYNC_PATCH
+        eff_cnt, ge_cnt = _refresh_skill_support_rpn_tables(
+            cur, pob_data_dir, target_patch=target_patch
+        )
 
         zh_build_names_cnt = int(cur.execute("SELECT COUNT(*) FROM zh_build_names").fetchone()[0])
         entity_names_cnt = int(cur.execute("SELECT COUNT(*) FROM entity_names").fetchone()[0])
-        target_patch = os.environ.get("POE2BRAIN_PATCH", "").strip() or SYNC_PATCH
         counts = {
             "patch": target_patch,
             "client_version": "4.5.4.3",
@@ -778,6 +787,8 @@ def build_database(
             "crafting_levers_count": str(len(lever_rows)),
             "runeforge_recipes_count": str(len(rf_rows)),
             "skill_mechanics_count": str(len(skill_mech_rows)),
+            "skill_effect_types_count": str(eff_cnt),
+            "gem_granted_effects_count": str(ge_cnt),
             "passive_tree_classes_count": str(len(passive_class_rows)),
             "passive_nodes_count": str(len(passive_node_rows)),
             "anoints_count": str(len(anoint_rows)),
@@ -1019,6 +1030,69 @@ def _enforce_removed_gems_inactive(cur: sqlite3.Cursor) -> int:
     return deactivated
 
 
+def _refresh_skill_support_rpn_tables(
+    cur: sqlite3.Cursor,
+    pob_data_dir: Path | None,
+    *,
+    target_patch: str = SYNC_PATCH,
+) -> tuple[int, int]:
+    """Populate `skill_effect_types` and `gem_granted_effects` from PoB2 Lua data.
+
+    When PoB2 Lua inputs are absent, preserves any existing synced rows and returns their
+    retained counts so `meta` is never overwritten with false zeroes.
+    """
+    ensure_rpn_support_tables(cur)
+    if pob_data_dir is None or not (pob_data_dir / "Gems.lua").is_file():
+        return (
+            int(cur.execute("SELECT COUNT(*) FROM skill_effect_types").fetchone()[0]),
+            int(cur.execute("SELECT COUNT(*) FROM gem_granted_effects").fetchone()[0]),
+        )
+    skills_dir = pob_data_dir / "Skills"
+    if not skills_dir.is_dir():
+        return (
+            int(cur.execute("SELECT COUNT(*) FROM skill_effect_types").fetchone()[0]),
+            int(cur.execute("SELECT COUNT(*) FROM gem_granted_effects").fetchone()[0]),
+        )
+
+    effect_rows = parse_pob_skill_effect_types(skills_dir)
+    pob_gems = parse_pob_gems(pob_data_dir / "Gems.lua")
+    sqlite_gems = cur.execute(
+        "SELECT id, name, gem_kind, support_tier, is_live_poe2, alias_ids_json FROM gems"
+    ).fetchall()
+    ge_rows = build_gem_granted_effect_rows(pob_gems, effect_rows, sqlite_gems)
+
+    removed_low: set[str] = set()
+    if str(target_patch).strip().startswith("1.0"):
+        from poe2brain.pob.audit_patch_rules import _POB2_1_0_REMOVED_SUPPORTS
+
+        removed_low.update(name.strip().lower() for name in _POB2_1_0_REMOVED_SUPPORTS)
+        for (rem_name,) in cur.execute(
+            "SELECT name FROM patch_1_0_deltas "
+            "WHERE change_type = 'removed' AND entity_type IN ('gem', 'skill_gem', 'support_gem')"
+        ).fetchall():
+            if rem_name:
+                removed_low.add(str(rem_name).strip().lower())
+    filtered_ge_rows: list[tuple] = []
+    for row in ge_rows:
+        gem_name_low = str(row[2]).strip().lower()
+        if removed_low and gem_name_low in removed_low and row[10] == 1:
+            row = (*row[:10], 0)
+        filtered_ge_rows.append(row)
+
+    cur.execute("DELETE FROM skill_effect_types")
+    cur.executemany(
+        "INSERT INTO skill_effect_types VALUES "
+        "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        effect_rows,
+    )
+    cur.execute("DELETE FROM gem_granted_effects")
+    cur.executemany(
+        "INSERT INTO gem_granted_effects VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        filtered_ge_rows,
+    )
+    return (len(effect_rows), len(filtered_ge_rows))
+
+
 def _quest_fts(rows: list[tuple]) -> list[tuple]:
     return [
         (
@@ -1236,6 +1310,15 @@ def refresh_direct_datc64_bundled_tables(
             cjk_fts_rows.append((dt, did, title, " ".join(sorted(zh_terms)), cat))
         cur.executemany("INSERT INTO knowledge_cjk_fts VALUES (?, ?, ?, ?, ?)", cjk_fts_rows)
         _enforce_removed_gems_inactive(cur)
+        meta_patch_row = cur.execute("SELECT value FROM meta WHERE key = 'patch'").fetchone()
+        direct_patch = (
+            str(meta_patch_row[0]).strip()
+            if meta_patch_row and meta_patch_row[0]
+            else SYNC_PATCH
+        )
+        eff_cnt, ge_cnt = _refresh_skill_support_rpn_tables(
+            cur, pob_data_dir, target_patch=direct_patch
+        )
 
         fts_total = int(cur.execute("SELECT COUNT(*) FROM knowledge_fts").fetchone()[0])
         for meta_key, meta_val in (
@@ -1243,6 +1326,8 @@ def refresh_direct_datc64_bundled_tables(
             ("patch_1_0_deltas_count", str(len(delta_rows))),
             ("fts_docs_count", str(fts_total)),
             ("quest_rewards_count", str(len(quests))),
+            ("skill_effect_types_count", str(eff_cnt)),
+            ("gem_granted_effects_count", str(ge_cnt)),
         ):
             cur.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (meta_key, meta_val))
 
