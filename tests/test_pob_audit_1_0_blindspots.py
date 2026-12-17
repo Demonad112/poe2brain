@@ -607,3 +607,34 @@ def test_audit_build_surfaces_blindspots_and_critical_tag(set_count: int) -> Non
     assert any(
         w.startswith("[CRITICAL] Unmodeled PoB2 mechanic (Gem Studded)") for w in audit.warnings
     )
+
+
+@pytest.mark.parametrize("es", [1, 399, 400])
+def test_small_es_does_not_mask_low_chaos_mitigation(es):
+    stats = {
+        "Life": 3000,
+        "LifeUnreserved": 3000,
+        "EnergyShield": es,
+        "ChaosResist": 10,
+        "ChaosMaximumHitTaken": 3500,
+    }
+    payload = {
+        "character": {"level": 90, "className": "Mercenary"},
+        "rawStats": stats,
+        "sustainableStats": stats,
+        "items": [],
+        "tree": {},
+        "skills": {},
+        "config": {},
+    }
+    audit = audit_build(
+        BuildService(bridge=_AuditBridge(payload), owns_bridge=False),  # type: ignore[arg-type]
+        "main",
+        lang="en",
+    )
+    codes = {r.risk_id for r in audit.hc_rip_risks}
+    assert ("chaos_2x_es_vulnerability" in codes) == (es >= 400)
+    assert ("low_chaos_mitigation" in codes) == (es < 400)
+    assert any(w.startswith("[HIGH] Low Chaos Mitigation") for w in audit.warnings) == (es < 400)
+    es_warning = any(w.startswith("[CRITICAL] Chaos Hits Deal 2x ES") for w in audit.warnings)
+    assert es_warning == (es >= 400)
