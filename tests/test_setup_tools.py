@@ -943,9 +943,9 @@ def test_version_stamped_skill_and_plugin_auto_sync(
     assert str(agents_skill) in synced
     assert str(gemini_plugin) in synced
     assert agents_skill.read_text(encoding="utf-8") == "# Fresh Skill vNEW\n"
-    assert (
-        agents_skill.parent / "references" / "pob2.md"
-    ).read_text(encoding="utf-8") == "# Fresh Ref\n"
+    assert (agents_skill.parent / "references" / "pob2.md").read_text(
+        encoding="utf-8"
+    ) == "# Fresh Ref\n"
     assert '"version": "new"' in gemini_plugin.read_text(encoding="utf-8")
     # Uninstalled target must NOT be created
     assert not (fake_home / ".claude" / "skills" / "poe2brain" / "SKILL.md").exists()
@@ -1058,9 +1058,7 @@ def test_setup_mcp_clients_and_uninstall_via_submodules(tmp_path: Path) -> None:
     assert detected["cursor"]["detected"] is True
     assert detected["cursor"]["configured"] is True
 
-    removed = uninstall.run_uninstall(
-        remove_cache=False, remove_mcp=True, repo_dir=repo, home=home
-    )
+    removed = uninstall.run_uninstall(remove_cache=False, remove_mcp=True, repo_dir=repo, home=home)
     assert removed["ok"] is True
     assert len(removed["removed_mcp_configs"]) == 1
     assert mcp_clients.detect_installed_clients(home=home)["cursor"]["configured"] is False
@@ -1121,6 +1119,8 @@ def test_setup_updater_helpers_and_facade_monkeypatch_propagation(
 
     real_client = httpx.Client
     seen_urls: list[str] = []
+    major, minor, patch = updater.parse_version_tuple(updater.__version__)
+    latest_version = f"{major}.{minor}.{patch + 1}"
 
     def _mock_client(*args: Any, **kwargs: Any) -> httpx.Client:
         from poe2brain.config import POE2_PATCH
@@ -1131,7 +1131,7 @@ def test_setup_updater_helpers_and_facade_monkeypatch_propagation(
                 200,
                 text=json.dumps(
                     {
-                        "latest_version": "0.9.9",
+                        "latest_version": latest_version,
                         "latest_poe2_patch": POE2_PATCH,
                         "live_poe2_patch": POE2_PATCH,
                     }
@@ -1144,7 +1144,8 @@ def test_setup_updater_helpers_and_facade_monkeypatch_propagation(
     monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr("poe2brain.setup_tools.httpx.Client", _mock_client)
     status = updater.get_update_status(force_refresh=True, allow_in_tests=True)
-    assert status.latest_version == "0.9.9"
+    assert status.latest_version == latest_version
+    assert status.update_available
     assert len(seen_urls) == 1
 
     updater.clear_update_check_cache()

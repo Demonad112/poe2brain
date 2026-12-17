@@ -43,7 +43,7 @@
 | **抄到「PoB 战神」水货 BD** | 只看勾满药剂/满感电的虚假面板 | **本地后台真跑 PoB2（原生 `1_0` 天赋树，含决斗者/暗影刺客/深渊巫妖）**：一键**真实攻坚面板体检 (`pob audit`)**（抗性反转/无视抗性反协同审计、神谕必爆 50% 惩罚、1.0 新升华红字提示）+ 前 5 项配装瓶颈 |
 | **想找冷门 BD** | 翻来覆去都是那几套热门玩法 | **`poe2 discover run --live`** 扫描本地数据库，找出值得一试的机制组合，检查装备能否共存，标出 PoB2 可能漏算的效果。用 `poe2 ninja anomalies` 还能从已保存的 BD 里找出少见的搭配。 |
 | **市集换装怕翻车** | 两件装备单看都有提升，一起穿却不够精魂 | **`poe2 trade picks`** 按性价比挑装备。加 `--verify-pins` 核对链接是否只命中目标挂单，配合 `--from-build` 和 `--joint-cart` 在 PoB2 里整套试穿，检查换装顺序。 |
-| **做装靠感觉容易血本无归** | 不懂 PoE2 阶梯通货等级下限与词池互斥 | **精确条件词池 MDP + 蒙特卡洛 (`p50`/`p80`/`p95`)**，直接算出「自己做 vs 市集买」谁更赚 |
+| **买成品还是自己做** | 半成品标价便宜，做坏几次就可能比成品还贵 | **`poe2 trade picks --include-semi-finished`** 把底材、材料和失败重做的成本算进去，再和能一口价买到的成品比。载入 BD 后，还会核对宝石等级、伤害转换和防御需求。 |
 | **过滤器漏底材或进游戏直接报错** | `MapTier` / `Expert` 基底写错崩溃，或漏掉 82 物等/超凡工艺底材 | **7 类崩溃自校验编译器 + NeverSink 自动修复**：实时物价分层、绑定 PoB2 抓 82 物等/超凡底材、中英文语音播报 |
 | **担心封号 / Windows 装不上** | 要抠 `POESESSID` Cookie，或在 Windows 折腾 C 编译器 | **零 `POESESSID`、零读内存、零自动交易**（支持本地 PoB2 导入与官方 GGG OAuth 2.1）；**Windows 零编译开箱即用** |
 
@@ -162,7 +162,7 @@ flowchart TB
 
 ### 第 2 步：下载并初始化 `poe2brain`
 
-只想先试用，可以直接运行 poe2brain 0.9.0，无需克隆仓库。
+只想先试用，可以直接运行 poe2brain 0.10.0，无需克隆仓库。
 
 ```bash
 uvx --from poe2brain poe2 doctor
@@ -293,7 +293,7 @@ uv run poe2 filter restyle semi_strict --base-only --out my_build.filter
 uv run poe2 filter restyle my_build.filter --base-only --look "暗黑金色" --out my_gold.filter
 ```
 
-**中文极严刷图版**按生成时的国际服物价分级。默认隐藏单价低于 1 崇高的通货，以及低于 3 崇高、底材只对应一件暗金的掉落。粉色框表示多个暗金共用底材，按最高报价提示，捡起来鉴定再估价。白底看冰青方块，蓝底看宝蓝菱形，黄底看琥珀六边形。
+**中文极严刷图版**按生成时的国际服物价分级。默认隐藏单价低于 1 崇高的通货，以及低于 3 崇高、底材只对应一件暗金的掉落。若行情波动触发保护，过滤器会暂停按价格隐藏掉落。粉色框表示多个暗金共用底材，按最高报价提示，捡起来鉴定再估价。白底看冰青方块，蓝底看宝蓝菱形，黄底看琥珀六边形。
 
 ```sh
 uv run poe2 filter generate --preset cn-very-strict --output poe2brain_CN_VeryStrict_Live.filter
@@ -336,13 +336,13 @@ poe2 trade upgrades --equip-slot Boots --stat 'fire resistance >= 30' --include-
 
 用 `poe2 pob diff early.xml latest.xml` 并排看两套构筑，或用 `poe2 pob sync-verify latest --dir Builds` 核对桌面版文件和 SHA-256。`pob what-if` 可重复传入 `--candidate`，在同一套构筑上分别试算装备、天赋和战斗条件。
 
-`poe2 trade link --category ring --weight life:1 --max-price 1d --adaptive --json` 最多搜三次，目标是 10–35 条可立即购买的候选。实际通过本地筛选的数量见 `convergence.eligible_count`。物价、过滤器和角色快照默认缓存两分钟，用 `--no-cache` 刷新。
+`poe2 trade link --category ring --weight life:1 --max-price 1d --adaptive --json` 默认最多搜三次，目标是找出 10–35 条符合条件的一口价挂单（`status=securable`）。看 `convergence.eligible_count` 就知道有多少条通过了本地筛选。CLI 和 MCP 共用两分钟内的物价和角色快照，加 `--no-cache` 可立即刷新。
 
 64 个 MCP 工具与 148 个 CLI 命令共用同一套引擎。CLI 还提供 `trade picks`、`ninja heatmap`、`filter simulate`、`craft mods`、`pob equip`、`pob slots`、`ninja anomalies` 和 `translate` 等本地工具。
 
 三种优化均在已载入存档的临时副本上预览，保留原存档。`max_evals`（`--max-evals`）包含基线、候选方案和复核次数。天赋点数预算按退点和加点之和计算，始终检查属性需求。
 
-- PoB2 固定在 v0.26.0（`732031fad4`），支持陷阱制作、暗金盾牌技能和 Nightguard。本地补丁避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
+- PoB2 固定在 v0.26.0（`01b8050f86`），Windows 更新时会核对桌面版实际安装的版本。已同步 1.0.0c 的 159 条更新和前三次热修。如果带了 Melting Maelstrom，构筑体检会提醒你这瓶药造成的混沌自伤无法格挡。本地补丁避免重复计算六个护符槽的效果，并更新了 Umbral Well 的 1.0 效果。
 - 1.0.0.5 的 158 张机制卡片涵盖全部基石天赋、Warband 选项和征服者的阵营、城堡与兵种，校验结果为 0 冲突。导入天赋树链接时会保留 `Lessons in War` 的 Warband 选择。
 - 用 `poe2_pob_export(fmt="learning_html")` 或 `poe2 pob export --format learning_html --out guide.html` 导出单文件交互式 BD 学习指南，离线查看技能、装备、防御和练级路线。
 - 用 `poe2_pob_audit(full=True)` 或 `poe2 pob audit --full --json` 查看 `defense_layers` 的三层防御分析，包括规避（Avoidance）、减伤（Mitigation）和恢复（Recovery）。
