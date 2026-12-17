@@ -640,10 +640,15 @@ def execute_scan_arbitrage(
     target_divine: float | None = None,
     live_books: bool = True,
     include_encounter_gated: bool = True,
-    limit: int = 25,
+    limit: int | None = None,
     force_refresh: bool = False,
     league: str = DEFAULT_LEAGUE,
     chain: list[str] | None = None,
+    min_leg_volume_div: float = 150.0,
+    lane: Literal["light_craft", "pure_exchange"] | None = None,
+    max_picks: int | None = None,
+    light_crafts: list[dict[str, Any]] | None = None,
+    pair_volumes_24h_div: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     scanner = common.get_arbitrage_scanner()
     parsed_budget = common.parse_unified_budget(budget)
@@ -654,6 +659,19 @@ def execute_scan_arbitrage(
 
         if is_ladder:
             raise ValueError("Use chain separately from ladder parameters. Size it with budget.")
+        if (
+            lane is not None
+            or max_picks is not None
+            or light_crafts is not None
+            or limit is not None
+            or max_investment_divine is not None
+            or max_gold_per_cycle is not None
+            or min_roi_pct != 5.0
+            or not include_encounter_gated
+        ):
+            raise ValueError(
+                "A chain quotes a single route. Use budget and gold instead of scan filters."
+            )
         return evaluate_chain(
             scanner.economy,
             scanner.trade2,
@@ -662,10 +680,14 @@ def execute_scan_arbitrage(
             budget=parsed_budget,
             gold=gold,
             live_books=live_books,
+            pair_volumes_24h_div=pair_volumes_24h_div,
+            min_leg_volume_div=max(min_leg_volume_div, min_volume_divine),
             force_refresh=force_refresh,
         )
 
     if is_ladder:
+        if light_crafts is not None:
+            raise ValueError("Listing-based light_crafts have no repeatable volume for a ladder.")
         eff_start_ex = starting_exalted
         if eff_start_ex is None and parsed_budget is not None:
             amt, unit = parsed_budget
@@ -688,6 +710,14 @@ def execute_scan_arbitrage(
             target_divine=eff_target_div,
             league=league,
             min_volume_divine=min_volume_divine,
+            min_leg_volume_div=min_leg_volume_div,
+            pair_volumes_24h_div=pair_volumes_24h_div,
+            lane=lane,
+            max_picks=max_picks,
+            min_roi_pct=min_roi_pct,
+            max_investment_divine=max_investment_divine,
+            max_gold_per_cycle=max_gold_per_cycle,
+            limit=limit,
             include_live_exchange=live_books,
             force_refresh=force_refresh,
         )
@@ -707,6 +737,11 @@ def execute_scan_arbitrage(
     eff_max_gold = max_gold_per_cycle if max_gold_per_cycle is not None else gold
 
     report = scanner.scan_all(
+        min_leg_volume_div=min_leg_volume_div,
+        lane=lane,
+        max_picks=max_picks,
+        light_crafts=light_crafts or (),
+        pair_volumes_24h_div=pair_volumes_24h_div,
         league=league,
         min_volume_divine=min_volume_divine,
         min_roi_pct=min_roi_pct,
@@ -732,17 +767,33 @@ def poe2_scan_arbitrage(
     target_divine: float | None = None,
     live_books: bool = True,
     include_encounter_gated: bool = True,
-    limit: int = 25,
+    limit: int | None = None,
     league: str = DEFAULT_LEAGUE,
     force_refresh: bool = False,
     open_browser: bool = False,
     chain: list[str] | None = None,
+    min_leg_volume_div: float = 150.0,
+    lane: Literal["light_craft", "pure_exchange"] | None = None,
+    max_picks: int | None = None,
+    light_crafts: list[dict[str, Any]] | None = None,
+    pair_volumes_24h_div: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Arbitrage, currency chains or Gold ladders."""
+    """Scan up to three picks per lane, a currency chain or a Gold ladder.
+
+    light_crafts accepts kind (reload_crossbow, es_amulet, void_flux, sovereign_alloy,
+    gem_vaal), a Trade2 fetch row as base and finished rows or a finished_query.
+    Supply prices_ex by name, hit_probability and residual_value (Ex per miss).
+    For cross-book volume supply pair_volumes_24h_div keyed by item-slug/currency.
+    """
     return common._safe_tool_call(
         lambda: execute_scan_arbitrage(
             chain=chain,
             budget=budget,
+            min_leg_volume_div=min_leg_volume_div,
+            lane=lane,
+            max_picks=max_picks,
+            light_crafts=light_crafts,
+            pair_volumes_24h_div=pair_volumes_24h_div,
             gold=gold,
             min_volume_divine=min_volume_divine,
             min_roi_pct=min_roi_pct,
