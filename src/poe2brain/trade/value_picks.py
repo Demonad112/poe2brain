@@ -8,10 +8,9 @@ import json
 import math
 import re
 import sqlite3
-import uuid
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -788,11 +787,17 @@ def _equipped_metric(
     semantic: BuildSemanticProfile | None = None,
 ) -> tuple[float | None, Callable[[ParsedItem], float | None]]:
     """Use the same units for both sides, even if only one weapon has panel DPS."""
+    exclude_physical = semantic and "physical" in semantic.dead_damage_types
+    exclude_chaos = semantic and "chaos" in semantic.dead_damage_types
     dead = [m for m in equipped.mods if _dead_affix(m.raw_text, profile, semantic)]
     if dead:
         kept = [m for m in equipped.mods if m not in dead]
         updates = {"mods": kept}
-        if any(m.raw_text.lower().startswith("add") for m in dead):
+        if any(
+            m.raw_text.lower().startswith("add")
+            and added_damage_type(m.raw_text) in {"cold", "fire", "lightning"}
+            for m in dead
+        ):
             elemental = 0.0
             for mod in kept:
                 if not mod.raw_text.lower().startswith("add") or added_damage_type(
@@ -804,15 +809,32 @@ def _equipped_metric(
                     return None, lambda _: None
                 elemental += stat.value * equipped.attacks_per_second
             updates["elemental_dps"] = elemental
-            updates["total_dps"] = (
-                equipped.physical_dps + elemental if equipped.physical_dps is not None else None
-            )
+            if equipped.total_dps is not None and equipped.elemental_dps is not None:
+                updates["total_dps"] = equipped.total_dps - equipped.elemental_dps + elemental
+            elif equipped.physical_dps is not None:
+                updates["total_dps"] = equipped.physical_dps + elemental
+            else:
+                updates["total_dps"] = None
         equipped = equipped.model_copy(update=updates)
 
     def metric(item: ParsedItem) -> float | None:
+        if exclude_physical:
+            nonphysical = (
+                max(0.0, item.total_dps - item.physical_dps)
+                if not exclude_chaos
+                and item.total_dps is not None
+                and item.physical_dps is not None
+                else item.elemental_dps
+            )
+            item = item.model_copy(update={"physical_dps": None, "total_dps": nonphysical})
+        elif exclude_chaos and item.physical_dps is not None and item.elemental_dps is not None:
+            item = item.model_copy(update={"total_dps": item.physical_dps + item.elemental_dps})
         if id_weights or prop_weights:
             return _evaluate_weighted_item(item, id_weights, prop_weights, bundle)[0]
-        if equipped.total_dps is not None:
+        if equipped.total_dps is not None or (
+            exclude_physical
+            and (equipped.physical_dps is not None or equipped.elemental_dps is not None)
+        ):
             return item.total_dps
         if equipped.physical_dps is not None:
             return item.physical_dps
@@ -1263,6 +1285,7 @@ def _resolve_currency_rates_with_provenance(
     divine_exalted: float | None = None,
     trade2_client: Trade2Client | None = None,
     allow_live: bool = False,
+    probe_exchange: bool = True,
 ) -> tuple[dict[str, float], float | None, str, frozenset[str]]:
     """Resolve `{slug: ex}` rates, `divine_exalted`, primary source, and fallback-filled slugs."""
     rates: dict[str, float] = {"exalted": 1.0}
@@ -1290,7 +1313,7 @@ def _resolve_currency_rates_with_provenance(
                     rates[slug] = float(snap_val)
                     slug_source[slug] = snap.source
 
-    if allow_live and trade2_client is not None and currency_rates is None:
+    if probe_exchange and allow_live and trade2_client is not None and currency_rates is None:
         if "divine" not in rates:
             div_ex = _probe_exchange_rate_ex(trade2_client, "divine", league=league)
             if div_ex is not None and div_ex > 0:
@@ -3018,13 +3041,17 @@ def _evaluate_pob_deltas(
     results_by_id: dict[str, Mapping[str, Any]] = {}
     if pob_eval_fn is not None:
         results_by_id = dict(pob_eval_fn(items_payload))
-    elif build_service is not None:
-        slot_to_use = build_slot or "main"
-        temp_slot: str | None = None
-        if build_xml:
-            temp_slot = f"__value_picks_eval_{uuid.uuid4().hex[:12]}__"
-            slot_to_use = temp_slot
-        try:
+    else:
+        if build_service is None:
+            from poe2brain.pob.service import get_default_build_service
+
+            build_service = get_default_build_service()
+        slots = (
+            build_service.ephemeral_slot("value_picks_eval")
+            if build_xml
+            else nullcontext(build_slot or "main")
+        )
+        with slots as slot_to_use:
             if build_xml:
                 build_service.load_build(build_xml, slot=slot_to_use)
             _bind_jewel_slot_if_needed(build_service, slot_to_use)
@@ -3034,26 +3061,6 @@ def _evaluate_pob_deltas(
             for row in raw_batch.get("results") or []:
                 if isinstance(row, Mapping) and row.get("ok") and row.get("id"):
                     results_by_id[str(row["id"])] = row
-        finally:
-            if temp_slot is not None:
-                try:
-                    build_service.delete_slot(temp_slot)
-                except (OSError, RuntimeError, ValueError):
-                    pass
-    elif build_xml:
-        from poe2brain.pob.bridge import Pob2Bridge
-        from poe2brain.pob.service import BuildService as _BuildService
-
-        with _BuildService(bridge=Pob2Bridge(use_daemon=False), owns_bridge=True) as temp_svc:
-            temp_svc.load_build(build_xml, slot="main")
-            _bind_jewel_slot_if_needed(temp_svc, "main")
-            raw_batch = temp_svc.bridge.call(
-                "diff_items_batch", {"slot": "main", "items": items_payload}
-            )
-            for row in raw_batch.get("results") or []:
-                if isinstance(row, Mapping) and row.get("ok") and row.get("id"):
-                    results_by_id[str(row["id"])] = row
-
     if not results_by_id:
         return False
 
@@ -3635,7 +3642,12 @@ def curate_value_picks(
 
     variants = {}
     if build_xml:
-        build_xml, _ = resolve_build_input(build_xml)
+        try:
+            build_xml, _ = resolve_build_input(build_xml)
+        except OSError:
+            if pob_eval_fn is None:
+                raise
+            build_xml = None
     if build_xml and build_xml.startswith("<"):
         build_profile, variants = combat_variants(build_xml, build_profile)
     profile = build_archetype or {}
@@ -5407,6 +5419,10 @@ def curate_shopping_list(
         default_status = "securable" if securable_only else "available"
         default_securable = bool(securable_only)
 
+    # An injected cart backend owns the build. Slots can still opt into a
+    # separate build or supply their own per-listing evaluator.
+    if cart_evaluator is not None and (joint_cart or socket_budget_ex is not None):
+        from_build = None
     norm_league = normalize_league_name(league)
     rates_map, div_rate, rate_source, fallback_slugs = _resolve_currency_rates_with_provenance(
         norm_league,
