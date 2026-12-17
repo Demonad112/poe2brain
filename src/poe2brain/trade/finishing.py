@@ -1,55 +1,336 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 lifan-builds. poe2brain; Section 7 attribution terms in ATTRIBUTION.md.
-"""One-craft upgrade costs on the actual Trade2 base and occupied affix families."""
+"""Price finishing actions against the occupied affixes on a specific Trade2 base."""
 
 from __future__ import annotations
 
 import math
+from collections import Counter
+from collections.abc import Callable, Collection, Iterator
 from itertools import product
-from typing import Any
+from typing import Any, NamedTuple
 
-from poe2brain.crafting.auto_target import _normalize_pattern
+from poe2brain.crafting.auto_target import _DEFAULT_SLOT_CRAFT_BASES, _normalize_pattern
 from poe2brain.crafting.mdp_solver import PriceBook
-from poe2brain.crafting.pool import LeverEntry, ModPoolEngine, _extract_all_roll_bounds
+from poe2brain.crafting.mechanics import OmenEffect, OperatorKind, forced_mod_is_fractured
+from poe2brain.crafting.pool import (
+    CraftingState,
+    ModEntry,
+    ModPoolEngine,
+    OperatorSpec,
+    TargetSpec,
+    _extract_all_roll_bounds,
+)
+from poe2brain.crafting.pool_catalog import _split_stat_clauses
+from poe2brain.crafting.synthesize import apply_finishing_step, median_roll
+from poe2brain.models.common import AffixSide
 from poe2brain.models.items import ItemRarity, ModDomain, ParsedItem
+from poe2brain.trade.stat_matcher import match_mod_line
 
 
-def _roll_fraction(text: str, bounds: dict[str, float]) -> float | None:
-    """Trade2 compares the average for paired flat damage rolls."""
+def _successful_roll(
+    text: str,
+    bounds: dict[str, float],
+    excluded: Collection[dict[str, float]],
+    accept_roll: Callable[[str], bool] | None = None,
+) -> tuple[float, str] | None:
+    """Count permitted rolls and render a median from the same distribution."""
     rolls = _extract_all_roll_bounds(text)
     low = bounds.get("min", -math.inf)
     high = bounds.get("max", math.inf)
-    if not bounds:
-        return 1.0
+    forbidden = [(f.get("min", -math.inf), f.get("max", math.inf)) for f in excluded]
+    if not rolls:
+        # EE2 encodes fixed values for descriptions such as "an additional time".
+        stat = match_mod_line(text)
+        if stat is None or stat.value is None:
+            if bounds or forbidden or (accept_roll and not accept_roll(text)):
+                return None
+            return 1.0, text
+        rolls = [(stat.value, stat.value)]
     minimum = sum(a for a, _ in rolls) / len(rolls)
     maximum = sum(b for _, b in rolls) / len(rolls)
     if minimum > high or maximum < low:
-        return 0.0
-    if low <= minimum and maximum <= high:
-        return 1.0
-    if not all(a.is_integer() and b.is_integer() for a, b in rolls):
         return None
+    integral = all(a.is_integer() and b.is_integer() for a, b in rolls)
+    if low <= minimum and maximum <= high and all(b < minimum or a > maximum for a, b in forbidden):
+        rolled = median_roll(text, bounds)
+        if accept_roll is None:
+            return 1.0, rolled
+        if minimum == maximum:
+            return (1.0, rolled) if accept_roll(rolled) else None
+        # Fractional tiers lack a known step. Check the representative roll too.
+        if (
+            not integral
+            and accept_roll(rolled)
+            and all(
+                accept_roll(median_roll(text, {"min": v, "max": v})) for v in (minimum, maximum)
+            )
+        ):
+            return 1.0, rolled
+    if not integral:
+        return None
+
+    # Trade2 compares the average of paired damage rolls. A numeric constraint
+    # or a literal mod exclusion can forbid a roll between two valid endpoints.
     ranges = [range(int(a), int(b) + 1) for a, b in rolls]
-    return sum(low <= sum(r) / len(r) <= high for r in product(*ranges)) / math.prod(
-        map(len, ranges)
-    )
+    allowed = Counter()
+    for values in product(*ranges):
+        value = sum(values) / len(values)
+        if low <= value <= high and not any(a <= value <= b for a, b in forbidden):
+            allowed[value] += 1
+    if accept_roll:
+        for value in list(allowed):
+            if not accept_roll(median_roll(text, {"min": value, "max": value})):
+                del allowed[value]
+    count = allowed.total()
+    if not count:
+        return None
+    rank = (count + 1) // 2
+    for value, weight in sorted(allowed.items()):
+        rank -= weight
+        if rank <= 0:
+            return count / math.prod(map(len, ranges)), median_roll(
+                text, {"min": value, "max": value}
+            )
 
 
-def finishing_options(
+def _open(state: CraftingState, side: AffixSide) -> bool:
+    if side == AffixSide.PREFIX:
+        return state.has_open_prefix(ItemRarity.RARE)
+    return state.has_open_suffix(ItemRarity.RARE)
+
+
+def _opposite(side: AffixSide) -> AffixSide:
+    return AffixSide.SUFFIX if side == AffixSide.PREFIX else AffixSide.PREFIX
+
+
+def _removal_lines(item: ParsedItem, state: CraftingState, index: int) -> list[int]:
+    # The state parser can join adjacent Trade2 lines into a single hybrid affix.
+    explicit = [
+        i
+        for i, m in enumerate(item.mods)
+        if m.domain in (ModDomain.EXPLICIT, ModDomain.FRACTURED, ModDomain.DESECRATED)
+    ]
+    cursor = 0
+    for mod in state.mods[: index + 1]:
+        size = 1
+        if (
+            len(_split_stat_clauses(mod.stat_text)) == 2
+            and "\n" not in item.mods[explicit[cursor]].raw_text
+        ):
+            size = 2
+        lines = explicit[cursor : cursor + size]
+        cursor += size
+    return lines
+
+
+def _operators(engine: ModPoolEngine, state: CraftingState) -> Iterator[OperatorSpec]:
+    for kind in (
+        OperatorKind.REGULAR_ESSENCE,
+        OperatorKind.PERFECT_ESSENCE_OR_ALLOY,
+        OperatorKind.DESECRATION_BONE,
+        OperatorKind.RESIST_FLUX,
+    ):
+        for spec in engine.kernel.operators_of_kind(kind):
+            if state.rarity not in spec.allowed_rarities:
+                continue
+            if spec.max_item_level is not None and state.ilvl > spec.max_item_level:
+                continue
+            if not engine.lever_matches_base_class(state.base, spec.lever):
+                continue
+            # Legacy alloy tiers remain searchable after their grant has been removed.
+            if (
+                spec.lever.category == "alloy"
+                and state.base.poe2db_slug not in spec.lever.forced_mods
+            ):
+                continue
+            if kind == OperatorKind.REGULAR_ESSENCE and not spec.lever.name.startswith("Greater "):
+                continue
+            if kind == OperatorKind.DESECRATION_BONE and not spec.lever.name.startswith(
+                "Preserved "
+            ):
+                continue
+            yield spec
+
+
+def semi_recipes(engine: ModPoolEngine, slot: str, ilvl: int) -> dict[str, Any]:
+    base = engine.resolve_base(_DEFAULT_SLOT_CRAFT_BASES.get(slot.strip().lower(), slot))
+    rows = []
+    for rarity in (ItemRarity.MAGIC, ItemRarity.RARE):
+        state = CraftingState(base=base, rarity=rarity, ilvl=ilvl)
+        for spec in _operators(engine, state):
+            if spec.kind == OperatorKind.RESIST_FLUX and rarity == ItemRarity.MAGIC:
+                continue
+            forced = engine._lookup_forced_mod_entry(base, spec.lever)
+            if spec.rule.guaranteed and not forced:
+                continue
+            rows.append(
+                {
+                    "lever": spec.lever.name,
+                    "kind": spec.kind.value,
+                    "rarity": rarity.value,
+                    "grant": forced.stat_text if forced else None,
+                    "side": forced.affix_side if forced else None,
+                    "side_omens": {r.side.value: r.name for r in spec.omen_rules if r.side},
+                    "boss_omens": {r.boss: r.name for r in spec.omen_rules if r.boss},
+                }
+            )
+    return {"slot": slot, "base": base.name, "ilvl": ilvl, "recipes": rows}
+
+
+class _Outcome(NamedTuple):
+    mod: ModEntry
+    probability: float
+    removed: int | None = None
+
+
+def _equipment_properties(text: str) -> set[str]:
+    """Panel filters depend on local affixes, including both halves of a hybrid."""
+    properties = set()
+    for clause in _split_stat_clauses(text):
+        line = clause.lower()
+        if line.endswith("attack speed"):
+            properties.update(("aps", "dps", "pdps", "edps"))
+        if line.startswith("adds ") or "increased " in line:
+            if line.endswith("physical damage"):
+                properties.update(("pdps", "dps"))
+            if line.endswith(
+                ("fire damage", "cold damage", "lightning damage", "elemental damage")
+            ):
+                properties.update(("edps", "dps"))
+            if line.endswith("chaos damage"):
+                properties.add("dps")
+        for word, key in (
+            ("armour", "ar"),
+            ("evasion", "ev"),
+            ("energy shield", "es"),
+            ("ward", "ward"),
+            ("block", "block"),
+            ("spirit", "spirit"),
+            ("critical hit chance", "crit"),
+            ("reload", "reload_time"),
+            ("socket", "total_augment_sockets"),
+            ("socket", "rune_sockets"),
+        ):
+            if word in line:
+                properties.add(key)
+    return properties
+
+
+class _Branch(NamedTuple):
+    probability: float
+    step: dict[str, Any]
+    follow_ups: list[_Action]
+
+
+class _Quote(NamedTuple):
+    probability: float
+    material: float | None
+    steps: list[dict[str, Any]]
+
+    def total(self, base: float) -> float | None:
+        return (base + self.material) / self.probability if self.material is not None else None
+
+
+class _Action(NamedTuple):
+    lever: str
+    omens: tuple[str, ...]
+    unit: float | None
+    branches: list[_Branch]
+    collateral: float
+    n: int
+
+    def quote(self, retry_cost: float) -> _Quote:
+        """Choose a continuation for each observed outcome at the same retry cost."""
+        material = self.unit
+        successes = []
+        for p, step, follow_ups in self.branches:
+            path = [step]
+            if follow_ups:
+                # At a fixed cost of starting over, a success saves one retry.
+                rest = min(
+                    (action.quote(retry_cost) for action in follow_ups),
+                    key=lambda q: (
+                        q.material - retry_cost * q.probability
+                        if q.material is not None
+                        else math.inf,
+                        -q.probability,
+                    ),
+                )
+                if material is not None and rest.material is not None:
+                    material += p * rest.material
+                else:
+                    material = None
+                p *= rest.probability
+                path.extend(rest.steps)
+            successes.append((p, path))
+        probability = math.fsum(p for p, _ in successes)
+        # Only rendering uses a representative path.
+        cumulative = 0.0
+        for p, path in successes:
+            cumulative += p
+            if cumulative >= probability / 2:
+                return _Quote(probability, material, path)
+
+    def plan(self, base: float) -> dict[str, Any]:
+        # Minimize (base + expected materials) / joint success across the
+        # entire tree. Updating the retry cost to each improved ratio avoids
+        # enumerating the Cartesian product of all branches' follow-ups.
+        quote = self.quote(0)
+        total = quote.total(base)
+        while total is not None and any(branch.follow_ups for branch in self.branches):
+            candidate = self.quote(total)
+            cost = candidate.total(base)
+            if cost is None or cost >= total:
+                break
+            quote, total = candidate, cost
+        return {
+            "lever": self.lever,
+            "omens": list(self.omens),
+            "steps": quote.steps,
+            "hit_probability": quote.probability,
+            "collateral_remove_probability": self.collateral,
+            "unit_price_exalted": self.unit,
+            "n_removable": self.n,
+            "removal_probability": 1 / self.n if self.n else None,
+            "success_prob": quote.probability,
+            "craft_material_ex": quote.material,
+            "base_replacement_cost": (1 - quote.probability) * base,
+            "expected_finish_exalted": total - base if total is not None else None,
+            "expected_total_ex": total,
+        }
+
+
+def _finishing_actions(
     engine: ModPoolEngine,
     prices: PriceBook,
     item: ParsedItem,
-    label: str,
-    bounds: dict[str, float],
-    side: str,
-    retained: set[str],
-) -> tuple[list[dict[str, Any]], str | None]:
+    *,
+    label: str = "",
+    bounds: dict[str, float] | None = None,
+    side: str | None = None,
+    retained: Collection[str] = (),
+    excluded_rolls: Collection[dict[str, float]] = (),
+    accept_item: Callable[[ParsedItem], bool] | None = None,
+    lever: str | None = None,
+    removal_side: str | None = None,
+    protected_mod_ids: set[str] | None = None,
+    target_ids: frozenset[str] | None = None,
+    semi_finished: bool = True,
+    target_domain: ModDomain | None = None,
+    equipment_filters: Collection[str] = (),
+    then: dict[str, Any] | None = None,
+    max_steps: int = 2,
+) -> tuple[list[_Action], str | None]:
+    if max_steps < 1:
+        return [], "Step limit exceeded"
     if item.item_level is None:
         return [], "Missing item level"
     if (
         item.corrupted
         or item.sanctified
         or item.mirrored
+        or item.veiled_desecrated
         or not item.identified
         or item.rarity not in (ItemRarity.RARE, ItemRarity.MAGIC)
     ):
@@ -62,65 +343,248 @@ def finishing_options(
         m.domain == ModDomain.CRAFTED for m in item.mods
     ):
         return [], "Unresolved existing affix"
-    if not (state.has_open_prefix() if side == "prefix" else state.has_open_suffix()):
-        return [], f"No open {side}"
     pattern = _normalize_pattern(label)
-    if any(_normalize_pattern(m.stat_text) == pattern for m in state.mods):
-        return [], "Target family already present"
+    existing = set()
+    for index, mod in enumerate(state.mods):
+        family = _normalize_pattern(mod.stat_text)
+        existing.add(family)
+        if target_domain == ModDomain.DESECRATED and not mod.is_desecrated:
+            continue
+        if pattern != family and not (target_ids and mod.mod_id in target_ids):
+            continue
+        # The catalog entry describes a tier. Only the listing has the actual roll.
+        actual = "; ".join(item.mods[i].raw_text for i in _removal_lines(item, state, index))
+        if _successful_roll(actual, bounds or {}, excluded_rolls) and (
+            accept_item is None or accept_item(item)
+        ):
+            return [], "Target family already present"
+    retained = {_normalize_pattern(m) for m in retained}
+    protected = set(protected_mod_ids or ())
+    if equipment_filters:
+        protected.update(
+            m.mod_id
+            for m in state.mods
+            if not _equipment_properties(m.stat_text).isdisjoint(equipment_filters)
+        )
+    # Aggregate floors refer to contributions from several affixes, including
+    # implicits. Keep the contributing explicits without protecting unrelated junk.
+    for requirement in tuple(retained):
+        if "total" in requirement and "resistance" in requirement:
+            elements = ("fire", "cold", "lightning", "chaos")
+            tag = next((f"{e}_resistance" for e in elements if e in requirement), "resistance")
+            protected.update(m.mod_id for m in state.mods if tag in m.mod_tags)
+            retained.remove(requirement)
+        elif requirement == "# total maximum life":
+            protected.update(m.mod_id for m in state.mods if "life" in m.mod_tags)
+            retained.remove(requirement)
+    protected.update(m.mod_id for m in state.mods if _normalize_pattern(m.stat_text) in retained)
+    if not retained.issubset(existing):
+        protected.update(m.mod_id for m in state.mods)
 
-    # Removal essences must preserve every remaining search requirement.
-    protected = {m.mod_id for m in state.mods if _normalize_pattern(m.stat_text) in retained}
-    if not retained.issubset({_normalize_pattern(m.stat_text) for m in state.mods}):
-        protected = {m.mod_id for m in state.mods}
+    def matches(mod: ModEntry) -> bool:
+        if target_domain == ModDomain.DESECRATED and mod.source_pool != "desecrated":
+            return False
+        if side and mod.affix_side != side:
+            return False
+        if target_ids is not None:
+            return mod.mod_id in target_ids
+        return _normalize_pattern(mod.stat_text) == pattern or (
+            not label and lever is not None and lever != "Exalted Orb"
+        )
 
     options = []
 
-    def add(lever: LeverEntry, probability: float, collateral: float) -> None:
-        if probability <= 0:
-            return
-        unit = prices.price_of(lever)
-        options.append(
-            {
-                "lever": lever.name,
-                "hit_probability": probability,
-                "collateral_remove_probability": collateral,
-                "unit_price_exalted": unit,
-                "expected_finish_exalted": unit / probability if unit is not None else None,
+    def add(
+        spec: OperatorSpec,
+        outcomes: list[_Outcome],
+        *,
+        omens: tuple[str, ...] = (),
+        collateral: float = 0,
+        n: int = 0,
+    ) -> None:
+        unit = prices.action_cost(spec.lever, [engine.resolve_lever(o) for o in omens])
+        branches = []
+        for mod, p, removed in sorted(outcomes, key=lambda o: o.mod.display_tier):
+            if p <= 0:
+                continue
+            domain = ModDomain.EXPLICIT
+            if spec.kind == OperatorKind.DESECRATION_BONE:
+                domain = ModDomain.DESECRATED
+            elif forced_mod_is_fractured(spec.rule, mod.stat_text):
+                domain = ModDomain.FRACTURED
+            step = {
+                "lever": spec.lever.name,
+                "omens": list(omens),
+                "remove_indices": _removal_lines(item, state, removed)
+                if removed is not None
+                else [],
+                "removed_mod_id": state.mods[removed].mod_id if removed is not None else None,
+                "added_mod_id": mod.mod_id,
+                "domain": domain.value,
+                "rarity": (spec.next_rarity or state.rarity).value,
             }
-        )
 
-    if item.rarity == ItemRarity.RARE:
-        exalt = engine.resolve_lever("Exalted Orb")
-        probability = 0.0
-        for mod in engine.get_mod_tiers(state.base.poe2db_slug, "normal"):
-            if mod.affix_side == side and _normalize_pattern(mod.stat_text) == pattern:
-                odds = engine.evaluate_action(state, {mod.mod_id}, exalt.name)
-                if odds.hit_probability:
-                    fraction = _roll_fraction(mod.stat_text, bounds)
-                    if fraction is None:
-                        return [], "Unknown increment for a partial decimal roll"
-                    probability += odds.hit_probability * fraction
-        add(exalt, probability, 0.0)
+            def accept_roll(text: str, step=step) -> bool:
+                return accept_item is None or accept_item(
+                    apply_finishing_step(item, {**step, "rolled_mod": text})
+                )
 
-    for category in ("essence", "perfect_or_corrupted_essence"):
-        for lever in engine.list_levers(category):
-            spec = engine.kernel.operator_for(lever)
-            if spec is None or item.rarity not in spec.allowed_rarities:
-                continue
-            if spec.max_item_level is not None and state.ilvl > spec.max_item_level:
-                continue
-            forced = engine._lookup_forced_mod_entry(state.base, lever)
-            if (
-                not forced
-                or forced.affix_side != side
-                or _normalize_pattern(forced.stat_text) != pattern
-            ):
-                continue
-            odds = engine.evaluate_action(
-                state, {forced.mod_id}, lever.name, protected_mod_ids=protected
+            roll = _successful_roll(
+                mod.stat_text, bounds or {}, excluded_rolls, accept_roll if accept_item else None
             )
-            fraction = _roll_fraction(forced.stat_text, bounds)
-            if fraction is not None:
-                add(lever, odds.hit_probability * fraction, odds.collateral_remove_probability)
-    options.sort(key=lambda o: o["expected_finish_exalted"] or math.inf)
+            if roll is None:
+                continue
+            fraction, rolled = roll
+            step["rolled_mod"] = rolled
+            follow_ups = []
+            if then:
+                next_target = dict(then)
+                next_target.pop("base_price", None)  # The root owns the cost of the base.
+                next_target["protected_mod_ids"] = protected.union(
+                    [mod.mod_id], then.get("protected_mod_ids", ())
+                )
+                next_target["retained"] = retained.union([rolled], then.get("retained", ()))
+                follow_ups, _ = _finishing_actions(
+                    engine,
+                    prices,
+                    apply_finishing_step(item, step),
+                    max_steps=max_steps - 1,
+                    **next_target,
+                )
+                if not follow_ups:
+                    continue
+            branches.append(_Branch(p * fraction, step, follow_ups))
+        if branches:
+            options.append(_Action(spec.lever.name, omens, unit, branches, collateral, n))
+
+    tiers = [m for m in engine.get_mod_tiers(state.base.poe2db_slug) if matches(m)]
+    if item.rarity == ItemRarity.RARE and lever in (None, "Exalted Orb"):
+        exalt = engine.kernel.operator_for(engine.resolve_lever("Exalted Orb"))
+        hits = []
+        for mod in tiers:
+            if mod.source_pool != "normal" or not _open(state, mod.affix_side):
+                continue
+            odds = engine.evaluate_action(state, {mod.mod_id}, exalt.lever.name)
+            if odds.hit_probability:
+                hits.append(_Outcome(mod, odds.hit_probability))
+        if hits:
+            add(exalt, hits)
+
+    for spec in _operators(engine, state):
+        lv = spec.lever
+        if lever and lv.name != lever:
+            continue
+        if spec.kind == OperatorKind.RESIST_FLUX:
+            if not semi_finished:
+                continue
+            choices, _ = engine.kernel.flux_choices(state, spec.rule)
+            conversions = []
+            for i, dest in choices.items():
+                if dest and matches(dest) and state.mods[i].mod_id not in protected:
+                    conversions.append(_Outcome(dest, 1 / len(choices), i))
+            if conversions:
+                add(
+                    spec,
+                    conversions,
+                    n=len(choices),
+                    collateral=sum(state.mods[j].mod_id in protected for j in choices)
+                    / len(choices),
+                )
+            continue
+        if spec.kind == OperatorKind.DESECRATION_BONE:
+            if not (label or target_ids):
+                continue
+            if not semi_finished or state.has_desecrated or state.has_abyss_mark:
+                continue
+            for mod in tiers:
+                if mod.source_pool != "desecrated" or not _open(state, mod.affix_side):
+                    continue
+                omens = [r.name for r in spec.omen_rules if r.boss and r.boss == mod.boss_tag]
+                if _open(state, _opposite(mod.affix_side)):
+                    omens.extend(r.name for r in spec.omen_rules if r.side == mod.affix_side)
+                odds = engine.evaluate_action(state, {mod.mod_id}, lv.name, omens)
+                add(spec, [_Outcome(mod, odds.hit_probability)], omens=tuple(omens))
+            continue
+        mod = engine._lookup_forced_mod_entry(state.base, lv)
+        if not mod or not matches(mod):
+            continue
+        if spec.kind == OperatorKind.REGULAR_ESSENCE:
+            odds = engine.evaluate_action(state, {mod.mod_id}, lv.name)
+            add(spec, [_Outcome(mod, odds.hit_probability)])
+            continue
+        # Each rule is one random action. Protected or incompatible removals
+        # still consume their share of the draw but cannot lead to success.
+        sides = [
+            r
+            for r in spec.omen_rules
+            if OmenEffect.SIDE_ONLY in r.effects and (not removal_side or r.side == removal_side)
+        ]
+        for rule in [None, *sides] if semi_finished else [None]:
+            pools = engine.kernel._forced_pools_after_removal(
+                state, lv, rule.side if rule else None
+            )
+            outcomes = []
+            collateral = 0
+            for i, pool in pools.items():
+                victim = state.mods[i]
+                if victim.mod_id in protected or (
+                    removal_side and victim.affix_side != removal_side
+                ):
+                    collateral += 1
+                    continue
+                weight = sum(w for grant, w in pool if grant.mod_id == mod.mod_id)
+                if weight:
+                    outcomes.append(_Outcome(mod, weight / sum(w for _, w in pool) / len(pools), i))
+            if outcomes:
+                add(
+                    spec,
+                    outcomes,
+                    omens=(rule.name,) if rule else (),
+                    n=len(pools),
+                    collateral=collateral / len(pools),
+                )
+
     return options, None if options else "No eligible craft reaches this roll"
+
+
+def finishing_options(
+    engine: ModPoolEngine,
+    prices: PriceBook,
+    item: ParsedItem,
+    label: str = "",
+    bounds: dict[str, float] | None = None,
+    side: str | None = None,
+    retained: Collection[str] = (),
+    *,
+    base_price: float = 0,
+    **target: Any,
+) -> tuple[list[dict[str, Any]], str | None]:
+    actions, reason = _finishing_actions(
+        engine, prices, item, label=label, bounds=bounds, side=side, retained=retained, **target
+    )
+    plans = [action.plan(base_price) for action in actions]
+    plans.sort(
+        key=lambda p: (
+            p["expected_total_ex"] if p["expected_total_ex"] is not None else math.inf,
+            -p["success_prob"],
+        )
+    )
+    return plans, reason
+
+
+def evaluate_finishing_plan(
+    engine: ModPoolEngine,
+    prices: PriceBook,
+    item: ParsedItem,
+    target_spec: TargetSpec | dict[str, Any],
+    *,
+    max_steps: int = 2,
+) -> dict[str, Any] | None:
+    """Cheapest eligible plan. A second target ('then') must keep the first grant."""
+    target = (
+        {"target_ids": target_spec.matching_mod_ids, "side": target_spec.affix_side}
+        if isinstance(target_spec, TargetSpec)
+        else target_spec
+    )
+    plans, _ = finishing_options(engine, prices, item, max_steps=max_steps, **target)
+    return plans[0] if plans else None
