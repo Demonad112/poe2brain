@@ -435,6 +435,10 @@ def get_filter_gamedata_index(db_path: Path | None = None) -> FilterGamedataInde
             if ic_id != clean_name:
                 internal_only[ic_id] = clean_name
 
+    # The direct SQLite import uses Quarterstaff for the client's Warstaff class.
+    if "Warstaff" in sqlite_to_filter:
+        sqlite_to_filter["Quarterstaff"] = sqlite_to_filter["Warstaff"]
+
     basetype_classes: dict[str, set[str]] = {}
     basetype_drop: dict[str, int] = {}
     live_bases: set[str] = set()
@@ -471,7 +475,14 @@ def get_filter_gamedata_index(db_path: Path | None = None) -> FilterGamedataInde
                 basetype_drop["Bladed Spear"] = int(drop_lvl or 1)
                 live_bases.add("Bladed Spear")
                 continue
+            # Direct client imports also use display names (Stackable Currency)
+            # or their singular form (Trial Coin instead of ItemisedSanctum).
             fc = sqlite_to_filter.get(ic_id, "")
+            if not fc and (is_live or ic_id in {"Vault Key", "Map Fragment"}):
+                if ic_id in valid_classes:
+                    fc = ic_id
+                elif ic_id + "s" in valid_classes:
+                    fc = ic_id + "s"
             s = basetype_classes.setdefault(name, set())
             if fc:
                 s.add(fc)
