@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 _LARGE_PAYLOAD_THRESHOLD_BYTES = 16_384
 _DEFAULT_LEAGUE_FALLBACK = "Conquerors of Wraeclast"
-_POB2_PINNED_COMMIT_FALLBACK = "732031fad4a21147c6f15c3d18cb553a32c1d537"
+_POB2_PINNED_COMMIT_FALLBACK = "01b8050f86f9bb5ec4680b0e27106b343ed95b48"
 _UPDATE_CHECK_TTL_SECONDS: float = 43200.0
 _UPDATE_FAILURE_BACKOFF_SECONDS: float = 1800.0
 _UPDATE_NOTIFY_SNOOZE_SECONDS: float = 86400.0
@@ -214,7 +214,7 @@ def _read_json_commit_fast_str(path: str) -> str | None:
         return None
     if not isinstance(data, dict):
         return None
-    raw = str(data.get("pob2_commit") or data.get("commit") or data.get("pob2_ref") or "").strip()
+    raw = str(data.get("pob2_commit", data.get("commit") or data.get("pob2_ref")) or "").strip()
     return raw or None
 
 
@@ -237,7 +237,7 @@ def _read_commit_marker_fast_str(marker_path: str) -> str | None:
             return None
         if isinstance(data, dict):
             val = str(
-                data.get("pob2_commit") or data.get("commit") or data.get("pob2_ref") or ""
+                data.get("pob2_commit", data.get("commit") or data.get("pob2_ref")) or ""
             ).strip()
             return val or None
         return None
@@ -707,9 +707,7 @@ def _fast_build_update_status_dict() -> dict[str, Any] | None:
     latest_ver = cached_latest or None
     latest_patch = _fast_clean_patch(cached.get("latest_poe2_patch"))
     override_patch = _fast_clean_patch(os.environ.get("POE2BRAIN_LIVE_PATCH"))
-    live_patch = (
-        override_patch or _fast_clean_patch(cached.get("live_poe2_patch")) or latest_patch
-    )
+    live_patch = override_patch or _fast_clean_patch(cached.get("live_poe2_patch")) or latest_patch
     checked_at = str(cached.get("checked_at") or "").strip() or None
 
     update_available = bool(
@@ -864,4 +862,3 @@ def _fast_version_json(
     ):
         return None
     return 0
-
