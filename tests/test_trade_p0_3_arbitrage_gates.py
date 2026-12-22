@@ -75,7 +75,7 @@ def exchange(scanner, **kwargs):
     )
 
 
-def test_e5511_two_sided_floor_and_raw_depth(scanner):
+def test_two_sided_floor_and_raw_depth(scanner):
     snap = scanner.economy._ensure_snapshot.return_value
     add(snap, "perfect-iron-rune", 800, 20)
     report = exchange(scanner)
@@ -386,7 +386,7 @@ def craft(scanner, kind, base, finished, **extra):
         ("reload_crossbow", "Siege Crossbow", BOW, [*BOW, RELOAD], 15),
     ],
 )
-def test_e5573_chaos_cheaper_than_exalted_and_divine(scanner, kind, base, mods, exit_mods, amount):
+def test_chaos_cheaper_than_exalted_and_divine(scanner, kind, base, mods, exit_mods, amount):
     implicit = [CHAOS] if kind == "void_flux" else []
     source = row("input", base, mods=mods, implicit=implicit)
     finished = [
@@ -421,7 +421,7 @@ def test_e5573_chaos_cheaper_than_exalted_and_divine(scanner, kind, base, mods, 
         },
     ],
 )
-def test_e5573_no_grenade_on_either_side(scanner, bad):
+def test_no_grenade_on_either_side(scanner, bad):
     def bow(key, attrs):
         return row(
             key, "Siege Crossbow", 200, mods=BOW if key == "input" else [*BOW, RELOAD], **attrs
@@ -622,7 +622,7 @@ def gem(key, level, price, quality=20, sockets=5):
 
 
 @pytest.mark.parametrize("level", [18, 19])
-def test_e5480_level_20_uncut_only_on_vaal_hit(scanner, level):
+def test_level_20_uncut_only_on_vaal_hit(scanner, level):
     report, receipt = craft(
         scanner,
         "gem_vaal",
@@ -737,7 +737,7 @@ def test_flux_rejects_subfloor_finished_ring_and_mixed_sources(scanner):
     assert craft(scanner, "void_flux", base, [comp])[1]["rejection"] == "flux_tier"
 
 
-def test_e5486_e5487_click_ranking_and_per_lane_caps(scanner, monkeypatch):
+def test_click_ranking_and_per_lane_caps(scanner, monkeypatch):
     snap = scanner.economy._ensure_snapshot.return_value
     for i in range(4):
         add(snap, f"token-{i}", 800 + i * 50, 300)
@@ -821,3 +821,27 @@ def test_cli_mcp_default_lane_and_receipts(scanner, monkeypatch, tmp_path):
     )
     assert mcp["rejection_counts"] == {"thin_market": 1}
     assert not mcp["opportunities"]
+
+
+@pytest.mark.parametrize("previous,current", [(100, 200), (200, 200), (200, 100)])
+def test_forced_budget_and_ladder_use_the_scanned_quote(scanner, monkeypatch, previous, current):
+    monkeypatch.setattr(common, "get_arbitrage_scanner", lambda: scanner)
+    economy = scanner.economy
+    economy.get_reference_rates.return_value = ReferenceRates(divine_exalted=previous)
+    snap = economy._ensure_snapshot.return_value
+    snap.rates = ReferenceRates(divine_exalted=current, chaos_exalted=8)
+    add(snap, "divine", current, 450, "chaos", current)
+    add(snap, "token", current * 0.75, 450, "chaos")
+    options = dict(league="Standard", lane="pure_exchange", force_refresh=True, live_books=False)
+    scan = trade_tools.poe2_scan_arbitrage(budget="100ex", **options)
+    assert scan["max_investment_divine"] == 100 / current
+    assert all(p["input_cost_exalted"] <= 100 for p in scan["opportunities"])
+    assert bool(scan["opportunities"]) == (current == 100)
+    economy._ensure_snapshot.assert_called_once_with("Standard", force_refresh=True)
+    economy._ensure_snapshot.reset_mock()
+    ladder = trade_tools.poe2_scan_arbitrage(
+        budget="2d", target_divine=10, gold_budget=1000, **options
+    )
+    assert ladder["starting_exalted"] == 2 * current
+    economy._ensure_snapshot.assert_called_once_with("Standard", force_refresh=True)
+    economy.get_reference_rates.assert_not_called()

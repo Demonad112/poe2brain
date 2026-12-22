@@ -12,7 +12,7 @@ from functools import partial
 from itertools import product
 from typing import Any, NamedTuple
 
-from poe2brain.crafting.auto_target import _DEFAULT_SLOT_CRAFT_BASES, _normalize_pattern
+from poe2brain.crafting.auto_target import _normalize_pattern
 from poe2brain.crafting.mdp_solver import PriceBook
 from poe2brain.crafting.mechanics import OmenEffect, OperatorKind, forced_mod_is_fractured
 from poe2brain.crafting.pool import (
@@ -164,9 +164,42 @@ def _operators(engine: ModPoolEngine, state: CraftingState) -> Iterator[Operator
 
 
 def semi_recipes(engine: ModPoolEngine, slot: str, ilvl: int) -> dict[str, Any]:
-    base = engine.resolve_base(_DEFAULT_SLOT_CRAFT_BASES.get(slot.strip().lower(), slot))
+    from poe2brain.crafting.catalog_data import _CLASS_ALIAS_TO_EXACT_SLUG
+    from poe2brain.knowledge.zh_aliases import translate_zh_query
+    from poe2brain.pob.slots import normalize_slot_name
+    from poe2brain.trade.item_parser import resolve_slot_or_category
+    from poe2brain.trade.link_builder import _TRADE_CAT_TO_MOD_SLUGS, matches_mod_pool
+
+    # A slot can span several crafting pools. Resolve each once and label its recipes.
+    name = translate_zh_query(slot.strip())
+    canonical = normalize_slot_name(name)
+    if name.lower() in _CLASS_ALIAS_TO_EXACT_SLUG:
+        # Let the crafting catalog resolve the exact class before Trade2 groups it.
+        prefixes = ()
+    elif canonical.startswith("Weapon 2"):
+        prefixes = ("Shields_", "Quivers", "Bucklers", "Foci")
+    else:
+        category = resolve_slot_or_category(canonical)
+        prefixes = tuple(
+            prefix
+            for key, names in _TRADE_CAT_TO_MOD_SLUGS.items()
+            if key == category or key.startswith(f"{category}.")
+            for prefix in names
+        )
+    pools = (
+        sorted(
+            {
+                b.slug
+                for b in game_semantics(engine.db_path).bases.values()
+                if b.live and b.craftable and b.slug and matches_mod_pool(b.slug, prefixes)
+            }
+        )
+        if prefixes
+        else []
+    )
+    bases = [engine.resolve_base(pool) for pool in pools] or [engine.resolve_base(slot)]
     rows = []
-    for rarity in (ItemRarity.MAGIC, ItemRarity.RARE):
+    for base, rarity in product(bases, (ItemRarity.MAGIC, ItemRarity.RARE)):
         state = CraftingState(base=base, rarity=rarity, ilvl=ilvl)
         for spec in _operators(engine, state):
             if spec.kind == OperatorKind.RESIST_FLUX and rarity == ItemRarity.MAGIC:
@@ -176,6 +209,7 @@ def semi_recipes(engine: ModPoolEngine, slot: str, ilvl: int) -> dict[str, Any]:
                 continue
             rows.append(
                 {
+                    "base_group": base.poe2db_slug,
                     "lever": spec.lever.name,
                     "kind": spec.kind.value,
                     "rarity": rarity.value,
@@ -185,7 +219,12 @@ def semi_recipes(engine: ModPoolEngine, slot: str, ilvl: int) -> dict[str, Any]:
                     "boss_omens": {r.boss: r.name for r in spec.omen_rules if r.boss},
                 }
             )
-    return {"slot": slot, "base": base.name, "ilvl": ilvl, "recipes": rows}
+    return {
+        "slot": slot,
+        "base": bases[0].name if len(bases) == 1 else None,
+        "ilvl": ilvl,
+        "recipes": rows,
+    }
 
 
 class _Outcome(NamedTuple):
